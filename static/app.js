@@ -433,3 +433,61 @@ bindVal("tZoom","tZoomVal","%");bindVal("tDim","tDimVal","%");bindVal("tSize","t
 
 function drawAll(){drawCut();drawPass();drawNews();drawFun();drawThumb();}
 drawAll();
+
+/* ---------- 창 하나만 사용 (주인 창 보호) ----------
+   서버가 창 하나만 주인으로 인정한다. 주인 창은 2초마다 heartbeat를
+   보내고, 다른 창은 오버레이로 막힌다. [이 창에서 사용하기]를 누르면
+   강제로 넘겨받고 원래 창은 다음 heartbeat에서 막힌다.
+   새로고침해도 sessionStorage의 id가 유지돼 자기 창에 막히지 않는다. */
+(function windowGuard(){
+  let winId=null;
+  try{winId=sessionStorage.getItem("photoshop-window-id");}catch(e){}
+  if(!winId){
+    winId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID()
+      :"win-"+Date.now()+"-"+Math.random().toString(36).slice(2);
+    try{sessionStorage.setItem("photoshop-window-id",winId);}catch(e){}
+  }
+  const lock=$("windowLock");
+  let isOwner=false,timer=null;
+
+  async function post(path,extra){
+    const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(Object.assign({id:winId},extra||{}))});
+    return r.json();
+  }
+  function setOwner(owner){
+    isOwner=owner;
+    lock.classList.toggle("show",!owner);
+    clearInterval(timer);
+    // 주인: heartbeat로 생존 알림 / 막힌 창: 주인 창이 닫히면 자동으로 풀리게 재신청
+    timer=setInterval(owner?heartbeat:tryClaim,2000);
+  }
+  async function tryClaim(){
+    try{const d=await post("/api/window/claim");setOwner(!!d.owner);}
+    catch(e){setOwner(true);} // 서버와 못 닿으면 막지 않는다
+  }
+  async function heartbeat(){
+    try{const d=await post("/api/window/heartbeat");if(!d.owner)setOwner(false);}
+    catch(e){/* 일시적 실패는 다음 heartbeat에서 회복 */}
+  }
+  $("btnTakeWindow").addEventListener("click",async()=>{
+    try{const d=await post("/api/window/claim",{force:true});setOwner(!!d.owner);
+      if(d.owner)toast("이 창에서 사용합니다");}
+    catch(e){setOwner(true);}
+  });
+  // 탭으로 돌아오면 즉시 생존을 알려 만료로 주인 자격을 잃지 않게 한다.
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&isOwner)heartbeat();});
+  window.addEventListener("focus",()=>{if(isOwner)heartbeat();});
+  // 창을 닫으면 주인 자격을 반납해 exe를 다시 눌렀을 때 바로 열리게 한다.
+  window.addEventListener("pagehide",()=>{
+    if(!isOwner)return;
+    const body=JSON.stringify({id:winId});
+    if(navigator.sendBeacon){
+      navigator.sendBeacon("/api/window/release",new Blob([body],{type:"application/json"}));
+    }else{
+      fetch("/api/window/release",{method:"POST",keepalive:true,
+        headers:{"Content-Type":"application/json"},body});
+    }
+  });
+  tryClaim();
+})();

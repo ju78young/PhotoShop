@@ -96,5 +96,132 @@ class TestStatic(unittest.TestCase):
         self.assertIn('width="413" height="531"', html)
 
 
+def post_json(port, path, data):
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}",
+        data=json.dumps(data).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req) as r:
+        return json.loads(r.read())
+
+
+class TestWindowOwner(unittest.TestCase):
+    """창 하나만 주인으로 인정하는 판단 로직 (가짜 시간으로 검사)."""
+
+    def test_first_claims_second_rejected(self):
+        o = server.WindowOwner(ttl=15)
+        self.assertTrue(o.claim("win-a", now=100))
+        self.assertFalse(o.claim("win-b", now=101))       # 두 번째 창 거부
+        self.assertTrue(o.claim("win-a", now=102))        # 새로고침(같은 id)은 허용
+        self.assertTrue(o.heartbeat("win-a", now=104))
+        self.assertFalse(o.heartbeat("win-b", now=104))
+
+    def test_force_takeover_blocks_old_owner(self):
+        o = server.WindowOwner(ttl=15)
+        o.claim("win-a", now=100)
+        self.assertTrue(o.claim("win-b", force=True, now=101))  # 넘겨받기
+        self.assertFalse(o.heartbeat("win-a", now=103))         # 옛 주인은 막힘
+        self.assertFalse(o.claim("win-a", now=103))
+        self.assertTrue(o.heartbeat("win-b", now=103))
+
+    def test_release_then_reclaim(self):
+        o = server.WindowOwner(ttl=15)
+        o.claim("win-a", now=100)
+        self.assertFalse(o.release("win-b"))   # 남의 자격은 반납 못 함
+        self.assertTrue(o.release("win-a"))
+        self.assertFalse(o.owner_alive(now=101))
+        self.assertTrue(o.claim("win-b", now=101))  # 반납 뒤 재신청
+
+    def test_expiry_after_15s_silence(self):
+        o = server.WindowOwner(ttl=15)
+        o.claim("win-a", now=100)
+        o.heartbeat("win-a", now=110)
+        self.assertTrue(o.owner_alive(now=124))
+        self.assertFalse(o.owner_alive(now=125))       # 15초 무소식 만료
+        self.assertTrue(o.claim("win-b", now=125))     # 만료 뒤 다른 창이 주인
+        self.assertFalse(o.heartbeat("win-a", now=126))
+
+    def test_heartbeat_after_expiry_keeps_owner_if_untaken(self):
+        o = server.WindowOwner(ttl=15)
+        o.claim("win-a", now=100)
+        self.assertTrue(o.heartbeat("win-a", now=130))  # 아무도 안 가져갔으면 유지
+        self.assertFalse(o.claim("win-b", now=131))
+
+
+class TestWindowApi(unittest.TestCase):
+    def test_claim_force_release_over_http(self):
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/window/status") as r:
+                self.assertFalse(json.loads(r.read())["owner_alive"])
+            self.assertTrue(post_json(port, "/api/window/claim", {"id": "a"})["owner"])
+            self.assertFalse(post_json(port, "/api/window/claim", {"id": "b"})["owner"])
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/window/status") as r:
+                self.assertTrue(json.loads(r.read())["owner_alive"])
+            # 강제 넘겨받기 뒤 옛 주인 heartbeat 거부
+            self.assertTrue(
+                post_json(port, "/api/window/claim", {"id": "b", "force": True})["owner"])
+            self.assertFalse(post_json(port, "/api/window/heartbeat", {"id": "a"})["owner"])
+            self.assertTrue(post_json(port, "/api/window/heartbeat", {"id": "b"})["owner"])
+            # release 뒤 재신청
+            self.assertTrue(post_json(port, "/api/window/release", {"id": "b"})["released"])
+            self.assertTrue(post_json(port, "/api/window/claim", {"id": "a"})["owner"])
+            # 잘못된 id 거부
+            self.assertFalse(post_json(port, "/api/window/claim", {"id": ""})["owner"])
+        finally:
+            srv.shutdown()
+
+
+class TestSecondLaunch(unittest.TestCase):
+    """exe를 또 눌렀을 때 새 창을 열지 판단하는 로직."""
+
+    def test_should_open_window(self):
+        self.assertFalse(server.should_open_window(True))   # 주인 살아 있으면 안 엶
+        self.assertTrue(server.should_open_window(False))   # 주인 닫혔으면 엶
+        self.assertTrue(server.should_open_window(None))    # 확인 불가면 기존처럼 엶
+
+    def test_fetch_owner_alive_against_live_server(self):
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            # 서버만 살아 있고 주인 창 없음 -> 새 창 열어야 함
+            self.assertIs(server.fetch_owner_alive(port), False)
+            self.assertTrue(server.should_open_window(server.fetch_owner_alive(port)))
+            # 주인 창이 살아 있음 -> 두 번째 실행은 새 창을 열지 않음
+            post_json(port, "/api/window/claim", {"id": "a"})
+            self.assertIs(server.fetch_owner_alive(port), True)
+            self.assertFalse(server.should_open_window(server.fetch_owner_alive(port)))
+            # 주인 창이 닫힘(release) -> 다시 열 수 있음
+            post_json(port, "/api/window/release", {"id": "a"})
+            self.assertTrue(server.should_open_window(server.fetch_owner_alive(port)))
+        finally:
+            srv.shutdown()
+
+    def test_fetch_owner_alive_unreachable(self):
+        self.assertIsNone(server.fetch_owner_alive(1, timeout=0.3))
+
+
+class TestWindowGuardStatic(unittest.TestCase):
+    def test_overlay_and_guard_wiring(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("이미 다른 창에서 열려 있습니다", html)
+        self.assertIn("이 창에서 사용하기", html)
+        self.assertIn('id="windowLock"', html)
+        self.assertIn("v1.0.1", html)
+        self.assertEqual(server.VERSION, "1.0.1")
+        for token in ["sessionStorage", "photoshop-window-id",
+                      "/api/window/claim", "/api/window/heartbeat",
+                      "/api/window/release", "force:true", "2000"]:
+            self.assertIn(token, js)
+
+
 if __name__ == "__main__":
     unittest.main()
