@@ -1,0 +1,76 @@
+name: Build Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to attach assets to"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build PhotoShop.exe
+        run: python -m PyInstaller --onefile --clean --name PhotoShop --add-data "static;static" server.py
+
+      - name: Smoke test exe
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath "dist\PhotoShop.exe" -PassThru
+          try {
+            $ok = $false
+            foreach ($i in 1..15) {
+              Start-Sleep -Seconds 1
+              try {
+                $response = Invoke-WebRequest -Uri "http://127.0.0.1:8000/" -UseBasicParsing -TimeoutSec 2
+                if ($response.StatusCode -eq 200) { $ok = $true; break }
+              } catch {}
+            }
+            if (-not $ok) { throw "PhotoShop.exe did not respond on http://127.0.0.1:8000/" }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
+
+      - name: Create zip
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "dist\PhotoShop.exe")) { throw "dist\PhotoShop.exe not found" }
+          Compress-Archive -Path "dist\PhotoShop.exe" -DestinationPath "dist\PhotoShop-windows.zip" -Force
+          Get-ChildItem dist
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhotoShop-windows
+          path: |
+            dist/PhotoShop.exe
+            dist/PhotoShop-windows.zip
+          if-no-files-found: error
+
+      - name: Attach exe and zip to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+          files: |
+            dist/PhotoShop.exe
+            dist/PhotoShop-windows.zip
+          fail_on_unmatched_files: true
