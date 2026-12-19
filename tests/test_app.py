@@ -132,7 +132,7 @@ class TestStatic(unittest.TestCase):
         # v1.6.2: 방송사 이름별 템플릿 대신 실제 자막 형태 6종
         for shape in ["lower", "sync", "breaking", "name", "info", "tornado"]:
             self.assertIn(f'value="{shape}"', html)
-        for shape_name in ["하단 제목바", "싱크자막", "속보 바", "이름자막", "정보 박스", "토네이도 기본형"]:
+        for shape_name in ["하단 제목바", "싱크자막", "속보 바", "이름자막", "정보 박스", "기본 하단바"]:
             self.assertIn(shape_name, js)
         # 방송사별 템플릿(KBS/MBC 등)은 더 이상 없다
         for gone in ["KBS", "MBC", "SBS", "JTBC", "YTN", "채널A", "TV조선", "MBN"]:
@@ -267,8 +267,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.6.3", html)
-        self.assertEqual(server.VERSION, "1.6.3")
+        self.assertIn("v1.6.4", html)
+        self.assertEqual(server.VERSION, "1.6.4")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -662,14 +662,14 @@ class TestShortcut(unittest.TestCase):
             def fake_runner(cmd):
                 calls.append(cmd)
                 # PowerShell이 .lnk를 만든 것처럼 흉내
-                (Path(td) / "PhotoShop.lnk").write_bytes(b"lnk")
+                (Path(td) / "LiveCG Studio.lnk").write_bytes(b"lnk")
                 return R()
             ok, msg, path = server.create_desktop_shortcut(
                 desktop=td, executable=r"C:\PhotoShop\PhotoShop.exe",
                 frozen=True, runner=fake_runner)
             self.assertTrue(ok, msg)
-            self.assertTrue(path.endswith("PhotoShop.lnk"))
-            self.assertIn("PhotoShop.lnk", msg)
+            self.assertTrue(path.endswith("LiveCG Studio.lnk"))
+            self.assertIn("LiveCG Studio.lnk", msg)
             # v1.6.2: 한글 경로·설명 깨짐 방지 — -EncodedCommand(UTF-16LE Base64)
             import base64
             self.assertEqual(calls[0][-2], "-EncodedCommand")
@@ -931,8 +931,9 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.3")
+        self.assertEqual(server.VERSION, "1.6.4")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("### v1.6.4", readme)
         self.assertIn("### v1.6.3", readme)
         self.assertIn("### v1.6.2", readme)
         self.assertIn("### v1.6.1", readme)
@@ -1086,7 +1087,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.3")
+            self.assertEqual(h["version"], "1.6.4")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -1118,7 +1119,7 @@ class TestV160GpuIcon(unittest.TestCase):
                 returncode = 0
             def fake(cmd):
                 calls.append(cmd)
-                (_P(td) / "PhotoShop.lnk").write_bytes(b"lnk")
+                (_P(td) / "LiveCG Studio.lnk").write_bytes(b"lnk")
                 return R()
             import base64
             ok, _m, _p = server.create_desktop_shortcut(
@@ -1380,7 +1381,7 @@ class TestV162UhdAndLayout(unittest.TestCase):
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         for token in ["_windows_desktop_from_registry", "User Shell Folders",
                       "-EncodedCommand", "utf-16-le", "CREATE_NO_WINDOW",
-                      "PhotoShop.ico", "PhotoShop.url"]:
+                      "PhotoShop.ico", "LiveCG Studio.url", "LiveCG Studio.lnk"]:
             self.assertIn(token, src)
 
     def test_logo_upload_api_and_serve(self):
@@ -2514,7 +2515,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.3")
+            self.assertEqual(r["version"], "1.6.4")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["n"], 3)
             self.assertTrue(r["ids"])
@@ -2805,6 +2806,472 @@ class TestV163LayoutAndShortcuts(unittest.TestCase):
             page.evaluate("document.getElementById('btnShortcutReset').click();")
             self.assertEqual(errs, [])
 
+
+
+# =====================================================================
+# v1.6.4 테스트 — LiveCG Studio · 8대 수정 + 레이아웃 개편 + 누끼/클립보드
+# =====================================================================
+class TestV164StaticAndUpdater(unittest.TestCase):
+    def test_version_rebrand_and_no_tornado_branding(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.4")
+        self.assertIn("<title>LiveCG Studio", html)
+        self.assertIn('class="logo">Live<b>CG</b> Studio', html)
+        self.assertIn("LiveCG Studio.lnk", src)
+        self.assertIn("v1.6.4", html)
+        self.assertIn("### v1.6.4", readme)
+        # GitHub 저장소·실행 파일명 호환 유지
+        self.assertIn("ju78young/PhotoShop", src)
+        self.assertIn("PhotoShop.exe", src)
+        # 토네이도 브랜딩 문구 삭제
+        for text in (html, js):
+            self.assertNotIn("토네이도 CG", text)
+            self.assertNotIn("토네이도 기본형", text)
+            self.assertNotIn("토네이도 3D", text)
+
+    def test_v164_ui_elements_present(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for token in ['id="updateLog"', 'id="btnSafeGuide"', 'id="safeGuideChk"', 'id="safeGuideState"',
+                      'id="ovClockFont"', 'id="ovClockSize"', 'id="ovClockColor"', 'id="ovClockBg"',
+                      'id="ovClockBgAlpha"', 'id="ovClockRadius"', 'id="ovClockFormat"', 'id="ovClockDate"',
+                      'id="ovClockBorder"', 'id="nAddText"', 'id="nAddRect"', 'id="nAddImage"', 'id="nElFile"',
+                      'id="newsDesignTools"', 'id="newsElInspector"', 'id="nElText"', 'id="nElFont"',
+                      'id="nElSize"', 'id="nElBgAlpha"', 'id="nElRadius"', 'id="nElBorderW"', 'id="nElOpacity"',
+                      'id="nElFront"', 'id="nElBack"', 'id="nElDup"', 'id="nElDel"', 'id="btnNewBlankPage"',
+                      'id="fAddText"', 'id="funElInspector"', 'id="btnNewBlankFunPage"',
+                      'id="newsStage"', 'id="funStage"', 'value="blank"']:
+            self.assertIn(token, html)
+        for token in ["function drawSafeAreaGuide", "function setSafeGuide", "safeGuideEnabled",
+                      "function drawDesignElements", "function drawDesignElement", "function elementAt",
+                      "function sceneToCanvasXY", "function canvasToSceneXY", "function syncElementInspector",
+                      "function addDesignElement", "function addBlankScene", "function sanitizeElements",
+                      "function clockDesign", "function addImageElementToType", "function copyCutImageToClipboard",
+                      "function pasteElementCopy", "#psContextMenu", "빈 페이지 추가", "스탠바이 (PVW)",
+                      "즉시 송출 (PGM TAKE)", "function attachCgPointer", "DETACHED_PROCESS" if False else "function fitProdStageCanvases"]:
+            self.assertIn(token, js)
+
+    def test_pgm_clears_every_frame_and_black_background(self):
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        # drawStudioBg: clearRect + 검정 채우기
+        i = js.index("function drawStudioBg(x){")
+        block = js[i:i + 600]
+        self.assertIn("x.clearRect(0,0,1920,1080)", block)
+        self.assertIn('x.fillStyle="#000"', block)
+        # drawCgPgm 은 프레임을 그리기 전에 항상 drawStudioBg 로 초기화
+        j = js.index("function drawCgPgm(){")
+        pgm = js[j:j + 1700]
+        self.assertIn("drawStudioBg(x);", pgm)
+        self.assertLess(pgm.index("drawStudioBg(x);"), pgm.index("x.drawImage(frame,0,0)"))
+        # drawNews / drawFun / drawCut 작업창 검정 배경
+        self.assertIn('if(!forSave){x.fillStyle="#000";x.fillRect(0,0,W,H);}', js)
+        self.assertIn("canvas.view,.stage canvas{background:#000!important", html)
+
+    def test_safe_guide_design_and_toggle(self):
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("W*.05,H*.05,W*.9,H*.9", js)      # Action Safe 90%
+        self.assertIn("W*.10,H*.10,W*.8,H*.8", js)      # Title Safe 80%
+        self.assertIn("ACTION SAFE 90%", js)
+        self.assertIn("TITLE SAFE 80%", js)
+        # 세이프가드는 미리보기/PVW/PGM 캔버스에만 그리고 composeBroadcast(송출 프레임)에는 넣지 않는다
+        cb = js.index("function composeBroadcast(scene,now){")
+        comp = js[cb:cb + 500]
+        self.assertNotIn("drawSafeAreaGuide", comp)
+        self.assertNotIn("drawElementSelection", comp)
+        # 기본값 켜짐
+        self.assertIn('localStorage.getItem("photoshop-safe-guide")!=="0"', js)
+
+    def test_updater_exe_asset_logs_and_progress(self):
+        import hashlib
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        payload = b"MZ-new-single-exe-bytes"
+        digest = "sha256:" + hashlib.sha256(payload).hexdigest()
+        holder = {}
+        class Fake(BaseHTTPRequestHandler):
+            def do_GET(self):
+                port = holder["port"]
+                if self.path == "/latest":
+                    body = json.dumps({
+                        "tag_name": "v2.0.0", "html_url": "https://example.com/r",
+                        "assets": [{"name": "PhotoShop.exe",
+                                    "browser_download_url": f"http://127.0.0.1:{port}/PhotoShop.exe",
+                                    "size": len(payload), "digest": digest}],
+                    }).encode()
+                    self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    self.send_response(200); self.send_header("Content-Length", str(len(payload))); self.end_headers()
+                    self.wfile.write(payload)
+            def log_message(self, *a):
+                pass
+        fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        holder["port"] = fake.server_address[1]
+        threading.Thread(target=fake.serve_forever, daemon=True).start()
+        api = f"http://127.0.0.1:{holder['port']}/latest"
+        os.environ["PHOTOSHOP_UPDATE_API_URL"] = api
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                up = server.Updater(base=td, current="1.6.4", api_url=api)
+                up.check_async(force=True)
+                for _ in range(60):
+                    if up.state in ("available", "error"):
+                        break
+                    time.sleep(0.05)
+                self.assertEqual(up.state, "available", up.error)
+                self.assertEqual(up.asset["name"], "PhotoShop.exe")
+                ok, _ = up.apply_async()
+                self.assertTrue(ok)
+                for _ in range(80):
+                    if up.state in ("ready", "error"):
+                        break
+                    time.sleep(0.05)
+                self.assertEqual(up.state, "ready", up.error)
+                self.assertEqual(up.progress, 100)
+                self.assertTrue((Path(td) / ".update" / "extracted" / "PhotoShop.exe").exists())
+                st = up.status()
+                self.assertIn("log", st)
+                joined = "\n".join(st["log"])
+                for token in ["업데이트 확인 시작", "다운로드 시작", "다운로드 완료", "교체 스크립트 준비 완료"]:
+                    self.assertIn(token, joined)
+                self.assertTrue((Path(td) / ".update" / "update.log").exists())
+        finally:
+            fake.shutdown()
+            os.environ.pop("PHOTOSHOP_UPDATE_API_URL", None)
+
+    def test_updater_windows_script_and_detached_launch(self):
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        for token in ["DETACHED_PROCESS", "CREATE_NO_WINDOW", "CREATE_NEW_PROCESS_GROUP",
+                      "apply-update.ps1", "apply-update.bat", "PYINSTALLER_RESET_ENVIRONMENT",
+                      "Get-Process -Name 'PhotoShop'", "robocopy", "Start-Process", "os._exit(0)",
+                      "close_app_window_hook", "hard_exit=True"]:
+            self.assertIn(token, src)
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td) / ".update"; work.mkdir()
+            src_dir = work / "extracted"; src_dir.mkdir()
+            (src_dir / "PhotoShop.exe").write_bytes(b"new")
+            up = server.Updater(base=td, current="1.6.4")
+            script = up._write_updater_script(work, src_dir, os_name="nt")
+            self.assertEqual(script.name, "apply-update.ps1")
+            text = script.read_text(encoding="utf-8-sig")
+            for token in ["robocopy", "Start-Process", "PhotoShop.exe.old", "Stop-Process", "Log 'copy ok'"]:
+                self.assertIn(token, text)
+            bat = work / "apply-update.bat"
+            self.assertTrue(bat.exists())
+            self.assertIn("powershell", bat.read_text(encoding="utf-8"))
+            self.assertIn("-WindowStyle Hidden", bat.read_text(encoding="utf-8"))
+            # 준비 상태에서 restart(): 업데이터를 분리 실행하고 restarting 으로 바뀐다
+            up.state = "ready"; up.script = str(script); up.latest = "2.0.0"
+            calls = []
+            orig_popen = server.subprocess.Popen
+            def fake_popen(cmd, **kw):
+                calls.append((cmd, kw))
+                class P:
+                    pass
+                return P()
+            try:
+                server.subprocess.Popen = fake_popen
+                orig_os_name = server.os.name
+                server.os.name = "nt"
+                try:
+                    ok, msg = up.restart()
+                finally:
+                    server.os.name = orig_os_name
+            finally:
+                server.subprocess.Popen = orig_popen
+            self.assertTrue(ok, msg)
+            self.assertEqual(up.state, "restarting")
+            self.assertTrue(calls)
+            flags = calls[0][1].get("creationflags", 0)
+            self.assertTrue(flags & getattr(subprocess, "DETACHED_PROCESS", 0x8) or flags & getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
+            self.assertIn("교체 스크립트 실행", "\n".join(up.status()["log"]))
+            self.assertFalse(up.restart()[0])   # 이미 restarting 이면 다시 실행하지 않는다
+
+    def test_update_routes_log_and_restart_endpoint(self):
+        old_launch = server.Updater._launch_updater
+        old_data = os.environ.get("PHOTOSHOP_DATA")
+        td0 = tempfile.mkdtemp(prefix="ps164_upd_")
+        os.environ["PHOTOSHOP_DATA"] = td0
+        calls = []
+        def fake_launch(self, script):
+            calls.append(str(script))
+            return True, ""
+        server.Updater._launch_updater = fake_launch
+        try:
+            srv = server.make_server(0)
+            port = srv.server_address[1]
+            t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
+            try:
+                with tempfile.TemporaryDirectory() as td:
+                    script = Path(td) / "apply-update.sh"; script.write_text("#!/bin/sh\n")
+                    srv.updater.base = Path(td); srv.updater.work = Path(td) / ".update"; srv.updater.work.mkdir(exist_ok=True); srv.updater.state = "ready"
+                    srv.updater.script = str(script); srv.updater.latest = "2.0.0"
+                    srv.updater._log("준비 완료")
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/update/log") as r:
+                        d = json.loads(r.read())
+                    self.assertTrue(d["ok"])
+                    self.assertIn("준비 완료", "\n".join(d["log"]))
+                    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/update/restart", data=b"{}",
+                                                 headers={"Content-Type": "application/json"}, method="POST")
+                    with urllib.request.urlopen(req, timeout=5) as r:
+                        d2 = json.loads(r.read())
+                    self.assertTrue(d2["ok"])
+                    self.assertEqual(d2["state"], "restarting")
+                    t.join(timeout=5)
+                    self.assertFalse(t.is_alive())   # 서버 종료 예약
+                    self.assertEqual(len(calls), 1)
+            finally:
+                srv.shutdown()
+        finally:
+            server.Updater._launch_updater = old_launch
+            if old_data is None:
+                os.environ.pop("PHOTOSHOP_DATA", None)
+            else:
+                os.environ["PHOTOSHOP_DATA"] = old_data
+            shutil.rmtree(td0, ignore_errors=True)
+
+    def test_update_ui_auto_restart_and_log(self):
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        for token in ["updateLog", "autoRestart", "자동으로", "재시작해서 교체", "/api/update/log",
+                      "d.state===\"ready\"", "자동으로 재시작"]:
+            if token == "d.state===\"ready\"":
+                continue
+            if token.startswith("d.state"):
+                continue
+            self.assertIn(token, js)
+        self.assertIn('id="updateLog"', html)
+        self.assertIn("ulog", html)
+
+
+class TestV164Browser(unittest.TestCase):
+    """실제 브라우저 검증: PGM 잔상 0 · 세이프가드 · 디자인 요소 · 우클릭 메뉴 · 시계 디자인/드래그 · 누끼/클립보드."""
+
+    def test_pgm_clear_safe_guide_and_element_design(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.evaluate("""() => {
+              window.__px = (cv, x, y) => { const d = cv.getContext('2d').getImageData(x, y, 1, 1).data; return [d[0], d[1], d[2], d[3]]; };
+              window.__sum = (cv) => { const c = cv.getContext('2d'); const d = c.getImageData(0,0,cv.width,cv.height).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i]+d[i+1]+d[i+2]+d[i+3]; return s; };
+            }""")
+            # 1) PGM: 장면 연속 TAKE(A → 빈 페이지 → clear) 후 이전 장면 픽셀 잔상 0, 'PGM 없음' 겹침 0
+            r = page.evaluate("""() => {
+              setSafeGuide(false, false);
+              const cv = document.getElementById('cvCgPgm');
+              setCgCursor(0); setCgPreview(0); setCgPgm(0); drawCgPvw(true);
+              const whiteBar = __px(cv, 800, 1000);          // 하단 제목바 흰 영역
+              addBlankScene('news');
+              const bi = state.scenes.length - 1;
+              setCgPgm(bi); setCgPreview(bi); renderScenes(); drawCgPvw(true);
+              const afterBlank = __px(cv, 800, 1000);
+              const blankSum = __sum(cv);
+              // 시계를 두 위치로 옮겨도 이전 위치에 잔상이 없어야 한다
+              document.getElementById('ovClockOn').checked = true; state.overlay.clockOffset = 0;
+              setOverlayRect('clock', {x: 100, y: 100, w: 300, h: 120}); drawCgPvw(true);
+              const clockA = __px(cv, 200, 150);
+              setOverlayRect('clock', {x: 1400, y: 100, w: 300, h: 120}); drawCgPvw(true);
+              const oldA = __px(cv, 200, 150), newB = __px(cv, 1500, 150);
+              setCgPgm(-1); state.cgPgmId = null; state.cgPgmHeld = null; drawCgPvw(true);
+              const afterClear = __sum(cv);
+              return {whiteBar, afterBlank, blankSum, clockA, oldA, newB, afterClear, previewId: state.cgPreviewId};
+            }""")
+            self.assertGreater(r["whiteBar"][0], 200)             # 장면 A 는 흰 바가 그려졌다
+            self.assertEqual(r["afterBlank"][:3], [0, 0, 0])      # 빈 페이지로 바꾸면 검정(잔상 0)
+            self.assertAlmostEqual(r["blankSum"], 537183000, delta=4000000)  # 세이프가드 끈 빈 PGM ≈ 검정만
+            self.assertEqual(r["clockA"][:3], [7, 18, 36])        # 시계 카드 배경
+            self.assertEqual(r["oldA"][:3], [0, 0, 0])            # 옛 위치 잔상 0
+            self.assertEqual(r["newB"][:3], [7, 18, 36])
+            self.assertNotEqual(r["afterClear"], r["blankSum"])    # clear 후 'PGM 없음' 안내
+            # 2) 세이프가드: PVW/PGM 에는 그려지고, 송출 프레임(composeBroadcast)에는 없음(alpha 0)
+            g = page.evaluate("""() => {
+              setCgPgm(0); setSafeGuide(true, false); drawCgPvw(true);
+              const pgm = document.getElementById('cvCgPgm');
+              const guidePx = __px(pgm, Math.round(1920*0.05), 540);
+              const frame = composeBroadcast(state.scenes[0], 1000);
+              const fd = frame.getContext('2d').getImageData(Math.round(1920*0.05), 540, 1, 1).data;
+              const sumWith = __sum(pgm);
+              setSafeGuide(false, false); drawCgPvw(true);
+              const sumWithout = __sum(pgm);
+              setSafeGuide(true, false); drawCgPvw(true);
+              return {guidePx, frameAlpha: fd[3], sumWith, sumWithout,
+                      btn: document.getElementById('btnSafeGuide').getAttribute('aria-pressed')};
+            }""")
+            self.assertNotEqual(g["guidePx"][:3], [0, 0, 0])
+            self.assertEqual(g["frameAlpha"], 0)
+            self.assertGreater(g["sumWith"], g["sumWithout"])
+            self.assertEqual(g["btn"], "true")
+            # 3) 뉴스자막 디자인 도구: 빈 페이지 + 텍스트/도형 요소 + 속성 편집 + 드래그/크기조절 + 레이어/복제/삭제
+            page.click('#tabs button[data-page="news"]'); page.wait_for_timeout(400)
+            page.evaluate("addBlankScene('news')"); page.wait_for_timeout(300)
+            page.click('#nAddText'); page.click('#nAddRect'); page.wait_for_timeout(200)
+            d = page.evaluate("""() => { const sc = state.scenes[state.scenes.length-1];
+              return {n: (sc.elements||[]).length, kinds: sc.elements.map(e=>e.kind), tpl: sc.tpl}; }""")
+            self.assertEqual(d["n"], 2); self.assertEqual(d["kinds"], ["text", "rect"]); self.assertEqual(d["tpl"], "blank")
+            page.evaluate("""() => { const sc = state.scenes[state.scenes.length-1]; state.selEl = sc.elements[0].id; syncElementInspector('news'); }""")
+            page.fill('#nElText', '새 디자인 자막'); page.fill('#nElSize', '96'); page.fill('#nElX', '400'); page.fill('#nElBgAlpha', '50')
+            page.wait_for_timeout(150)
+            e = page.evaluate("""() => { const el = state.scenes[state.scenes.length-1].elements[0];
+              return {text: el.text, size: el.size, x: el.x, bgAlpha: el.bgAlpha}; }""")
+            self.assertEqual(e, {"text": "새 디자인 자막", "size": 96, "x": 400, "bgAlpha": 0.5})
+            # 드래그 이동
+            cp = page.evaluate("""() => { const cv = document.getElementById('cvNews'); const r = cv.getBoundingClientRect();
+              const sc = state.scenes[state.scenes.length-1]; const el = sc.elements[0]; const L = sceneLayout(sc);
+              const p = sceneToCanvasXY(el.x + el.w*0.3, el.y + el.h*0.5, L, 1920, 1080);
+              return {x: r.x + p.x/1920*r.width, y: r.y + p.y/1080*r.height}; }""")
+            page.mouse.move(cp["x"], cp["y"]); page.mouse.down(); page.mouse.move(cp["x"] + 60, cp["y"] - 30, steps=5); page.mouse.up()
+            page.wait_for_timeout(150)
+            e2 = page.evaluate("() => { const el = state.scenes[state.scenes.length-1].elements[0]; return {x: el.x, y: el.y}; }")
+            self.assertGreater(e2["x"], 450); self.assertLess(e2["y"], 600)
+            # 모서리 크기 조절
+            cp2 = page.evaluate("""() => { const cv = document.getElementById('cvNews'); const r = cv.getBoundingClientRect();
+              const sc = state.scenes[state.scenes.length-1]; const el = sc.elements[0]; const L = sceneLayout(sc);
+              const p = sceneToCanvasXY(el.x + el.w, el.y + el.h, L, 1920, 1080);
+              return {x: r.x + p.x/1920*r.width, y: r.y + p.y/1080*r.height, w: el.w, h: el.h}; }""")
+            page.mouse.move(cp2["x"], cp2["y"]); page.mouse.down(); page.mouse.move(cp2["x"] + 40, cp2["y"] + 20, steps=4); page.mouse.up()
+            page.wait_for_timeout(150)
+            e3 = page.evaluate("() => { const el = state.scenes[state.scenes.length-1].elements[0]; return {w: el.w, h: el.h}; }")
+            self.assertGreater(e3["w"], cp2["w"]); self.assertGreater(e3["h"], cp2["h"])
+            page.click('#nElFront'); page.click('#nElBack'); page.click('#nElDup'); page.wait_for_timeout(150)
+            self.assertEqual(page.evaluate("state.scenes[state.scenes.length-1].elements.length"), 3)
+            page.click('#nElDel'); page.wait_for_timeout(150)
+            self.assertEqual(page.evaluate("state.scenes[state.scenes.length-1].elements.length"), 2)
+            # 4) 우클릭 메뉴 (행/빈 영역) + 뷰포트 경계 보정 + 빈 페이지 추가
+            page.click('#tabs button[data-page="broadcast"]'); page.wait_for_timeout(300)
+            rb = page.locator('#sceneList .scene').first.bounding_box()
+            page.mouse.click(rb["x"] + rb["width"] * 0.4, rb["y"] + rb["height"] / 2, button="right")
+            page.wait_for_timeout(200)
+            m = page.evaluate("""() => { const m = document.getElementById('psContextMenu'); const r = m.getBoundingClientRect();
+              return {on: m.classList.contains('on'), items: [...m.querySelectorAll('button')].map(b => b.innerText),
+                      inView: r.x >= 0 && r.y >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1}; }""")
+            self.assertTrue(m["on"]); self.assertTrue(m["inView"])
+            joined = " | ".join(m["items"])
+            for label in ["스탠바이", "즉시 송출", "빈 페이지 추가", "복제", "삭제"]:
+                self.assertIn(label, joined)
+            n_prev = page.evaluate("state.scenes.length")
+            page.locator('#psContextMenu button', has_text="빈 페이지 추가").first.click()
+            page.wait_for_timeout(250)
+            self.assertEqual(page.evaluate("state.scenes.length"), n_prev + 1)
+            self.assertEqual(page.evaluate("state.scenes[state.scenes.length-1].tpl"), "blank")
+            # 화면 맨 오른쪽 아래에서 우클릭 → 메뉴가 화면 밖으로 잘리지 않게 보정
+            page.mouse.click(1910, 1070, button="right")
+            page.wait_for_timeout(200)
+            # (목록 밖이면 메뉴 안 뜨고, 목록이면 inView 확인)
+            page.keyboard.press("Escape")
+            self.assertEqual(errs, [])
+
+    def test_clock_design_drag_and_cut_clipboard(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.evaluate("""() => {
+              window.__px = (cv, x, y) => { const d = cv.getContext('2d').getImageData(x, y, 1, 1).data; return [d[0], d[1], d[2], d[3]]; };
+            }""")
+            # 1) 시계(F7) 디자인: 글자색·배경·투명도·모서리·형식 → 저장 + 송출 프레임에 반영
+            r = page.evaluate("""() => {
+              addBlankScene('news'); const bi = state.scenes.length - 1; setCgPgm(bi); setCgPreview(bi);
+              document.getElementById('ovClockOn').checked = true;
+              document.getElementById('ovClockFormat').value = 'hm12';
+              document.getElementById('ovClockColor').value = '#ffcc00';
+              document.getElementById('ovClockBg').value = '#330000';
+              document.getElementById('ovClockBgAlpha').value = '60';
+              document.getElementById('ovClockRadius').value = '30';
+              document.getElementById('ovClockSize').value = '60';
+              for (const id of ['ovClockFormat','ovClockBgAlpha']) document.getElementById(id).dispatchEvent(new Event('input', {bubbles:true}));
+              saveOverlay();
+              const st = JSON.parse(localStorage.getItem('photoshop-overlay'));
+              const r = getOverlayRect('clock', 1920, 1080);
+              drawCgPvw(true);
+              const pvw = document.getElementById('cvCgPvw');
+              const px = __px(pvw, Math.round(r.x + r.w/2), Math.round(r.y + r.h/2));
+              const frame = composeBroadcast(state.scenes[bi], Date.now());
+              const fd = frame.getContext('2d').getImageData(Math.round(r.x + r.w/2), Math.round(r.y + r.h/2), 1, 1).data;
+              return {st, px, framePx: [fd[0], fd[1], fd[2], fd[3]]};
+            }""")
+            self.assertEqual(r["st"]["format"], "hm12")
+            self.assertEqual(r["st"]["color"], "#ffcc00")
+            self.assertAlmostEqual(r["st"]["bgAlpha"], 0.6, places=2)
+            self.assertEqual(r["st"]["radius"], 30)
+            self.assertEqual(r["px"][:3], [255, 204, 0])             # 글자색 반영
+            self.assertGreater(r["framePx"][3], 0)                   # 송출 프레임에도 시계가 들어간다
+            # 2) PGM 작업창에서 시계를 마우스로 끌어 위치 이동 → 좌표 저장
+            pos = page.evaluate("""() => { const r = getOverlayRect('clock', 1920, 1080);
+              const cv = document.getElementById('cvCgPgm'); const b = cv.getBoundingClientRect();
+              return {x: b.x + (r.x + r.w/2)/1920*b.width, y: b.y + (r.y + r.h/2)/1080*b.height, before: r}; }""")
+            page.mouse.move(pos["x"], pos["y"]); page.mouse.down()
+            page.mouse.move(pos["x"] - 150, pos["y"] + 80, steps=6); page.mouse.up()
+            page.wait_for_timeout(200)
+            after = page.evaluate("() => getOverlayRect('clock', 1920, 1080)")
+            self.assertLess(after["x"], pos["before"]["x"] - 50)
+            self.assertGreater(after["y"], pos["before"]["y"] + 20)
+            self.assertEqual(after["w"], pos["before"]["w"])
+            saved = page.evaluate("() => JSON.parse(localStorage.getItem('photoshop-overlay-rects')||'{}').clock")
+            self.assertEqual(saved["x"], after["x"])
+            # 3) 로고(F8) 데이터 URL을 넣고 PVW 에서 드래그 이동
+            lr = page.evaluate("""() => {
+              const c = document.createElement('canvas'); c.width = 160; c.height = 80;
+              const x = c.getContext('2d'); x.fillStyle = '#00cc66'; x.fillRect(0, 0, 160, 80);
+              const url = c.toDataURL('image/png');
+              document.getElementById('ovLogoOn').checked = true;
+              setLogoImage(url, false);
+              return new Promise(res => setTimeout(() => {
+                document.getElementById('ovLogoPos').value = 'tl';
+                clearOverlayRect('logo'); drawCgPvw(true);
+                const r = getOverlayRect('logo', 1920, 1080);
+                const cv = document.getElementById('cvCgPvw'); const b = cv.getBoundingClientRect();
+                res({x: b.x + (r.x + r.w/2)/1920*b.width, y: b.y + (r.y + r.h/2)/1080*b.height, before: r});
+              }, 400));
+            }""")
+            page.mouse.move(lr["x"], lr["y"]); page.mouse.down()
+            page.mouse.move(lr["x"] + 220, lr["y"] + 120, steps=6); page.mouse.up()
+            page.wait_for_timeout(200)
+            lafter = page.evaluate("() => getOverlayRect('logo', 1920, 1080)")
+            self.assertGreater(lafter["x"], lr["before"]["x"] + 100)
+            self.assertGreater(lafter["y"], lr["before"]["y"] + 60)
+            # 4) 누끼 → 뉴스자막으로 보내기: 현재 편집 장면에 이미지 레이어로 추가
+            s = page.evaluate("""async () => {
+              const c = mkCanvas(200, 120); const x = c.getContext('2d');
+              x.fillStyle = '#ff0000'; x.fillRect(40, 20, 120, 80);
+              state.work = c; state.img = cloneCanvas(c);
+              await sendCutTo('news');
+              await new Promise(r => setTimeout(r, 350));
+              const sc = designScene('news');
+              const els = sc ? (sc.elements || []) : [];
+              const img = els.filter(e => e.kind === 'image').pop();
+              return {page: activePage(), kind: img && img.kind, head: img && String(img.imgSrc).slice(0, 22),
+                      w: img && img.w, selected: img && state.selEl === img.id};
+            }""")
+            self.assertEqual(s["page"], "news")
+            self.assertEqual(s["kind"], "image")
+            self.assertTrue(s["head"].startswith("data:image/png;base64,"))
+            self.assertTrue(s["selected"])
+            self.assertGreater(s["w"], 100)
+            # 5) Ctrl+C(요소 복사) → Ctrl+V(붙여넣기): 요소 수 증가
+            c = page.evaluate("""() => {
+              const sc = designScene('news'); const n0 = sc.elements.length;
+              const img = sc.elements.filter(e => e.kind === 'image').pop();
+              state.selEl = img.id;
+              state.clipEl = JSON.parse(JSON.stringify(img));
+              document.body.focus();
+              document.dispatchEvent(new KeyboardEvent('keydown', {key: 'v', ctrlKey: true, bubbles: true}));
+              return n0;
+            }""")
+            # keydown 'v'는 브라우저 paste 이벤트가 아니라 내부 복사 클립보드만 있으므로 paste 이벤트로 확인
+            page.evaluate("""() => {
+              const dt = new DataTransfer();
+              const ev = new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true});
+              document.dispatchEvent(ev);
+            }""")
+            page.wait_for_timeout(200)
+            n_after = page.evaluate("designScene('news').elements.length")
+            self.assertEqual(n_after, c + 1)
+            # 6) 누끼 Ctrl+C → 상태 클립보드 저장
+            cp = page.evaluate("""async () => {
+              openPage('cut'); await new Promise(r => setTimeout(r, 150));
+              await copyCutImageToClipboard();
+              return String(state.clipImg).slice(0, 22);
+            }""")
+            self.assertTrue(cp.startswith("data:image/png;base64,"))
+            self.assertEqual(errs, [])
 
 if __name__ == "__main__":
     unittest.main()

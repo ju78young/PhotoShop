@@ -41,7 +41,7 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.3"
+VERSION = "1.6.4"
 PORT = 8791
 
 UPDATE_API_URL = os.environ.get(
@@ -257,7 +257,7 @@ def fetch_url(url: str, max_bytes: int = 25 * 1024 * 1024):
 # ---------- 방송송출 모드 (덱링크 Fill/Key 문자발생기) ----------
 # 장면(자막)을 투명 프레임으로 받아 Video(Fill)와 Key(알파)를
 # 덱링크 SDI 두 포트로 따로 내보낸다. 스위처 DSK에 Fill/Key로 물리면
-# 토네이도 같은 문자발생기로 쓸 수 있다. 덱링크 포함 ffmpeg 빌드와
+# 방송 문자발생기(CG)로 쓸 수 있다. 덱링크 포함 ffmpeg 빌드와
 # Blackmagic Desktop Video가 필요하다 (nonfree 빌드는 재배포하지 않음).
 
 CG_W, CG_H = 1920, 1080
@@ -933,24 +933,36 @@ def version_newer(latest, current):
 
 
 def pick_update_asset(assets):
-    zips = [a for a in (assets or [])
-            if str(a.get("name", "")).lower().endswith(".zip")
-            and a.get("browser_download_url")]
+    """업데이트 자산 선택: 포터블 ZIP(PhotoShop-windows.zip) 우선, 없으면 단일 PhotoShop.exe."""
+    items = [a for a in (assets or []) if a.get("browser_download_url")]
+    zips = [a for a in items if str(a.get("name", "")).lower().endswith(".zip")]
     for a in zips:
         if a["name"].lower() == "photoshop-windows.zip":
             return a
-    return zips[0] if zips else None
+    if zips:
+        return zips[0]
+    for a in items:
+        if str(a.get("name", "")).lower() == "photoshop.exe":
+            return a
+    exes = [a for a in items if str(a.get("name", "")).lower().endswith(".exe")]
+    return exes[0] if exes else None
 
 
 class Updater:
-    """GitHub 릴리즈 확인 -> zip 다운로드 -> 재시작 때 exe 교체."""
+    """GitHub 릴리즈 확인 -> zip/exe 다운로드 -> 준비 -> 재시작 때 exe 교체.
+
+    v1.6.4: 다운로드 뒤 '감감무소식'이 되지 않도록 단계마다 로그를 남기고,
+    교체 스크립트를 CREATE_NO_WINDOW/DETACHED_PROCESS 로 분리 실행한 뒤
+    현재 프로세스는 서버를 내리고 확실하게 종료한다. ZIP(PhotoShop-windows.zip)
+    과 단일 PhotoShop.exe 자산 둘 다 지원한다.
+    """
 
     def __init__(self, base=None, current=None, api_url=None):
         self.base = Path(base) if base else app_base_dir()
         self.current = current or VERSION
         self.api_url = api_url or UPDATE_API_URL
         self.lock = threading.Lock()
-        self.state = "idle"  # idle/checking/available/downloading/ready/error
+        self.state = "idle"  # idle/checking/available/downloading/ready/restarting/error
         self.latest = ""
         self.release_url = UPDATE_PAGE_URL
         self.asset = None
@@ -959,6 +971,28 @@ class Updater:
         self.error = ""
         self.checked_at = 0.0
         self.script = None
+        self.logs = []
+        self.work = self.base / ".update"
+
+    # ---------- 로그 ----------
+    def _log(self, msg):
+        line = time.strftime("%H:%M:%S") + " " + str(msg)
+        with self.lock:
+            if not hasattr(self, "logs") or self.logs is None:
+                self.logs = []
+            self.logs.append(line)
+            if len(self.logs) > 60:
+                self.logs = self.logs[-60:]
+        try:
+            self.work.mkdir(parents=True, exist_ok=True)
+            with open(self.work / "update.log", "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d ") + line + "\n")
+        except Exception:
+            pass
+
+    def log_text(self, limit=14):
+        with self.lock:
+            return list((self.logs or [])[-limit:])
 
     def status(self):
         with self.lock:
@@ -971,6 +1005,7 @@ class Updater:
                 "release_url": self.release_url,
                 "asset_name": (self.asset or {}).get("name", ""),
                 "checked_at": self.checked_at,
+                "log": list((self.logs or [])[-14:]),
             }
 
     def _set(self, **kw):
@@ -979,7 +1014,7 @@ class Updater:
                 setattr(self, k, v)
 
     def ensure_checked(self):
-        if self.state in ("checking", "downloading", "ready"):
+        if self.state in ("checking", "downloading", "ready", "restarting"):
             return
         if time.time() - self.checked_at >= 600:
             self.check_async()
@@ -993,6 +1028,7 @@ class Updater:
             self.state = "checking"
             self.error = ""
             self.message = "업데이트 확인 중…"
+        self._log("업데이트 확인 시작")
         threading.Thread(target=self._check, daemon=True).start()
 
     def _open(self, url, timeout=20):
@@ -1021,10 +1057,14 @@ class Updater:
                 state="available" if avail else "idle",
                 message=(f"새 버전 v{tag}가 나왔어요." if avail
                          else f"최신 버전입니다 (v{self.current})."))
+            self._log(f"확인 완료: 최신 v{tag} · 현재 v{self.current} · "
+                      + ("업데이트 있음" if avail else "최신") +
+                      (f" · 파일 {asset.get('name')}" if asset else " · 받을 파일 없음"))
         except Exception as e:
             self._set(state="error", checked_at=time.time(),
                       error=f"업데이트 확인 실패: {e}",
                       message="업데이트를 확인하지 못했습니다. 인터넷 연결을 확인해 주세요.")
+            self._log(f"확인 실패: {e}")
 
     def apply_async(self):
         with self.lock:
@@ -1032,6 +1072,8 @@ class Updater:
                 return False, "이미 업데이트를 받고 있습니다."
             if self.state == "ready":
                 return True, "업데이트 준비가 끝났습니다. 재시작하면 교체됩니다."
+            if self.state == "restarting":
+                return False, "이미 재시작하고 있습니다."
             if not (self.latest and version_newer(self.latest, self.current)):
                 return False, "새 버전이 없습니다. 먼저 업데이트 확인을 눌러 주세요."
             if not self.asset:
@@ -1040,21 +1082,27 @@ class Updater:
             self.progress = 0
             self.error = ""
             self.message = f"v{self.latest} 받는 중…"
+        self._log(f"다운로드 시작: {self.asset.get('name')}")
         threading.Thread(target=self._download, daemon=True).start()
         return True, self.message
 
     def _download(self):
         try:
             work = self.base / ".update"
+            if work.exists():
+                shutil.rmtree(work, ignore_errors=True)
+            work.mkdir(parents=True, exist_ok=True)
             extracted = work / "extracted"
-            shutil.rmtree(work, ignore_errors=True)
-            extracted.mkdir(parents=True)
-            zip_path = work / "update.zip"
+            extracted.mkdir(parents=True, exist_ok=True)
+            name = str(self.asset.get("name") or "")
+            is_exe = name.lower().endswith(".exe")
+            dl_path = work / ("PhotoShop.exe" if is_exe else "update.zip")
             url = self.asset["browser_download_url"]
             total = int(self.asset.get("size") or 0)
             digest = hashlib.sha256()
             got = 0
-            with self._open(url, timeout=60) as r, open(zip_path, "wb") as f:
+            last_pct = -1
+            with self._open(url, timeout=60) as r, open(dl_path, "wb") as f:
                 total = total or int(r.headers.get("Content-Length") or 0)
                 while True:
                     chunk = r.read(262144)
@@ -1064,26 +1112,39 @@ class Updater:
                     digest.update(chunk)
                     got += len(chunk)
                     if total:
-                        self._set(progress=min(99, int(got / total * 100)))
+                        pct = min(99, int(got / total * 100))
+                        if pct != last_pct:
+                            last_pct = pct
+                            self._set(progress=pct)
             want = str(self.asset.get("digest") or "")
             if want.startswith("sha256:") and digest.hexdigest() != want[7:]:
                 raise ValueError("받은 파일이 릴리즈와 다릅니다(해시 불일치). 다시 시도해 주세요.")
             if total and got != total:
                 raise ValueError("다운로드가 중간에 끊겼습니다. 다시 시도해 주세요.")
-            src = self._extract(zip_path, extracted)
+            self._log(f"다운로드 완료: {got}바이트")
+            if is_exe:
+                target = extracted / "PhotoShop.exe"
+                shutil.move(str(dl_path), str(target))
+                src = extracted
+                self._log("단일 실행 파일 준비 완료 (PhotoShop.exe)")
+            else:
+                src = self._extract(dl_path, extracted)
+                self._log("ZIP 압축 해제 완료")
             # 사용자가 넣어 둔 덱링크용 ffmpeg는 업데이트로 덮지 않는다
-            for name in ("ffmpeg.exe", "ffprobe.exe", "ffmpeg", "ffprobe"):
-                p = src / name
+            for fn in ("ffmpeg.exe", "ffprobe.exe", "ffmpeg", "ffprobe"):
+                p = src / fn
                 if p.exists():
                     p.unlink()
             if not any((src / n).exists() for n in ("PhotoShop.exe", "server.py")):
                 raise ValueError("받은 업데이트 파일이 올바르지 않습니다. 다시 시도해 주세요.")
             script = self._write_updater_script(work, src)
-            self._set(state="ready", progress=100, script=script,
-                      message=(f"v{self.latest} 다운로드 완료. "
-                               "재시작하면 새 버전으로 교체됩니다."))
+            self._set(state="ready", progress=100, script=str(script),
+                      message=(f"v{self.latest} 다운로드 완료 — 잠시 뒤 자동으로 "
+                               "재시작하면서 새 버전으로 교체됩니다."))
+            self._log(f"교체 스크립트 준비 완료: {Path(script).name}")
         except Exception as e:
             self._set(state="error", error=str(e), message=f"업데이트 실패: {e}")
+            self._log(f"다운로드/준비 실패: {e}")
 
     def _extract(self, zip_path, dest):
         with zipfile.ZipFile(zip_path) as z:
@@ -1107,84 +1168,94 @@ class Updater:
         return [sys.executable, str(self.base / "server.py")]
 
     def _write_updater_script(self, work, src, os_name=None):
+        """분리 실행용 교체 스크립트를 만든다. Windows: apply-update.ps1 + apply-update.bat."""
         pid = os.getpid()
         log = work / "update.log"
         cmd = self._relaunch_cmd()
+        is_exe = len(cmd) == 1
         if (os_name or os.name) == "nt":
             script = work / "apply-update.ps1"
+
             def q(x):
                 return "'" + str(x).replace("'", "''") + "'"
-            is_exe = len(cmd) == 1
-            exe_check = f"Test-Path -LiteralPath {q(cmd[0])}" if is_exe else "$false"
-            ps = f"""$ErrorActionPreference = 'Continue'
-$log = {q(log)}
-$src = {q(src)}
-$base = {q(self.base)}
-function Log($m) {{ "[$(Get-Date -Format o)] $m" | Out-File -Append -Encoding utf8 $log }}
-Log "update start (old pid {pid})"
-$tries = 0
-while ((Get-Process -Id {pid} -ErrorAction SilentlyContinue) -and $tries -lt 30) {{
-  Start-Sleep -Milliseconds 500
-  $tries++
-}}
-if (Get-Process -Id {pid} -ErrorAction SilentlyContinue) {{
-  Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue
-  Start-Sleep -Seconds 1
-}}
-Get-Process -Name 'PhotoShop' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-$p = Join-Path $base 'PhotoShop.exe'
-if (Test-Path -LiteralPath $p) {{
-  $moved = $false
-  for ($i = 0; $i -lt 40 -and -not $moved; $i++) {{
-    try {{ Rename-Item -LiteralPath $p -NewName 'PhotoShop.exe.old' -Force -ErrorAction Stop; $moved = $true }}
-    catch {{ Start-Sleep -Milliseconds 500 }}
-  }}
-  Log "rename PhotoShop.exe moved=$moved"
-}}
-$rc = 8
-for ($attempt = 0; $attempt -lt 4 -and $rc -ge 8; $attempt++) {{
-  if ($attempt -gt 0) {{ Start-Sleep -Seconds 2 }}
-  & robocopy $src $base /E /R:3 /W:1 /XD .update __pycache__ >> $log 2>&1
-  $rc = $LASTEXITCODE
-}}
-Log "robocopy rc=$rc"
-if ($rc -ge 8) {{
-  if ((-not (Test-Path -LiteralPath $p)) -and (Test-Path -LiteralPath "$p.old")) {{
-    Move-Item -LiteralPath "$p.old" -Destination $p -Force -ErrorAction SilentlyContinue
-  }}
-  Log 'copy failed -> restored old version'
-}} else {{
-  Remove-Item -LiteralPath "$p.old" -Force -ErrorAction SilentlyContinue
-  Log 'copy ok'
-}}
-$started = $false
-for ($try = 0; $try -lt 3 -and -not $started; $try++) {{
-  if ({exe_check}) {{
-    $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
-    Start-Process -FilePath {q(cmd[0])} -WorkingDirectory $base
-    Start-Sleep -Seconds 3
-    if (Get-Process -Name 'PhotoShop' -ErrorAction SilentlyContinue) {{ $started = $true }}
-    else {{ Log "relaunch try=$try exited early" }}
-  }} else {{
-    $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
-    Start-Process -FilePath {q(cmd[0])}{(" -ArgumentList @(" + ", ".join(q(c) for c in cmd[1:]) + ")") if len(cmd) > 1 else ""} -WorkingDirectory $base
-    $started = $true
-  }}
-}}
-Log "relaunch started=$started"
-"""
-            script.write_bytes(b"\xef\xbb\xbf" + ps.encode("utf-8"))
-        else:
-            script = work / "apply-update.sh"
-            start = " ".join(f'"{c}"' for c in cmd)
-            script.write_text(
-                "#!/bin/sh\n"
-                "i=0\n"
-                f"while kill -0 {pid} 2>/dev/null && [ $i -lt 30 ]; do sleep 0.5; i=$((i+1)); done\n"
-                f'cp -R "{src}/." "{self.base}/" >> "{log}" 2>&1\n'
-                f'cd "{self.base}" && nohup {start} >> "{log}" 2>&1 &\n',
+            ps_lines = [
+                "$ErrorActionPreference = 'Continue'",
+                f"$log = {q(log)}",
+                f"$src = {q(src)}",
+                f"$base = {q(self.base)}",
+                "function Log($m) { \"[$(Get-Date -Format o)] $m\" | Out-File -Append -Encoding utf8 $log }",
+                f"Log 'update start (old pid {pid})'",
+                "$tries = 0",
+                f"while ((Get-Process -Id {pid} -ErrorAction SilentlyContinue) -and $tries -lt 40) {{ Start-Sleep -Milliseconds 500; $tries++ }}",
+                f"if (Get-Process -Id {pid} -ErrorAction SilentlyContinue) {{ Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 800; Log 'old process force-stopped' }}",
+                "Get-Process -Name 'PhotoShop' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue",
+                "Start-Sleep -Milliseconds 400",
+                "$p = Join-Path $base 'PhotoShop.exe'",
+                "$old = \"$p.old\"",
+                "$moved = $false",
+                "if (Test-Path -LiteralPath $p) {",
+                "  for ($i = 0; $i -lt 40 -and -not $moved; $i++) {",
+                "    try { Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue; Rename-Item -LiteralPath $p -NewName 'PhotoShop.exe.old' -Force -ErrorAction Stop; $moved = $true }",
+                "    catch { Start-Sleep -Milliseconds 500 }",
+                "  }",
+                "}",
+                "Log \"rename PhotoShop.exe moved=$moved\"",
+                "$rc = 8",
+                "for ($attempt = 0; $attempt -lt 4 -and $rc -ge 8; $attempt++) {",
+                "  if ($attempt -gt 0) { Start-Sleep -Seconds 2 }",
+                "  & robocopy $src $base /E /R:5 /W:1 /XD .update __pycache__ /NFL /NDL /NJH /NJS /NP | Out-Null",
+                "  $rc = $LASTEXITCODE",
+                "  Log \"robocopy attempt=$attempt rc=$rc\"",
+                "}",
+                "$exeOk = $false",
+            ]
+            if is_exe:
+                ps_lines.append("$exeOk = Test-Path -LiteralPath $p")
+            else:
+                ps_lines.append("$exeOk = Test-Path -LiteralPath $p -or Test-Path -LiteralPath (Join-Path $base 'server.py')")
+            ps_lines += [
+                "if ($rc -ge 8 -or -not $exeOk) {",
+                "  if ((-not (Test-Path -LiteralPath $p)) -and (Test-Path -LiteralPath $old)) {",
+                "    Move-Item -LiteralPath $old -Destination $p -Force -ErrorAction SilentlyContinue",
+                "  }",
+                "  Log 'copy failed -> restored old version'",
+                "} else {",
+                "  Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue",
+                "  Log 'copy ok'",
+                "}",
+                "$started = $false",
+                "for ($try = 0; $try -lt 3 -and -not $started; $try++) {",
+                "  if ($try -gt 0) { Start-Sleep -Seconds 2 }",
+                "  $env:PYINSTALLER_RESET_ENVIRONMENT = '1'",
+            ]
+            if is_exe:
+                ps_lines.append(f"  if (Test-Path -LiteralPath $p) {{ Start-Process -FilePath $p -WorkingDirectory $base; Start-Sleep -Seconds 3; if (Get-Process -Name 'PhotoShop' -ErrorAction SilentlyContinue) {{ $started = $true }} else {{ Log \"relaunch try=$try exited early\" }} }}")
+            else:
+                args = ", ".join(q(c) for c in cmd[1:])
+                ps_lines.append(f"  Start-Process -FilePath {q(cmd[0])} -ArgumentList @({args}) -WorkingDirectory $base; $started = $true")
+            ps_lines += [
+                "}",
+                "Log \"relaunch started=$started\"",
+                "",
+            ]
+            script.write_bytes(b"\xef\xbb\xbf" + "\r\n".join(ps_lines).encode("utf-8"))
+            bat = work / "apply-update.bat"
+            bat.write_text(
+                "@echo off\r\n"
+                "start \"\" /b powershell -NoProfile -ExecutionPolicy Bypass "
+                "-WindowStyle Hidden -File \"%~dp0apply-update.ps1\"\r\n",
                 encoding="utf-8")
-            script.chmod(0o755)
+            return script
+        script = work / "apply-update.sh"
+        start = " ".join(f'"{c}"' for c in cmd)
+        script.write_text(
+            "#!/bin/sh\n"
+            "i=0\n"
+            f"while kill -0 {pid} 2>/dev/null && [ $i -lt 40 ]; do sleep 0.5; i=$((i+1)); done\n"
+            f'cp -R "{src}/." "{self.base}/" >> "{log}" 2>&1\n'
+            f'cd "{self.base}" && nohup {start} >> "{log}" 2>&1 &\n',
+            encoding="utf-8")
+        script.chmod(0o755)
         return script
 
     def restart(self):
@@ -1194,25 +1265,35 @@ Log "relaunch started=$started"
             script = self.script
             self.state = "restarting"
             self.message = "재시작하면서 새 버전으로 교체합니다…"
+        if not os.path.exists(str(script)):
+            self._set(state="ready", error="교체 스크립트를 찾지 못했습니다.")
+            self._log("재시작 실패: 교체 스크립트 없음")
+            return False, "교체 스크립트를 찾지 못했습니다. 업데이트를 다시 받아 주세요."
+        self._log("교체 스크립트 실행 — 현재 창을 닫고 새 버전을 시작합니다")
         ok, err = self._launch_updater(script)
         if not ok:
             self._set(state="ready", error=err)
+            self._log(f"재시작 실패: {err}")
             return False, f"재시작을 시작하지 못했습니다: {err}"
         return True, self.message
 
     def _launch_updater(self, script):
+        """업데이터를 현재 프로세스와 분리해 띄운다 (콘솔 창 없이)."""
         devnull = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
                    "stderr": subprocess.DEVNULL}
         if os.name == "nt":
-            flags = (getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-                     | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+            no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            detached = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+            new_group = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                  "-WindowStyle", "Hidden", "-File", str(script)]
             attempts = [
-                (["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                  "-WindowStyle", "Hidden", "-File", str(script)],
-                 dict(creationflags=flags, close_fds=True)),
+                (ps, dict(creationflags=detached | new_group, close_fds=True)),
+                (ps, dict(creationflags=no_window | new_group, close_fds=True)),
                 (["cmd", "/c", "start", "", "powershell", "-NoProfile",
                   "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
-                  "-File", str(script)], {}),
+                  "-File", str(script)],
+                 dict(creationflags=no_window | new_group, close_fds=True)),
             ]
         else:
             attempts = [(["/bin/sh", str(script)], dict(start_new_session=True))]
@@ -1778,7 +1859,7 @@ def _powershell_no_window_flags():
 
 
 def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=None):
-    """바탕화면에 PhotoShop 바로가기(.lnk)를 만든다 (.ico 아이콘 지정 포함).
+    """바탕화면에 LiveCG Studio 바로가기(.lnk)를 만든다 (.ico 아이콘 지정 포함).
 
     윈도우에서는 PowerShell(WScript.Shell)로 진짜 .lnk를 만들고,
     한글 경로·설명이 깨지지 않도록 -EncodedCommand(UTF-16LE Base64)로 실행한다.
@@ -1792,7 +1873,7 @@ def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
         return False, f"바탕화면 폴더를 찾지 못했습니다: {exc}", ""
     exe, is_frozen = shortcut_target(executable, frozen)
     icon_path, icon_idx = shortcut_icon(exe, is_frozen)
-    lnk = desk / "PhotoShop.lnk"
+    lnk = desk / "LiveCG Studio.lnk"
     err_detail = ""
     if os.name == "nt" or runner is not None:
         # 작은따옴표 이스케이프 (PowerShell)
@@ -1805,7 +1886,7 @@ def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
             "$s.TargetPath=" + q(exe) + ";"
             + ("$s.Arguments=" + args + ";" if args else "")
             + "$s.WorkingDirectory=" + q(Path(exe).parent) + ";"
-            "$s.Description='PhotoShop - 방송용 이미지 편집기';"
+            "$s.Description='LiveCG Studio - 방송용 이미지 편집기';"
             "$s.IconLocation=" + q(icon_path + "," + str(icon_idx)) + ";"
             "$s.Save()"
         )
@@ -1818,12 +1899,12 @@ def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
         try:
             result = (runner or _default_runner)(cmd)
             if getattr(result, "returncode", 1) == 0 and lnk.exists():
-                return True, "바탕화면에 PhotoShop 바로가기를 만들었습니다: " + str(lnk), str(lnk)
+                return True, "바탕화면에 LiveCG Studio 바로가기를 만들었습니다: " + str(lnk), str(lnk)
             err_detail = (getattr(result, "stderr", "") or getattr(result, "stdout", "") or "").strip()[:300]
         except Exception as exc:
             err_detail = str(exc)[:300]
     # 대체: .url 바로가기 (윈도우가 아니거나 .lnk 생성 실패 시)
-    url_file = desk / "PhotoShop.url"
+    url_file = desk / "LiveCG Studio.url"
     try:
         icon_line = ("IconFile=" + icon_path + "\r\n"
                      if icon_path.lower().endswith((".ico", ".png")) else "")
@@ -1881,6 +1962,25 @@ def save_file_to_dir(data: bytes, name: str, directory: str = ""):
     return True, f"저장했습니다: {target}", str(target)
 
 
+def close_app_window_hook():
+    """pywebview 등 네이티브 창이 떠 있으면 정상 종료 경로(window.destroy)를 부른다.
+
+    이 앱은 기본적으로 엣지/크롬 앱 창(--app)을 쓰지만, WebView2/pywebview로 감싸
+    실행되는 경우에도 종료가 막히지 않도록 한다.
+    """
+    mod = sys.modules.get("webview")
+    if not mod:
+        return False
+    closed = False
+    for win in list(getattr(mod, "windows", []) or []):
+        try:
+            win.destroy()
+            closed = True
+        except Exception:
+            pass
+    return closed
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(STATIC_DIR), **kwargs)
@@ -1893,13 +1993,26 @@ class Handler(SimpleHTTPRequestHandler):
     def updater(self) -> Updater:
         return getattr(self.server, "updater", UPDATER)
 
-    def _schedule_shutdown(self):
+    def _schedule_shutdown(self, hard_exit=False):
         def _stop():
             try:
                 CG.stop()
             except Exception:
                 pass
+            try:
+                close_app_window_hook()
+            except Exception:
+                pass
             self.server.shutdown()
+            if hard_exit:
+                def _force():
+                    # 테스트 프로세스는 죽이지 않는다 (실제 서버/exe 실행에서만 강제 종료)
+                    if os.environ.get("PHOTOSHOP_NO_HARD_EXIT") == "1":
+                        return
+                    if "pytest" in sys.modules or "unittest" in sys.modules:
+                        return
+                    os._exit(0)
+                threading.Timer(1.0, _force).start()
         threading.Timer(0.3, _stop).start()
 
     def _send_json(self, data: dict, status: int = 200):
@@ -1953,6 +2066,10 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
+            return
+        if self.path == "/api/update/log":
+            self._send_json({**self.updater.status(), "ok": True,
+                             "log": self.updater.log_text(40)})
             return
         if self.path == "/api/update/status":
             self.updater.ensure_checked()
@@ -2125,11 +2242,14 @@ class Handler(SimpleHTTPRequestHandler):
             elif self.path == "/api/update/apply":
                 ok, msg = self.updater.apply_async()
                 self._send_json({**self.updater.status(), "ok": ok, "message": msg})
-            else:
+            elif self.path == "/api/update/restart":
                 ok, msg = self.updater.restart()
                 self._send_json({**self.updater.status(), "ok": ok, "message": msg})
                 if ok:
-                    self._schedule_shutdown()
+                    self._schedule_shutdown(hard_exit=True)
+            else:
+                self._send_json({**self.updater.status(), "ok": False,
+                                 "message": "알 수 없는 업데이트 요청입니다."})
             return
         if self.path.startswith("/api/cg/"):
             if not isinstance(data, dict):
@@ -2194,7 +2314,7 @@ def make_server(port: int = PORT) -> ThreadingHTTPServer:
 
 def _serve(server) -> int:
     url = f"http://127.0.0.1:{PORT}/"
-    print(f"PhotoShop v{VERSION}  {url}  (종료: 화면의 [종료] 버튼 또는 Ctrl+C)")
+    print(f"LiveCG Studio v{VERSION}  {url}  (종료: 화면의 [종료] 버튼 또는 Ctrl+C)")
     if os.environ.get("PHOTOSHOP_NO_BROWSER") != "1":
         threading.Timer(0.4, lambda: open_app_window(url)).start()
     try:

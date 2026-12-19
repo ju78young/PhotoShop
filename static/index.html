@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PhotoShop — 방송용 이미지 편집기</title>
+<title>LiveCG Studio — 방송용 이미지 편집기</title>
+<meta name="application-name" content="LiveCG Studio">
 <link rel="icon" type="image/png" sizes="256x256" href="icon.png">
 <link rel="icon" type="image/x-icon" sizes="any" href="icon.ico">
 <link rel="apple-touch-icon" href="icon.png">
@@ -292,7 +293,7 @@ body[data-monitor="qhd"]{--playlistw:580px}
 #btnCgStart,#btnCgStop{white-space:nowrap;padding-left:8px;padding-right:8px}
 
 /* =====================================================================
-   v1.6.0 토네이도(Tornado 3D) CG · 송출 중심 4분할 방송송출
+   v1.6.0 송출 중심 4분할 방송송출 (v1.6.4 LiveCG Studio)
    상단 툴바 + 왼쪽 페이지 목록 + 가운데 PVW/PGM + 오른쪽 템플릿/컬러
    + 아래쪽 속성(글자·폰트·크기·위치/간격) · 한 화면 스크롤 없음
    ===================================================================== */
@@ -324,7 +325,10 @@ body.bcast-mode #updateBar .umsg{color:#e6d7b8}
 body[data-monitor="qhd"] .layout.tornado{--playlistw:560px;--bcast-bottomh:540px;--tbarh:58px;font-size:15px}
 body[data-monitor="uhd"] .layout.tornado{--playlistw:680px;--bcast-bottomh:860px;--tbarh:76px;font-size:19px}
 body[data-monitor="small"] .layout.tornado{--playlistw:340px;--bcast-bottomh:280px;--tbarh:46px;font-size:11.5px}
-/* v1.6.2: 예전 QHD 방송송출 그리드 규칙이 토네이도 레이아웃을 덮지 않게 토네이도 규칙을 더 강하게 고정 */
+body[data-monitor="qhd"] .layout.prod3.prod-detail3{--prodbottomh:530px}
+body[data-monitor="uhd"] .layout.prod3.prod-detail3{--prodbottomh:630px}
+body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:250px}
+/* v1.6.2: 예전 QHD 방송송출 그리드 규칙이 방송송출 레이아웃을 덮지 않게 고정 */
 body[data-monitor="qhd"] .layout.tornado,
 body[data-monitor="uhd"] .layout.tornado,
 body[data-monitor="small"] .layout.tornado,
@@ -681,7 +685,7 @@ body[data-monitor="uhd"] .maker button{min-height:56px;font-size:22px;padding:12
 body[data-monitor="uhd"] nav button{font-size:31px;min-height:76px;padding:16px 36px}
 body[data-monitor="uhd"] main{margin:0 26px 18px;padding:12px}
 
-/* 2) 방송송출 토네이도: 3해상도 비율 (FHD 기본) */
+/* 2) 방송송출 레이아웃: 3해상도 비율 (FHD 기본) */
 .layout.tornado{--playlistw:480px;--bcast-bottomh:408px;--tbarh:58px;font-size:14px;gap:8px}
 body[data-monitor="qhd"] .layout.tornado{--playlistw:560px;--bcast-bottomh:548px;--tbarh:66px;font-size:16px}
 body[data-monitor="uhd"] .layout.tornado{--playlistw:680px;--bcast-bottomh:860px;--tbarh:84px;font-size:20px}
@@ -1235,70 +1239,453 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
 .list-load-btns .act.warn{background:#5a1f1a;border-color:#e0524a;color:#fff}
 .list-load-btns .act.ghost{background:#26303c;border-color:#4a5b72;color:#dbe8f7}
 /* 낮은 창에서 머리글·탭·툴바를 줄여 방송송출 PVW/PGM 영역을 확보 */
-@media(max-height:980px){
-  header{min-height:40px!important;padding:4px 22px 2px!important}
-  .logo{font-size:26px!important}
-  .maker{font-size:13px!important}
-  .maker button{min-height:32px!important;padding:4px 12px!important;font-size:13px!important}
-  nav{padding:4px 22px 0!important;gap:8px!important}
-  nav button{font-size:16px!important;padding:7px 18px!important;min-height:40px!important}
-  main{margin:0 16px 8px!important;padding:8px!important}
-  .t-toolbar{gap:6px!important;padding:0 8px!important}
-  .tbtn{height:34px!important;font-size:13px!important;padding:0 10px!important}
-  .tbtn.take{font-size:14px!important;padding:0 14px!important}
-  .tbtn.layer.bigfn{height:38px!important;min-width:100px!important;font-size:15px!important;padding:0 10px!important}
-  .tbtn.layer.bigfn kbd{font-size:12px!important;padding:2px 6px!important}
-  .t-toolbar select{height:34px!important;font-size:12px!important;max-width:126px!important}
-  .dlpill{font-size:11px!important;padding:5px 8px!important}
-  .tb-brand{font-size:14px!important}
-  .tb-brand .tb-sub{display:none!important}
-  .tb-keys{font-size:10.5px!important}
-  .layout.tornado{--tbarh:46px!important}
-  body[data-monitor="small"] .layout.tornado{--tbarh:42px!important}
-  .t-left .lp-head{flex-wrap:wrap!important;row-gap:2px!important}
-  .wbtn{font-size:9.5px!important;height:22px!important;padding:0 5px!important}
-  .viewtoggle button{font-size:10px!important;padding:2px 6px!important}
-  .layout.tornado>.bottombar{padding:5px 7px!important;gap:5px!important}
-  .t-bottom .tb-block{padding:3px 7px 4px!important}
-  .tb-head,.t-bottom .qhead{font-size:11px!important}
-  .tb-head .aname,.qhead .qname{font-size:10.5px!important;padding:1px 7px!important;max-width:170px!important}
-  .tb-mini-hint,.t-bottom .qhead .qhint{font-size:9.5px!important}
-  .t-bottom .qfields{gap:2px!important}
-  .t-bottom .qfield label{font-size:8.5px!important;margin-bottom:0!important}
-  .t-bottom .qfield input,.t-bottom .qfield textarea{height:24px!important;font-size:11px!important;padding:1px 6px!important}
+/* v1.6.3: 중간 폭(FHD 1440~1750px)에서 Attributes 컨트롤이 잘리지 않게 줄바꿈·축소 허용 */
+.tb-block.attrs .attr-row{flex-wrap:wrap!important}
+.attr-palette{flex-wrap:wrap!important}
+.attr-row.color-row{flex-wrap:wrap!important}
+
+/* =====================================================================
+   v1.6.4 — LiveCG Studio
+   · 방송송출: 좌 페이지 목록 / 우 상단 PVW·PGM / 우 하단 설정(급한 수정·Attributes·시계/로고)
+   · 뉴스·예능·스크롤: 상단 3단(목록 | 16:9 작업창 | 템플릿·요소 추가) + 하단 넓은 세부 설정
+   · 모든 작업창 검정(#000) 배경 · 세이프가드 · 겹침 없는 유연한 flex/grid 레이아웃
+   ===================================================================== */
+/* ---- 작업창 배경: 송출화면처럼 검정으로 통일 ---- */
+.stage{background:#07090d!important;border-color:#2a3340!important;border-radius:12px!important}
+.stage .bar{color:#c7d4e4!important}
+.stage .bar .hint{color:#8b99ab!important}
+canvas.view,.stage canvas{background:#000!important;border-radius:8px}
+.stage canvas.view{box-shadow:0 2px 16px rgba(0,0,0,.55)}
+/* 설정 탭은 밝은 카드 유지 */
+#page-settings .panel{background:#fbfcfe}
+#page-settings .panel h3{color:var(--ink)}
+
+/* ---- 업데이트 바 로그 ---- */
+#updateBar .ulog{margin:8px 0 0;padding:8px 10px;max-height:120px;overflow:auto;background:rgba(0,0,0,.22);border-radius:8px;
+  font:12px/1.45 ui-monospace,Consolas,"Malgun Gothic",monospace;color:#d9c8a4;white-space:pre-wrap}
+body.bcast-mode #updateBar .ulog{color:#e8d9b8;background:#1a150a}
+#updateBar .ulog:empty{display:none}
+
+/* =====================================================================
+   1) 방송송출 (tournado → v1.6.4 깔끔한 2단)
+   ===================================================================== */
+.layout.tornado{
+  --playlistw:480px;--bcast-bottomh:442px;--tbarh:56px;
+  grid-template-columns:var(--playlistw) minmax(0,1fr)!important;
+  grid-template-rows:minmax(var(--tbarh),auto) minmax(0,1fr) var(--bcast-bottomh)!important;
+  grid-template-areas:"toolbar toolbar" "left center" "left bottom"!important;
+  gap:8px!important;font-size:14px
+}
+body[data-monitor="qhd"] .layout.tornado{--playlistw:560px;--bcast-bottomh:520px;--tbarh:64px;font-size:16px}
+body[data-monitor="uhd"] .layout.tornado{--playlistw:760px;--bcast-bottomh:820px;--tbarh:96px;font-size:22px}
+body[data-monitor="small"] .layout.tornado{--playlistw:340px;--bcast-bottomh:300px;--tbarh:48px;font-size:12px}
+.layout.tornado>.t-left{grid-area:left!important;min-width:0;min-height:0}
+.layout.tornado>.t-center{grid-area:center!important;min-width:0;min-height:0}
+.layout.tornado>.bottombar{grid-area:bottom!important;min-width:0;min-height:0}
+
+/* ---- 상단 툴바: 절대 겹치지 않게 줄바꿈 허용 ---- */
+.t-toolbar{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:5px 8px!important;
+  padding:5px 10px!important;min-height:var(--tbarh);height:auto!important;overflow:visible!important;align-content:center;min-width:0}
+.tb-brand{flex:0 0 auto;font-size:17px;gap:6px}
+.tb-group{flex:0 0 auto;gap:5px!important;padding-left:8px!important;border-left:1px solid #3a4553}
+.tb-group.tb-guide{flex:0 0 auto;padding-left:0!important;border-left:0!important}
+.tbtn{height:38px!important;font-size:14px!important;padding:0 12px!important;border-radius:8px;gap:5px}
+.tbtn.layer.bigfn{height:44px!important;min-width:104px!important;font-size:17px!important;padding:0 12px!important}
+.tbtn.take{font-size:16px!important;padding:0 16px!important}
+.t-toolbar select{height:38px!important;font-size:13.5px!important;max-width:150px;min-width:0}
+.dlpill{font-size:12.5px!important;padding:6px 10px!important;flex:0 0 auto}
+.tb-keys{flex:1 1 150px!important;min-width:0;margin-left:auto!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;
+  justify-content:flex-end;gap:2px 4px!important;font-size:11.5px!important;white-space:normal!important;overflow:visible!important;
+  text-overflow:clip!important;line-height:1.5}
+#btnSafeGuide.on{background:linear-gradient(180deg,#1f6fd0 0%,#164a94 100%);border-color:#6fb2ff;color:#fff}
+#btnSafeGuide b{font-size:10px;background:rgba(255,255,255,.18);border-radius:4px;padding:1px 4px}
+body[data-monitor="qhd"] .tbtn{height:46px!important;font-size:17px!important}
+body[data-monitor="qhd"] .tbtn.layer.bigfn{height:52px!important;min-width:126px!important;font-size:21px!important}
+body[data-monitor="qhd"] .tbtn.take{font-size:20px!important;padding:0 22px!important}
+body[data-monitor="qhd"] .t-toolbar select{height:46px!important;font-size:16px!important}
+body[data-monitor="qhd"] .tb-brand{font-size:20px}
+body[data-monitor="qhd"] .dlpill{font-size:15px!important}
+body[data-monitor="qhd"] .tb-keys{font-size:13.5px!important}
+body[data-monitor="uhd"] .t-toolbar{gap:8px 14px!important;padding:8px 16px!important}
+body[data-monitor="uhd"] .tb-brand{font-size:28px}
+body[data-monitor="uhd"] .tbtn{height:60px!important;font-size:22px!important;padding:0 20px!important;border-radius:11px}
+body[data-monitor="uhd"] .tbtn.layer.bigfn{height:72px!important;min-width:180px!important;font-size:29px!important}
+body[data-monitor="uhd"] .tbtn.take{font-size:27px!important;padding:0 30px!important}
+body[data-monitor="uhd"] .t-toolbar select{height:60px!important;font-size:20px!important;max-width:240px}
+body[data-monitor="uhd"] .dlpill{font-size:19px!important;padding:9px 14px!important}
+body[data-monitor="uhd"] .tb-keys{font-size:17px!important}
+body[data-monitor="small"] .tbtn{height:32px!important;font-size:12px!important;padding:0 8px!important}
+body[data-monitor="small"] .tbtn.layer.bigfn{height:36px!important;min-width:84px!important;font-size:14px!important}
+body[data-monitor="small"] .tbtn.take{font-size:13px!important;padding:0 10px!important}
+body[data-monitor="small"] .t-toolbar select{height:32px!important;font-size:12px!important;max-width:120px}
+body[data-monitor="small"] .tb-brand{font-size:14px}
+body[data-monitor="small"] .dlpill{font-size:11px!important;padding:4px 8px!important}
+body[data-monitor="small"] .tb-keys{display:none!important}
+
+/* ---- 왼쪽: 페이지 목록 ---- */
+.t-left .lp-head{flex-wrap:wrap!important;row-gap:4px;min-height:0;gap:4px 6px}
+.t-left .lp-head .wbtns{margin-left:auto}
+.t-left .lp-tools{gap:5px;min-height:0}
+.t-left .lp-tools .row{flex-wrap:wrap!important;gap:4px!important}
+.t-left .lp-tools select{flex:1 1 120px;min-width:0}
+.lp-tools .list-io{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:4px!important}
+.lp-tools .list-io .act{height:auto!important;min-height:34px!important;padding:5px 6px!important;font-size:12.5px!important;line-height:1.2;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t-left .scene .sbtns button{height:calc(var(--scene-row-h,26px) - 6px)!important}
+.t-left .lp-foot{flex-wrap:nowrap}
+.t-left .lp-foot button{height:32px!important;min-height:32px!important}
+body[data-monitor="qhd"] .lp-tools .list-io .act{min-height:40px!important;font-size:15px!important}
+body[data-monitor="qhd"] .t-left .lp-foot button{height:40px!important}
+body[data-monitor="uhd"] .lp-tools .list-io .act{min-height:52px!important;font-size:21px!important}
+body[data-monitor="uhd"] .t-left .lp-foot button{height:50px!important}
+body[data-monitor="small"] .lp-tools .list-io .act{min-height:30px!important;font-size:11px!important}
+
+/* ---- 가운데 모니터: 검정 송출 화면 ---- */
+.t-center{padding:6px 8px 4px!important}
+.t-center .monitors{gap:10px!important}
+.t-center .monitor canvas.view{background:#000!important}
+.center-strip{white-space:normal!important;flex-wrap:wrap;gap:2px 8px!important;overflow:visible!important}
+.center-strip #centerTip{flex:1 1 200px;min-width:0}
+.center-strip #centerSel{flex:0 0 auto}
+body[data-monitor="uhd"] .t-center .monitor .mbar{font-size:25px!important;min-height:32px!important}
+body[data-monitor="uhd"] .t-center .monitor .mbar .mname{font-size:21px!important}
+body[data-monitor="uhd"] .center-strip{font-size:17px!important}
+
+/* ---- 아래 설정 공간: 절대 겹치지 않는 스택 그리드 + 필요 시 세로 스크롤 ---- */
+#bottomBroadcast{
+  display:grid!important;
+  grid-template-columns:minmax(0,.8fr) minmax(0,1.56fr)!important;
+  grid-template-areas:"quick attrs" "settings settings"!important;
+  grid-template-rows:max-content max-content!important;
+  align-content:start!important;
+  gap:8px!important;padding:8px 10px!important;
+  overflow-y:auto!important;overflow-x:hidden!important;
+  min-height:0
+}
+#bottomBroadcast>#quickEdit{grid-area:quick!important}
+#bottomBroadcast>#attrBlock{grid-area:attrs!important}
+#bottomBroadcast>.tb-block{align-self:start;min-height:max-content}
+#bottomBroadcast>#bcastSettings{grid-area:settings!important}
+.t-bottom .tb-block{overflow:visible!important;height:auto!important;align-self:start;min-width:0;padding:6px 10px 8px!important;
+  border-radius:10px;display:flex;flex-direction:column;background:#1a2027}
+.tb-head,.t-bottom .qhead{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important;white-space:normal!important;
+  line-height:1.2;min-height:22px;flex:0 0 auto}
+.tb-head{font-size:14px!important;color:#7fd0ff}
+.t-bottom .qhead{font-size:15px!important;color:#ffd166}
+.tb-head .aname,.qhead .qname{max-width:60%!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-mini-hint,.t-bottom .qhead .qhint{margin-left:auto!important;flex:1 1 120px;min-width:0;text-align:right;white-space:normal!important;
+  overflow:visible!important;text-overflow:clip!important;font-size:11px!important;line-height:1.35}
+.t-bottom .qfields{display:grid;gap:6px 8px!important;margin-top:6px!important;flex:0 0 auto!important;align-items:start!important}
+.t-bottom .qfield{min-width:0;display:flex;flex-direction:column;gap:2px}
+.t-bottom .qfield label{display:block;margin:0!important;font-size:11.5px!important;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#8b99ab}
+.t-bottom .qfield input,.t-bottom .qfield textarea{width:100%;height:36px!important;min-height:0;padding:5px 8px!important;font-size:14px!important;line-height:1.25;
+  border-radius:7px;border:1.5px solid #3b4757;background:#10161d;color:#fff;resize:none;overflow:hidden;white-space:nowrap}
+.t-bottom .qfield textarea{height:38px!important;white-space:pre-wrap}
+
+/* Attributes: 라벨과 입력칸을 같은 열 flex 로 정렬 (겹침 0) */
+.tb-block.attrs .attr-grid{display:flex!important;flex-direction:column!important;gap:6px!important;margin-top:4px!important;
+  flex:0 0 auto!important;overflow:visible!important;align-content:flex-start!important;justify-content:flex-start!important;align-items:stretch!important}
+.tb-block.attrs .attr-row{display:flex!important;flex-wrap:wrap!important;gap:6px 8px!important;align-items:flex-end!important;min-height:0;flex-wrap:wrap!important}
+.tb-block .af{display:flex;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-end;gap:3px!important;
+  margin:0!important;padding:0;font-size:11.5px!important;line-height:1.15!important;font-weight:800;color:#9fb0c4;white-space:nowrap;flex:0 0 auto;min-width:0}
+.tb-block .af input,.tb-block .af select{margin:0!important;height:34px!important;padding:2px 7px!important;font-size:13.5px!important;
+  border-radius:6px;background:#10161d;color:#fff;border:1.5px solid #3b4757}
+.tb-block .af input{width:74px!important}
+.tb-block .af select{width:112px!important}
+.tb-block .af select#attrFont{width:122px!important}
+.tb-block .af.col input[type=color]{width:46px!important;height:34px!important;padding:2px}
+.tb-block .af.pick input[type=color]{width:46px!important;height:34px!important}
+.tb-block .tgl{font:inherit;font-size:13px!important;font-weight:900;height:34px!important;padding:0 8px!important;border-radius:7px;
+  border:1.5px solid #46556b;background:#26303c;color:#d7e3f2;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
+.tb-block .tgl.on{background:linear-gradient(180deg,#2f7cf6 0%,#1d55c4 100%);border-color:#7fb2ff;color:#fff}
+.tb-block .mini{font:inherit;font-size:12px!important;font-weight:800;padding:0 9px!important;height:34px!important;border-radius:6px;
+  border:1px solid #46556b;background:#2a3442;color:#cfe2fa;cursor:pointer;white-space:nowrap;flex:0 0 auto}
+.tb-block .mini.on{background:#1d55c4;border-color:#7fb2ff;color:#fff}
+.tb-block .mini.danger{background:#3a1a1a;border-color:#a33a3a;color:#ffc9c9}
+.tb-block .mini:disabled,.tb-block .tgl:disabled{opacity:.42;cursor:not-allowed}
+.attr-row.color-row{align-items:center!important}
+.color-target{display:inline-flex!important;border:1.5px solid #3b4757;border-radius:8px;overflow:hidden;flex:0 0 auto}
+.ctgt{font:inherit;font-size:12px!important;font-weight:900;height:34px!important;padding:0 10px!important;background:#222a34;color:#93a2b5;border:0;border-right:1px solid #3b4757;cursor:pointer;white-space:nowrap}
+.ctgt.on{background:#2f6fed;color:#fff}
+.attr-palette{gap:5px!important;flex:1 1 auto;flex-wrap:wrap!important;min-width:0;align-items:center}
+.attr-palette button{width:28px!important;height:28px!important;flex:0 0 auto;border-radius:6px;border:2px solid #3b4757}
+[hidden]{display:none!important}
+
+/* 시계·로고 설정 */
+#bcastSettings .stab.on{display:block!important;padding-top:4px!important;border-top:0!important}
+#bcastSettings .stab-grid2{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))!important;gap:8px 22px!important;align-items:start}
+#bcastSettings .lay-col{min-width:0}
+.stab .chk{display:flex;align-items:center;gap:6px;margin:1px 0 4px!important;font-size:13.5px!important;font-weight:800;color:#dfe8f3}
+.stab .chk input{width:17px;height:17px;margin:0!important;flex:0 0 auto}
+.stab label{font-size:11.5px!important;line-height:1.25;color:#9fb0c4}
+.stab .row{gap:5px 8px!important;flex-wrap:wrap!important;align-items:center}
+.stab .row>*{min-width:0}
+.stab select,.stab input[type=text]{font:inherit;font-size:13px!important;font-weight:700;height:32px!important;padding:2px 6px!important;border-radius:6px;background:#10161d;color:#fff;border:1.5px solid #3b4757}
+.stab .act{font:inherit;font-size:12px!important;font-weight:800;padding:2px 10px!important;min-height:0;height:32px!important;border-radius:6px;border:1px solid #3f6fb8;background:#2a4880;color:#fff;cursor:pointer;white-space:nowrap}
+.stab .act.ghost{background:#26303c;border-color:#46556b;color:#cfe2fa}
+.stab .hint{font-size:11px!important;color:#8b99ab;margin:3px 0 0!important;line-height:1.35;white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+.stab input[type=file]{font:inherit;font-size:12px;color:#b6c6d8;width:100%;min-height:32px;max-width:100%}
+.stab input[type=file]::file-selector-button{font:inherit;font-weight:800;font-size:12px;padding:5px 10px;margin-right:8px;border:1px solid #4a5b72;border-radius:6px;background:#26303c;color:#dbe8f7;cursor:pointer}
+.stab input[type=range]{height:22px;width:110px;margin:0}
+.stab .insel{display:inline-flex!important;align-items:center;gap:4px;margin:0!important;font-size:11.5px!important;font-weight:800;color:#9fb0c4;white-space:nowrap;flex:0 1 auto;min-width:0}
+.stab .insel select{width:auto!important;flex:0 1 auto;min-width:96px;max-width:150px;height:32px!important;font-size:13px!important}
+.stab .val{font-size:11.5px;min-width:0;color:#8fd0ff;font-weight:900}
+.clock-design{display:flex;flex-direction:column;gap:3px;margin-top:3px;padding-top:4px;border-top:1px dashed #33404f}
+.clock-design .cd-row{gap:5px 8px!important}
+.clock-design .cinsel{gap:3px}
+.clock-design .cinsel input[type=number]{width:58px}
+.clock-design .cinsel input[type=color]{width:40px;height:28px;padding:1px;border-radius:6px;border:1.5px solid #3b4757;background:#101617}
+.clock-design .cinsel input[type=range]{width:86px}
+.clock-design .cchk{margin:0!important}
+body[data-monitor="qhd"] .tb-head{font-size:16px!important}
+body[data-monitor="qhd"] .t-bottom .qhead{font-size:17px!important}
+body[data-monitor="qhd"] .t-bottom .qfield label{font-size:13px!important}
+body[data-monitor="qhd"] .t-bottom .qfield input,body[data-monitor="qhd"] .t-bottom .qfield textarea{font-size:17px!important;height:46px!important}
+body[data-monitor="qhd"] .tb-block .af{font-size:13px!important}
+body[data-monitor="qhd"] .tb-block .af input,body[data-monitor="qhd"] .tb-block .af select{font-size:16px!important;height:42px!important;width:84px!important}
+body[data-monitor="qhd"] .tb-block .af select{width:126px!important}
+body[data-monitor="qhd"] .tb-block .af select#attrFont{width:148px!important}
+body[data-monitor="qhd"] .tb-block .tgl,body[data-monitor="qhd"] .tb-block .mini,body[data-monitor="qhd"] .ctgt{height:42px!important;font-size:15px!important}
+body[data-monitor="qhd"] .attr-palette button{width:34px!important;height:34px!important}
+body[data-monitor="qhd"] .stab .chk{font-size:16px!important}
+body[data-monitor="qhd"] .stab label,body[data-monitor="qhd"] .stab .insel{font-size:14px!important}
+body[data-monitor="qhd"] .stab select,body[data-monitor="qhd"] .stab input[type=text]{font-size:15.5px!important;height:40px!important}
+body[data-monitor="qhd"] .stab .act{font-size:14.5px!important;height:40px!important}
+body[data-monitor="qhd"] .stab .hint{font-size:13px!important}
+body[data-monitor="uhd"] .tb-head{font-size:24px!important}
+body[data-monitor="uhd"] .t-bottom .qhead{font-size:26px!important}
+body[data-monitor="uhd"] .t-bottom .qhead .qhint,body[data-monitor="uhd"] .tb-mini-hint{font-size:17px!important}
+body[data-monitor="uhd"] .t-bottom .qfield label{font-size:19px!important}
+body[data-monitor="uhd"] .t-bottom .qfield input,body[data-monitor="uhd"] .t-bottom .qfield textarea{font-size:25px!important;height:68px!important}
+body[data-monitor="uhd"] .t-bottom .qfield textarea{height:82px!important}
+body[data-monitor="uhd"] .tb-block .af{font-size:18px!important}
+body[data-monitor="uhd"] .tb-block .af input,body[data-monitor="uhd"] .tb-block .af select{font-size:24px!important;height:60px!important;width:120px!important}
+body[data-monitor="uhd"] .tb-block .af select{width:176px!important}
+body[data-monitor="uhd"] .tb-block .af select#attrFont{width:210px!important}
+body[data-monitor="uhd"] .tb-block .af.col input[type=color],body[data-monitor="uhd"] .tb-block .af.pick input[type=color]{width:76px!important;height:60px!important}
+body[data-monitor="uhd"] .tb-block .tgl{font-size:22px!important;height:60px!important;padding:0 16px!important}
+body[data-monitor="uhd"] .tb-block .mini,body[data-monitor="uhd"] .ctgt{font-size:21px!important;height:60px!important;padding:0 16px!important}
+body[data-monitor="uhd"] .attr-palette button{width:50px!important;height:50px!important;border-radius:9px}
+body[data-monitor="uhd"] .stab .chk{font-size:22px!important}
+body[data-monitor="uhd"] .stab label,body[data-monitor="uhd"] .stab .insel{font-size:18px!important}
+body[data-monitor="uhd"] .stab select,body[data-monitor="uhd"] .stab input[type=text]{font-size:23px!important;height:58px!important}
+body[data-monitor="uhd"] .stab .act{font-size:21px!important;height:58px!important}
+body[data-monitor="uhd"] .stab .hint{font-size:17px!important}
+body[data-monitor="uhd"] .clock-design .cinsel input[type=number]{width:90px}
+body[data-monitor="uhd"] .clock-design .cinsel input[type=color]{width:60px;height:48px}
+body[data-monitor="small"] .tb-block .af{font-size:10.5px!important}
+body[data-monitor="small"] .tb-block .af input,body[data-monitor="small"] .tb-block .af select{font-size:12px!important;height:30px!important;width:62px!important}
+body[data-monitor="small"] .tb-block .af select{width:92px!important}
+body[data-monitor="small"] .tb-block .af select#attrFont{width:108px!important}
+body[data-monitor="small"] .tb-block .tgl,body[data-monitor="small"] .tb-block .mini,body[data-monitor="small"] .ctgt{height:30px!important;font-size:11.5px!important;padding:0 7px!important}
+body[data-monitor="small"] .attr-palette button{width:24px!important;height:24px!important}
+body[data-monitor="small"] .t-bottom .qfield input,body[data-monitor="small"] .t-bottom .qfield textarea{height:32px!important;font-size:12.5px!important}
+body[data-monitor="small"] .t-bottom .qfield textarea{height:36px!important}
+body[data-monitor="small"] .stab .chk{font-size:12px!important}
+body[data-monitor="small"] .stab select,body[data-monitor="small"] .stab input[type=text]{height:30px!important;font-size:12px!important}
+
+/* =====================================================================
+   2) 뉴스자막 · 예능자막 · 스크롤: 상단 3단 + 하단 넓은 세부 설정
+   ===================================================================== */
+:root{--prodlistw:300px;--prodbottomh:300px}
+body[data-monitor="qhd"]{--prodlistw:360px;--prodbottomh:400px}
+body[data-monitor="uhd"]{--prodlistw:520px;--prodbottomh:560px}
+body[data-monitor="small"]{--prodlistw:230px;--prodbottomh:230px}
+.layout.prod3.prod-detail3{
+  --prodbottomh:470px;
+  grid-template-columns:var(--prodlistw) minmax(0,1fr) clamp(280px,24vw,var(--panelw))!important;
+  grid-template-rows:minmax(150px,1fr) var(--prodbottomh)!important;
+  grid-template-areas:"list stage edit" "list bottom bottom"!important;
+  gap:10px!important;font-size:14px
+}
+.layout.prod3.prod-detail3>.plist-panel{grid-area:list!important;display:flex!important;flex-direction:column;min-height:0;min-width:0;overflow:hidden;padding:10px!important}
+.layout.prod3.prod-detail3>.stage{grid-area:stage!important;min-height:0;min-width:0}
+.layout.prod3.prod-detail3>.edit-panel{grid-area:edit!important;min-height:0;min-width:0;
+  overflow-y:auto!important;overflow-x:hidden!important;padding:10px 12px!important;display:flex;flex-direction:column;gap:2px}
+.layout.prod3.prod-detail3>.bottombar{grid-area:bottom!important;min-height:0;min-width:0;
+  overflow-y:auto!important;overflow-x:hidden!important;padding:8px 12px 10px!important;border-color:#c9d5e4;background:#fbfcfe}
+.layout.prod3.prod-detail3>.stage{display:flex;flex-direction:column;gap:6px;padding:8px 10px!important}
+.layout.prod3.prod-detail3 .stage canvas.view{flex:0 0 auto;width:auto;height:auto;max-width:100%;max-height:100%;aspect-ratio:auto;object-fit:contain;margin:auto}
+.plist-panel .pl-head h3{font-size:17px}
+.plist-panel .pl-head{flex-wrap:wrap;row-gap:2px}
+.plist-panel .plist-io{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:4px!important;flex-wrap:wrap!important}
+.plist-panel .plist-io .act{min-height:34px!important;height:auto!important;padding:5px 4px!important;font-size:12px!important;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plist-panel .plist-foot button{font-size:13.5px;min-height:38px;padding:7px 6px}
+.plist-panel .plist-status{white-space:normal;line-height:1.35}
+.prow{white-space:nowrap}
+.prow .ptitle{flex:1;min-width:0}
+
+/* 우측 상단 패널: 템플릿 + 디자인 요소 추가 */
+.top-right-panel h3{font-size:15.5px;margin:0 0 6px;line-height:1.3}
+.top-right-panel .ts-sub2{margin:9px 0 4px;white-space:normal!important;overflow:visible!important;flex-wrap:wrap;line-height:1.3}
+.top-right-panel label{font-size:12.5px;margin:7px 0 3px;line-height:1.3;white-space:normal}
+.top-right-panel input[type=text],.top-right-panel select,.top-right-panel textarea{font-size:13.5px;padding:7px 9px}
+.top-right-panel .tpl-btns.onecol{max-height:260px}
+.top-right-panel .tpl-btns.onecol button{min-height:32px;font-size:13.5px;padding:5px 10px}
+.design-add-panel{display:flex;flex-direction:column;gap:6px;padding:8px;border:1.5px solid #c9d8ec;border-radius:10px;background:#f4f8ff}
+.design-add-row{flex-wrap:wrap!important;gap:5px!important}
+.design-add-row .act{flex:1 1 88px!important;min-height:36px!important;padding:6px 6px!important;font-size:13px!important;border-radius:8px}
+.design-add-panel .big{font-size:13.5px!important;padding:8px 6px!important;min-height:36px!important}
+.logo-pos-row{flex-wrap:wrap!important;gap:6px!important}
+.logo-pos-row>div{flex:1 1 92px!important;min-width:0}
+.logo-pos-row select,.logo-pos-row input{width:100%;font-size:13px!important;padding:6px!important}
+.logo-row input[type=file]{font-size:12px;min-width:0;flex:1 1 140px}
+.news-logo-preview{flex-wrap:wrap}
+body[data-monitor="qhd"] .top-right-panel h3{font-size:18px}
+body[data-monitor="qhd"] .top-right-panel .tpl-btns.onecol button{min-height:38px;font-size:15.5px}
+body[data-monitor="uhd"] .top-right-panel h3{font-size:24px}
+body[data-monitor="uhd"] .top-right-panel label{font-size:17px}
+body[data-monitor="uhd"] .top-right-panel input[type=text],body[data-monitor="uhd"] .top-right-panel select,body[data-monitor="uhd"] .top-right-panel textarea{font-size:20px}
+body[data-monitor="uhd"] .top-right-panel .tpl-btns.onecol button{min-height:48px;font-size:20px}
+body[data-monitor="uhd"] .design-add-row .act,body[data-monitor="uhd"] .design-add-panel .big{font-size:19px!important;min-height:52px!important}
+
+/* 하단 세부 설정 공간 */
+.prod-detail h3{font-size:15.5px;margin:0 0 6px!important;line-height:1.25;color:var(--ink)}
+.prod-detail .detail-cols{display:flex!important;flex-direction:column!important;gap:8px!important;align-items:stretch!important;grid-template-columns:none!important}
+.prod-detail .detail-row{display:flex!important;flex-wrap:wrap!important;gap:8px 12px!important;align-items:flex-end;min-width:0;min-height:0}
+.prod-detail .detail-row.align-start,.prod-detail .text-edit-row{align-items:flex-start}
+.prod-detail .dcell{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 140px;max-width:340px}
+.prod-detail .dcell label{display:block;margin:0!important;font-size:12px!important;font-weight:800;color:var(--muted);line-height:1.3;white-space:normal;overflow:visible}
+.prod-detail .dcell input[type=text],.prod-detail .dcell input[type=number],.prod-detail .dcell select,.prod-detail .dcell textarea{
+  width:100%;font-size:14px;padding:6px 8px;min-height:36px;border-radius:8px;border:1.5px solid var(--line);background:#fff;color:var(--ink)}
+.prod-detail .dcell textarea{min-height:48px;height:48px;resize:vertical}
+.prod-detail .dcell input[type=color]{width:52px;height:36px;border:1.5px solid var(--line);border-radius:8px;background:#fff;padding:2px}
+.prod-detail .dcell input[type=range]{width:100%;height:28px}
+.prod-detail .text-edit-row .w-label{flex:0 1 190px}
+.prod-detail .text-edit-row .w-title{flex:2 1 300px;max-width:none}
+.prod-detail .text-style-row .dcell{flex:1 1 150px}
+.prod-detail .accent-row{flex-wrap:nowrap!important;gap:5px!important;align-items:center}
+.prod-detail .accent-row input[type=color]{flex:0 0 auto}
+.prod-detail #nSwatches,.prod-detail #newsPalette{display:flex;gap:5px;flex-wrap:wrap}
+.prod-detail #nSwatches button{width:34px;height:34px;border-radius:8px;border:2px solid var(--line);cursor:pointer;padding:0}
+.prod-detail .chk{margin:18px 0 4px!important;font-size:12.5px!important;gap:6px;display:inline-flex;align-items:center;white-space:nowrap}
+.prod-detail .chk input{width:17px;height:17px}
+.prod-detail .style-tools{display:flex!important;flex-wrap:wrap!important;gap:6px 8px!important;align-items:flex-end;flex:1 1 100%;min-width:0;grid-column:auto!important}
+.prod-detail .style-tools .tgl{height:34px!important;font-size:13px!important;padding:0 11px!important;border-radius:8px}
+.prod-detail .style-tools .smin{display:flex;flex-direction:column;gap:2px;margin:0!important;font-size:11.5px;font-weight:800;color:var(--muted);white-space:nowrap}
+.prod-detail .style-tools .smin input[type=number],.prod-detail .style-tools .smin select{width:78px;height:34px;padding:3px 7px;border-radius:8px;border:1.5px solid var(--line);background:#fff;font:inherit;font-size:13.5px}
+.prod-detail .style-tools .smin input[type=color]{width:46px;height:34px;border-radius:8px;border:1.5px solid var(--line);padding:2px}
+.prod-detail .style-tools .font-tools{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.prod-detail .style-tools .font-prev{font-size:13px;font-weight:800;color:var(--ink);white-space:nowrap}
+.prod-detail .style-tools .font-tools .mini{font:inherit;font-size:11.5px;font-weight:800;padding:3px 8px;height:34px;border-radius:7px;border:1.5px solid var(--line);background:#fff;color:var(--blue2);cursor:pointer;white-space:nowrap}
+.prod-detail .actions-row{align-items:center!important}
+.prod-detail .actions-row>.row{flex:0 0 auto;gap:6px}
+.prod-detail .actions-row .act{min-height:38px;padding:8px 14px;font-size:14px}
+.prod-detail .actions-row .big{width:auto!important;flex:1 1 240px;min-height:38px;font-size:14px!important;padding:8px 12px!important}
+/* 디자인 요소 속성 (하단) */
+.design-tools{width:100%;min-width:0}
+.design-detail-row{width:100%}
+.design-inspector{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:6px 8px;align-items:end;width:100%;padding:8px 10px;
+  border:1.5px solid #c9d8ec;border-radius:10px;background:#f4f8ff}
+.design-inspector .efld{display:flex;flex-direction:column;gap:2px;min-width:0}
+.design-inspector .efld.wide{grid-column:span 2}
+.design-inspector .efld.row-efld{grid-column:1/-1}
+.design-inspector label{display:flex;align-items:center;gap:5px;margin:0!important;font-size:11.5px!important;font-weight:800;color:var(--muted);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.design-inspector label .val{margin-left:auto;font-size:11px;color:var(--blue2);min-width:0}
+.design-inspector input[type=text],.design-inspector input[type=number],.design-inspector select,.design-inspector textarea{
+  width:100%;font:inherit;font-size:13.5px;padding:5px 8px;min-height:34px;border-radius:8px;border:1.5px solid var(--line);background:#fff;color:var(--ink);min-width:0}
+.design-inspector textarea{resize:vertical;min-height:42px}
+.design-inspector input[type=range]{width:100%;height:26px}
+.design-inspector input[type=color]{width:100%;height:34px;border:1.5px solid var(--line);border-radius:8px;background:#fff;padding:2px;min-width:0}
+.design-inspector .design-btn-row{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.design-inspector .tgl{font:inherit;font-size:12.5px;font-weight:900;height:34px;padding:0 10px;border-radius:8px;border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.design-inspector .tgl.on{background:#e8f1fe;border-color:var(--blue);color:var(--blue2)}
+.design-inspector .mini{font:inherit;font-size:12.5px;font-weight:800;height:34px;padding:0 10px;border-radius:8px;border:1.5px solid var(--line);background:#fff;color:var(--blue2);cursor:pointer;white-space:nowrap}
+.design-inspector .mini.danger{color:var(--red);border-color:#f0b8b3;background:#fff5f4}
+.design-inspector :disabled{opacity:.45;cursor:not-allowed}
+body[data-monitor="qhd"] .prod-detail h3{font-size:18px}
+body[data-monitor="qhd"] .prod-detail .dcell label,body[data-monitor="qhd"] .design-inspector label{font-size:13.5px!important}
+body[data-monitor="qhd"] .prod-detail .dcell input[type=text],body[data-monitor="qhd"] .prod-detail .dcell select,body[data-monitor="qhd"] .prod-detail .dcell textarea,
+body[data-monitor="qhd"] .design-inspector input[type=text],body[data-monitor="qhd"] .design-inspector input[type=number],body[data-monitor="qhd"] .design-inspector select,body[data-monitor="qhd"] .design-inspector textarea{font-size:16px;min-height:40px}
+body[data-monitor="uhd"] .prod-detail h3{font-size:25px}
+body[data-monitor="uhd"] .prod-detail .dcell label,body[data-monitor="uhd"] .design-inspector label{font-size:18px!important}
+body[data-monitor="uhd"] .prod-detail .dcell input[type=text],body[data-monitor="uhd"] .prod-detail .dcell select,body[data-monitor="uhd"] .prod-detail .dcell textarea,
+body[data-monitor="uhd"] .design-inspector input[type=text],body[data-monitor="uhd"] .design-inspector input[type=number],body[data-monitor="uhd"] .design-inspector select,body[data-monitor="uhd"] .design-inspector textarea{font-size:22px;min-height:54px}
+body[data-monitor="uhd"] .design-inspector{grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px 12px;padding:12px 14px}
+body[data-monitor="uhd"] .design-inspector .tgl,body[data-monitor="uhd"] .design-inspector .mini{font-size:19px;height:52px;padding:0 14px}
+body[data-monitor="uhd"] .design-inspector input[type=color]{height:52px}
+body[data-monitor="uhd"] .prod-detail .style-tools .tgl{height:52px!important;font-size:20px!important}
+body[data-monitor="uhd"] .prod-detail .style-tools .smin{font-size:17px}
+body[data-monitor="uhd"] .prod-detail .style-tools .smin input[type=number],body[data-monitor="uhd"] .prod-detail .style-tools .smin select{height:52px;font-size:20px;width:100px}
+body[data-monitor="uhd"] .prod-detail .style-tools .smin input[type=color]{height:52px;width:66px}
+body[data-monitor="uhd"] .prod-detail .actions-row .act,body[data-monitor="uhd"] .prod-detail .actions-row .big{min-height:56px;font-size:20px!important}
+body[data-monitor="small"] .prod-detail h3{font-size:13px}
+body[data-monitor="small"] .prod-detail .dcell label,body[data-monitor="small"] .design-inspector label{font-size:10.5px!important}
+body[data-monitor="small"] .prod-detail .dcell input[type=text],body[data-monitor="small"] .prod-detail .dcell select,body[data-monitor="small"] .prod-detail .dcell textarea,
+body[data-monitor="small"] .design-inspector input[type=text],body[data-monitor="small"] .design-inspector input[type=number],body[data-monitor="small"] .design-inspector select,body[data-monitor="small"] .design-inspector textarea{font-size:12px;min-height:30px;padding:4px 6px}
+body[data-monitor="small"] .design-inspector{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:5px 6px;padding:6px}
+body[data-monitor="small"] .design-inspector .tgl,body[data-monitor="small"] .design-inspector .mini{font-size:11px;height:30px;padding:0 7px}
+body[data-monitor="small"] .design-inspector input[type=color]{height:30px}
+.prod-detail .design-inspector select#nElFont,.prod-detail .design-inspector select#fElFont{min-width:0}
+
+/* ---- 스크롤 탭 하단 ---- */
+#bottomScroll .cols{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))!important;gap:8px 12px!important;align-items:end}
+#bottomScroll .style-tools{grid-column:1/-1}
+#bottomScroll label{font-size:12px;margin:0 0 3px}
+
+/* ---- 떠 있는 우클릭 메뉴 ---- */
+#psContextMenu{position:fixed;z-index:120;min-width:200px;max-width:min(280px,92vw);padding:6px;border-radius:12px;
+  background:#1d2530;border:1px solid #4a5a70;box-shadow:0 14px 40px rgba(0,0,0,.55);color:#e8eef5;font-size:14px;display:none}
+#psContextMenu.on{display:block}
+#psContextMenu .cm-title{padding:6px 10px 4px;font-size:11.5px;font-weight:800;color:#8b9ab0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:250px}
+#psContextMenu button{display:flex;width:100%;align-items:center;gap:8px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:#e8eef5;
+  font:inherit;font-weight:700;font-size:14px;text-align:left;cursor:pointer;white-space:nowrap}
+#psContextMenu button:hover{background:#2b6fe0;color:#fff}
+#psContextMenu button.danger{color:#ff9d9d}
+#psContextMenu button.danger:hover{background:#a52820;color:#fff}
+#psContextMenu .cm-sep{height:1px;background:#39465a;margin:4px 6px}
+#psContextMenu .cm-key{margin-left:auto;font-size:11px;color:#8fa3bd}
+#psContextMenu button:hover .cm-key{color:#dbeaff}
+
+
+.t-center .monitor.pgm canvas.view{cursor:grab!important}
+#page-news .stage canvas,#page-fun .stage canvas,#page-scroll .stage canvas,#page-broadcast .stage canvas{background:#000!important}
+
+
+/* 아주 좁은 창(HD@200% 등 960×540 근처)에서도 툴바가 한 줄로 들어가 PVW/PGM 자리를 지킨다 */
+@media(max-width:1100px),(max-height:600px){
+  .tb-brand{display:none!important}
+  .tb-group{gap:2px!important;padding-left:4px!important}
+  .t-toolbar{gap:3px 4px!important;padding:3px 5px!important}
+  .tbtn{height:26px!important;font-size:10.5px!important;padding:0 6px!important;border-radius:6px!important;gap:3px!important}
+  .tbtn kbd{font-size:8px!important;padding:0 3px!important}
+  .tbtn.layer.bigfn{height:28px!important;min-width:58px!important;font-size:11px!important;padding:0 5px!important}
+  .tbtn.layer.bigfn kbd{font-size:9px!important;padding:1px 3px!important}
+  .tbtn.take{font-size:11px!important;padding:0 8px!important}
+  .t-toolbar select{height:26px!important;font-size:10px!important;max-width:86px!important}
+  #autoTakeSec{display:none!important}
+  .dlpill{font-size:9.5px!important;padding:3px 5px!important}
+  .t-toolbar select#autoTakeSec{max-width:80px!important}
+  #btnSafeGuide b{display:none}
+  .layout.tornado{--tbarh:32px!important}
+  body[data-monitor="small"] .layout.tornado{--tbarh:32px!important}
+  .t-center .monitor .mbar{font-size:10px!important;min-height:14px!important}
+  .t-center .monitor .mbar .mname{font-size:9.5px!important}
+  .t-center .monitor .onair{font-size:9px!important;padding:1px 5px!important}
+  .center-strip{font-size:8.5px!important;padding-top:1px!important}
+  .t-left .lp-hint{display:none!important}
+  .t-left .lp-tools select,.t-left .lp-tools button{height:22px!important;font-size:9.5px!important;min-height:22px!important;padding:1px 4px!important}
+  .lp-tools .list-io .act{min-height:24px!important;font-size:9.5px!important}
+  .t-left .lp-foot button{height:24px!important;min-height:24px!important;font-size:9.5px!important}
+  .t-bottom .tb-block{padding:3px 5px!important}
+  .tb-head,.t-bottom .qhead{font-size:10px!important;min-height:16px!important}
+  .t-bottom .qfield label{font-size:8.5px!important}
+  .t-bottom .qfield input,.t-bottom .qfield textarea{height:24px!important;font-size:10.5px!important;padding:1px 4px!important}
   .t-bottom .qfield textarea{height:26px!important}
-  .tb-block .tgl{height:24px!important;font-size:11px!important;padding:0 6px!important;gap:3px!important}
-  .tb-block .tgl b,.tb-block .tgl i{font-size:12px!important}
-  .tb-block .mini{height:24px!important;font-size:10.5px!important;padding:1px 7px!important}
-  .ctgt{height:22px!important;font-size:10px!important;padding:0 5px!important}
-  .tb-block .af{font-size:9px!important;gap:1px!important}
-  .tb-block .af input,.tb-block .af select{height:24px!important;font-size:11px!important;width:48px!important;padding:1px 4px!important}
-  .tb-block .af select{width:82px!important}
-  .tb-block .af select#attrFont{width:96px!important}
-  .tb-block .af.col input[type=color]{width:30px!important;height:24px!important}
-  .tb-block .af.pick input[type=color]{width:30px!important;height:24px!important}
-  .attr-palette{gap:2px!important}
-  .attr-palette button{width:18px!important;height:18px!important;border-width:1px!important}
-  .tb-block.attrs .attr-grid{gap:2px 4px!important;margin-top:2px!important}
-  .tb-block.settings .tb-head{margin-bottom:1px!important}
-  .stab-grid2,.tb-block.settings .stab-grid2{gap:1px 10px!important}
-  .stab .chk{font-size:11px!important;margin:1px 0 2px!important;gap:5px!important}
-  .stab .chk input{width:14px!important;height:14px!important}
-  .stab label{font-size:10px!important;margin:2px 0 1px!important}
-  .stab select,.stab input[type=text]{height:24px!important;font-size:11px!important;padding:2px 4px!important}
-  .stab .act{height:24px!important;font-size:10.5px!important;padding:1px 8px!important}
-  .stab .hint{font-size:9.5px!important;margin-top:1px!important;line-height:1.3!important}
-  .t-bottom .tb-block.settings .hint{display:none!important}
-  .stab .insel{font-size:10px!important}
-  .stab .insel select{height:24px!important;font-size:11px!important}
-  .stab input[type=range]{height:18px!important;width:110px!important}
-  .stab .val{font-size:10px!important;min-width:36px!important}
-  .keytag{font-size:9px!important;padding:0 5px!important}
-}
-@media(max-height:800px){
-  body[data-monitor="small"] .layout.tornado{--bcast-bottomh:250px!important}
-}
-@media(max-height:620px){
+  .tb-block .af{font-size:8.5px!important}
+  .tb-block .af input,.tb-block .af select{height:24px!important;font-size:10px!important;width:50px!important}
+  .tb-block .af select{width:78px!important}
+  .tb-block .af select#attrFont{width:90px!important}
+  .tb-block .af.col input[type=color],.tb-block .af.pick input[type=color]{width:30px!important;height:24px!important}
+  .tb-block .tgl,.tb-block .mini,.ctgt{height:24px!important;font-size:10px!important;padding:0 5px!important}
+  .attr-palette button{width:20px!important;height:20px!important;border-width:1px!important}
+  .stab .chk{font-size:10.5px!important}
+  .stab label,.stab .insel{font-size:9.5px!important}
+  .stab select,.stab input[type=text],.stab .insel select{height:24px!important;font-size:10px!important}
+  .stab .act{height:24px!important;font-size:9.5px!important}
+  .stab .hint{display:none!important}
+  .stab .chk input{width:13px!important;height:13px!important}
+  .clock-design .cinsel input[type=number]{width:42px}
   header{min-height:32px!important;padding:2px 16px 1px!important}
   .logo{font-size:21px!important}
   .maker{font-size:11.5px!important;gap:5px!important}
@@ -1306,65 +1693,200 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
   nav{padding:2px 16px 0!important;gap:6px!important}
   nav button{font-size:14px!important;padding:5px 12px!important;min-height:34px!important;border-radius:9px 9px 0 0!important}
   main{margin:0 10px 5px!important;padding:6px!important;border-radius:0 10px 10px 10px!important}
-  .layout.tornado{--tbarh:40px!important;gap:5px!important;font-size:11px!important}
-  body[data-monitor="small"] .layout.tornado{--tbarh:38px!important;--bcast-bottomh:180px!important}
-  .t-toolbar{gap:4px!important;padding:0 6px!important}
-  .tbtn{height:28px!important;font-size:11px!important;padding:0 7px!important}
-  .tbtn.take{font-size:12px!important;padding:0 10px!important}
-  .tbtn.layer.bigfn{height:30px!important;min-width:74px!important;font-size:12px!important;padding:0 6px!important}
-  .tbtn.layer.bigfn kbd{font-size:10px!important;padding:1px 4px!important}
-  .tbtn.layer.bigfn .airchip{display:none!important}
-  .t-toolbar select{height:28px!important;font-size:10.5px!important;max-width:104px!important}
-  .dlpill{font-size:10px!important;padding:4px 6px!important}
-  .tb-brand{font-size:12px!important}
-  .tb-keys{display:none!important}
-  .t-bottom{padding:4px 5px!important;gap:5px!important}
-  .t-bottom .tb-block{padding:3px 5px!important}
-  .tb-head,.t-bottom .qhead{font-size:10px!important}
-  .t-bottom .qfield label{font-size:8.5px!important}
-  .t-bottom .qfield input,.t-bottom .qfield textarea{height:24px!important;font-size:11px!important}
-  .tb-block .af{font-size:8.5px!important}
-  .tb-block .af input,.tb-block .af select{height:24px!important;width:44px!important;font-size:10px!important}
-  .tb-block .af select{width:70px!important}
-  .tb-block .af select#attrFont{width:84px!important}
-  .tb-block .af.col input[type=color]{width:26px!important;height:24px!important}
-  .tb-block .tgl{height:24px!important;font-size:9.5px!important;padding:0 5px!important}
-  .tb-block .mini,.ctgt{height:24px!important;font-size:9.5px!important;padding:0 5px!important}
-  .attr-palette button{width:18px!important;height:18px!important}
-  .center-strip{font-size:9px!important;padding-top:2px!important}
-  .t-center .monitor .mbar{font-size:10.5px!important;min-height:16px!important}
-  .t-center .monitor .mbar .mname{font-size:10px!important}
-  .t-left{padding:5px 6px!important}
+  #bcastLeft{padding:5px 6px!important}
   .t-left h3{font-size:11.5px!important}
-  .lp-hint{font-size:9px!important;margin:1px 0 2px!important}
-  .lp-tools select,.lp-tools button{height:22px!important;font-size:9.5px!important;padding:1px 4px!important}
-  .lp-tools .list-io .act{font-size:9px!important;height:22px!important}
-  .t-left .lp-foot button{height:22px!important;font-size:9.5px!important}
-}
-/* v1.6.3: 중간 폭(FHD 1440~1750px)에서 Attributes 컨트롤이 잘리지 않게 줄바꿈·축소 허용 */
-.tb-block.attrs .attr-row{flex-wrap:wrap!important}
-.attr-palette{flex-wrap:wrap!important}
-.attr-row.color-row{flex-wrap:wrap!important}
-@media(min-width:1451px) and (max-width:1750px){
-  .tb-block .af input,.tb-block .af select{width:50px}
-  .tb-block .af select{width:84px}
-  .tb-block .af select#attrFont{width:98px}
-  .tb-block .af.col input[type=color]{width:32px}
-  .tb-block .tgl{padding:0 7px;font-size:12px}
-  .attr-palette button{width:24px;height:24px}
+  .t-left .scene{height:22px!important}
+  #bottomBroadcast{padding:4px 5px!important;gap:4px!important}
 }
 
+
+.actions-row button,.actions-row .act{white-space:nowrap!important;padding-left:8px!important;padding-right:8px!important}
+
+/* =====================================================================
+   v1.6.4 전체 탭 다크 방송 콘솔 테마 통일
+   방송송출(.tornado)에만 적용되던 어두운 배경(#0b0f17/#111827/#1e232a)·
+   패널·테두리·글자색·입력칸·버튼 스타일을 모든 탭에 공통 적용
+   ===================================================================== */
+:root{
+  --bg:#0b0f17;--card:#1e232a;--ink:#e8eef5;--muted:#8b99ab;--line:#394450;
+  --blue:#2f6fed;--blue2:#6fb7ff;--red:#e5484d;--green:#27a56b;--yellow:#f5b301;
+}
+body.bcast-mode{background:#0b0f17;color:#e8eef5;color-scheme:dark}
+body.bcast-mode header{background:#111827;border-bottom:1px solid #2a3340}
+body.bcast-mode .logo{color:#fff}
+body.bcast-mode .logo b,body.bcast-mode .logo .logo-b{color:#4da3ff}
+body.bcast-mode .maker{color:#8b99ab}
+body.bcast-mode #saveDir,body.bcast-mode #monitorPreset{background:#10161d;color:#e8eef5;border:1px solid #3b4757}
+body.bcast-mode .maker button{background:#1f2732;color:#cfe0f5;border:1px solid #3a4553;border-radius:8px}
+body.bcast-mode .maker button:hover{background:#2a3542}
+body.bcast-mode .maker #btnQuit{border-color:#7a3a3a;color:#ff9d9d}
+body.bcast-mode nav button{background:#141a22;color:#8b99ab;border-color:#2f3945}
+body.bcast-mode nav button:hover{color:#cfe0f5;border-color:#3a4757}
+body.bcast-mode nav button.on{background:#1e232a;color:#fff;border-color:#39434f;border-bottom-color:#1e232a}
+body.bcast-mode main{background:#1e232a;border-color:#39434f;color:#e8eef5}
+body.bcast-mode #updateBar{background:#2b2416;border-color:#d97706}
+body.bcast-mode #updateBar .utitle{color:#ffd479}
+body.bcast-mode #updateBar .umsg{color:#e6d7b8}
+body.bcast-mode #btnUpdateLater{background:#2a3440;color:#cfe2fa}
+
+/* ---- 공통 패널·바·작업창 (방송송출 제외 모든 탭) ---- */
+body.bcast-mode .page:not(#page-broadcast) .panel{
+  background:linear-gradient(180deg,#272e38 0%,#20262e 100%);border:1px solid #394450;color:#e8eef5;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 2px 10px rgba(0,0,0,.25)}
+body.bcast-mode .page:not(#page-broadcast) .bottombar{
+  background:linear-gradient(180deg,#272e38 0%,#1f252d 100%);border:1px solid #394450;color:#e8eef5}
+body.bcast-mode .layout.prod3.prod-detail3>.bottombar{background:linear-gradient(180deg,#272e38 0%,#1f252d 100%)!important;border-color:#394450!important}
+body.bcast-mode .page:not(#page-broadcast) .panel h3,
+body.bcast-mode .page:not(#page-broadcast) .bottombar h3{color:#e6eef8}
+body.bcast-mode .page:not(#page-broadcast) .stage{background:#07090d!important;border-color:#2a3340!important}
+body.bcast-mode .page:not(#page-broadcast) .stage .bar{color:#c7d4e4}
+body.bcast-mode .page:not(#page-broadcast) .stage .bar .hint{color:#8b99ab}
+
+/* ---- 글자·라벨 ---- */
+body.bcast-mode .page:not(#page-broadcast) label,body.bcast-mode .page:not(#page-broadcast) .hint,
+body.bcast-mode .page:not(#page-broadcast) .sub,body.bcast-mode .page:not(#page-broadcast) .settings-sub,
+body.bcast-mode .page:not(#page-broadcast) .pl-hint,body.bcast-mode .page:not(#page-broadcast) .plist-status,
+body.bcast-mode .page:not(#page-broadcast) .ts-sub2 span{color:#8b99ab}
+body.bcast-mode .page:not(#page-broadcast) .chk,body.bcast-mode .page:not(#page-broadcast) label.chk{color:#dfe8f3}
+body.bcast-mode .page:not(#page-broadcast) .val{color:#8fd0ff}
+body.bcast-mode .page:not(#page-broadcast) .settings-panel h3{color:#e6eef8}
+body.bcast-mode .page:not(#page-broadcast) .ts-sub2,body.bcast-mode .page:not(#page-broadcast) .plist-panel h3 .val,
+body.bcast-mode .page:not(#page-broadcast) .prow b{color:#7fd0ff}
+
+/* ---- 입력칸·드롭다운·색상칸 (흰 배경 제거) ---- */
+body.bcast-mode .page:not(#page-broadcast) input[type=text],
+body.bcast-mode .page:not(#page-broadcast) input[type=number],
+body.bcast-mode .page:not(#page-broadcast) textarea,
+body.bcast-mode .page:not(#page-broadcast) select{background:#10161d;color:#fff;border-color:#3b4757}
+body.bcast-mode .page:not(#page-broadcast) input::placeholder,body.bcast-mode .page:not(#page-broadcast) textarea::placeholder{color:#6d7f95}
+body.bcast-mode .page:not(#page-broadcast) select option{background:#10161d;color:#e8eef5}
+body.bcast-mode .page:not(#page-broadcast) input[type=color]{background:#10161d;border-color:#3b4757}
+body.bcast-mode .page:not(#page-broadcast) input[type=file]{color:#b6c6d8}
+body.bcast-mode .page:not(#page-broadcast) input[type=file]::file-selector-button{font:inherit;font-weight:800;font-size:12px;padding:5px 10px;margin-right:8px;border:1px solid #4a5b72;border-radius:6px;background:#26303c;color:#dbe8f7;cursor:pointer}
+body.bcast-mode .page:not(#page-broadcast) input[type=checkbox]{accent-color:#2f6fed}
+body.bcast-mode .page:not(#page-broadcast) .progress{background:#2a3440}
+
+/* ---- 버튼 (파란 기본·어두운 보조·빨간 경고) ---- */
+body.bcast-mode .page:not(#page-broadcast) button.act{background:var(--blue);border-color:var(--blue);color:#fff}
+body.bcast-mode .page:not(#page-broadcast) button.act:hover{background:#1d55c4;border-color:#1d55c4}
+body.bcast-mode .page:not(#page-broadcast) button.ghost,
+body.bcast-mode .page:not(#page-broadcast) button.act.ghost{background:#26303c;color:#cfe2fa;border-color:#46556b}
+body.bcast-mode .page:not(#page-broadcast) button.ghost:hover,
+body.bcast-mode .page:not(#page-broadcast) button.act.ghost:hover{background:#313e4e;border-color:#5b8fd0}
+body.bcast-mode .page:not(#page-broadcast) button.warn,
+body.bcast-mode .page:not(#page-broadcast) button.act.warn{background:#3a1a1a;color:#ffc9c9;border-color:#a33a3a}
+body.bcast-mode .page:not(#page-broadcast) .drop{background:#121923;border-color:#3b5068;color:#8b99ab}
+body.bcast-mode .page:not(#page-broadcast) .drop.over{background:#16345c;border-color:#4da3ff;color:#9fd0ff}
+body.bcast-mode .page:not(#page-broadcast) .presets button{background:#1a2028;border-color:#3a4757;color:#dfe8f3}
+body.bcast-mode .page:not(#page-broadcast) .presets button:hover{border-color:#4da3ff;background:#223048;color:#fff}
+body.bcast-mode .page:not(#page-broadcast) .presets button.on,
+body.bcast-mode .page:not(#page-broadcast) .presets.two button.on{border-color:#4da3ff;background:#1d3b63;color:#fff}
+body.bcast-mode .page:not(#page-broadcast) .presets.two button.scroll{border-color:#8a5a12;background:#32260f;color:#ffd479}
+body.bcast-mode .page:not(#page-broadcast) .swatches button{border-color:#3a4757}
+body.bcast-mode .page:not(#page-broadcast) .swatches button.on{border-color:#fff}
+body.bcast-mode .page:not(#page-broadcast) .queue figure{background:#1a2027;border-color:#333e4b}
+body.bcast-mode .page:not(#page-broadcast) .queue img{background:repeating-conic-gradient(#2a3440 0% 25%,#1a2027 0% 50%) 0 0/16px 16px}
+body.bcast-mode .page:not(#page-broadcast) .queue button{background:#26303c;color:#cfe2fa;border-color:#46556b}
+body.bcast-mode .page:not(#page-broadcast) .scene{background:#1d232b;border-color:#303b48;color:#dfe8f3}
+body.bcast-mode .page:not(#page-broadcast) .scene.on{background:#16332b;border-color:#3fbf8f}
+body.bcast-mode .page:not(#page-broadcast) .scene.pgmrow{background:#3a1a1a;border-color:#ff4d4d}
+body.bcast-mode .page:not(#page-broadcast) .scene button{background:#26303c;border-color:#435165;color:#c9d8ea}
+body.bcast-mode .page:not(#page-broadcast) .font-tools .mini,
+body.bcast-mode .page:not(#page-broadcast) .settings-card .mini{background:#26303c;border-color:#46556b;color:#cfe2fa}
+body.bcast-mode .page:not(#page-broadcast) .font-tools .mini:hover,
+body.bcast-mode .page:not(#page-broadcast) .settings-card .mini:hover{background:#313e4e;border-color:#5b8fd0}
+body.bcast-mode .page:not(#page-broadcast) .font-tools .mini.noonnu{border-color:#8a5a12;background:#32260f;color:#ffd479}
+body.bcast-mode .page:not(#page-broadcast) .font-tools .font-prev{color:#dfe8f3}
+body.bcast-mode .page:not(#page-broadcast) .transfer-row button{background:#32260f;border-color:#8a5a12;color:#ffd479}
+body.bcast-mode .page:not(#page-broadcast) .transfer-row button:hover{background:#44320f;border-color:#ffb340}
+
+/* ---- 뉴스·예능·스크롤: 방송송출 목록·템플릿·디자인 요소 ---- */
+body.bcast-mode .page:not(#page-broadcast) .prow{background:#1d232b;border-color:#303b48;color:#dfe8f3}
+body.bcast-mode .page:not(#page-broadcast) .prow:hover{background:#253243;border-color:#4f9bff}
+body.bcast-mode .page:not(#page-broadcast) .prow.on{border-color:#4da3ff;background:#1d3b63;color:#fff;box-shadow:inset 3px 0 0 #4da3ff}
+body.bcast-mode .page:not(#page-broadcast) .prow .pkind{background:#2a343f;color:#9fb0c4}
+body.bcast-mode .page:not(#page-broadcast) .prow.on .pkind{background:#2f6fed;color:#fff}
+body.bcast-mode .page:not(#page-broadcast) .mode-tabs button{background:#1a2028;border-color:#3a4757;color:#8b99ab}
+body.bcast-mode .page:not(#page-broadcast) .mode-tabs button.on{border-color:#4da3ff;background:#1d3b63;color:#fff}
+body.bcast-mode .page:not(#page-broadcast) .tpl-btns button{background:#222a34;border-color:#3a4757;color:#cdd9e8}
+body.bcast-mode .page:not(#page-broadcast) .tpl-btns button:hover{background:#2d3a4a;border-color:#4f9bff;color:#fff}
+body.bcast-mode .page:not(#page-broadcast) .tpl-btns button.on{border-color:#4da3ff;background:#1d3b63;color:#fff}
+body.bcast-mode .page:not(#page-broadcast) .tpl-btns button.scroll{border-color:#8a5a12;background:#32260f;color:#ffd479}
+body.bcast-mode .page:not(#page-broadcast) .tpl-btns button.conv{border-color:#6a3fa0;background:#2a1d40;color:#d9b8ff}
+body.bcast-mode .page:not(#page-broadcast) .tpl-btns.onecol.mytpl .mytpl-row button.mytpl-del{color:#ff9d9d;border-color:#7a3a3a;background:#3a1a1a}
+body.bcast-mode .page:not(#page-broadcast) .design-add-panel{background:#1a2027;border:1px solid #333e4b}
+body.bcast-mode .page:not(#page-broadcast) .news-logo-preview{background:#1a2027;border-color:#3b4757;color:#8b99ab}
+body.bcast-mode .page:not(#page-broadcast) .news-logo-preview img{background:repeating-conic-gradient(#2a3440 0% 25%,#1a2027 0% 50%) 0 0/12px 12px}
+body.bcast-mode .page:not(#page-broadcast) .prod-detail h3{color:#e6eef8}
+body.bcast-mode .page:not(#page-broadcast) .prod-detail .dcell label,
+body.bcast-mode .page:not(#page-broadcast) .design-inspector label,
+body.bcast-mode .page:not(#page-broadcast) .style-tools .smin{color:#9fb0c4}
+body.bcast-mode .page:not(#page-broadcast) .prod-detail .dcell input[type=text],
+body.bcast-mode .page:not(#page-broadcast) .prod-detail .dcell input[type=number],
+body.bcast-mode .page:not(#page-broadcast) .prod-detail .dcell select,
+body.bcast-mode .page:not(#page-broadcast) .prod-detail .dcell textarea,
+body.bcast-mode .page:not(#page-broadcast) .design-inspector input[type=text],
+body.bcast-mode .page:not(#page-broadcast) .design-inspector input[type=number],
+body.bcast-mode .page:not(#page-broadcast) .design-inspector select,
+body.bcast-mode .page:not(#page-broadcast) .design-inspector textarea{background:#10161d;color:#fff;border-color:#3b4757}
+body.bcast-mode .page:not(#page-broadcast) .prod-detail .dcell input[type=color],
+body.bcast-mode .page:not(#page-broadcast) .design-inspector input[type=color]{background:#10161d;border-color:#3b4757}
+body.bcast-mode .page:not(#page-broadcast) .style-tools .tgl{background:#26303c;color:#d7e3f2;border-color:#46556b}
+body.bcast-mode .page:not(#page-broadcast) .style-tools .tgl.on{background:linear-gradient(180deg,#2f7cf6 0%,#1d55c4 100%);border-color:#7fb2ff;color:#fff}
+body.bcast-mode .page:not(#page-broadcast) .style-tools .smin input[type=number],
+body.bcast-mode .page:not(#page-broadcast) .style-tools .smin select,
+body.bcast-mode .page:not(#page-broadcast) .prod-detail .style-tools .smin input[type=number],
+body.bcast-mode .page:not(#page-broadcast) .prod-detail .style-tools .smin select{background:#10161d;color:#fff;border-color:#3b4757}
+body.bcast-mode .page:not(#page-broadcast) .style-tools .smin input[type=color],
+body.bcast-mode .page:not(#page-broadcast) .prod-detail .style-tools .smin input[type=color]{background:#10161d;border-color:#3b4757}
+body.bcast-mode .page:not(#page-broadcast) .prod-detail .style-tools .font-prev{color:#dfe8f3}
+body.bcast-mode .page:not(#page-broadcast) .prod-detail .style-tools .font-tools .mini{background:#26303c;color:#cfe2fa;border-color:#46556b}
+body.bcast-mode .page:not(#page-broadcast) .design-inspector{background:#1a2027;border:1px solid #333e4b}
+body.bcast-mode .page:not(#page-broadcast) .design-inspector .tgl{background:#26303c;color:#d7e3f2;border-color:#46556b}
+body.bcast-mode .page:not(#page-broadcast) .design-inspector .tgl.on{background:linear-gradient(180deg,#2f7cf6 0%,#1d55c4 100%);border-color:#7fb2ff;color:#fff}
+body.bcast-mode .page:not(#page-broadcast) .design-inspector .mini{background:#2a3442;color:#cfe2fa;border-color:#46556b}
+body.bcast-mode .page:not(#page-broadcast) .design-inspector .mini.danger{color:#ffc9c9;border-color:#a33a3a;background:#3a1a1a}
+body.bcast-mode .page:not(#page-broadcast) .design-inspector label .val{color:#8fd0ff}
+
+/* ---- 설정 탭: 밝은 카드 → 어두운 카드 ---- */
+body.bcast-mode #page-settings .panel{background:linear-gradient(180deg,#272e38 0%,#20262e 100%)!important;border-color:#394450!important;color:#e8eef5!important}
+body.bcast-mode #page-settings .panel h3{color:#e6eef8}
+body.bcast-mode .settings-card{background:#1a2027;border:1px solid #333e4b;color:#e8eef5}
+body.bcast-mode .settings-card h4{color:#fff}
+body.bcast-mode .settings-card .deck-grid .af,body.bcast-mode .settings-export-panel .exp-grid .af{color:#9fb0c4}
+body.bcast-mode .settings-card .sc-row .sc-name{color:#e8eef5}
+body.bcast-mode .settings-card .sc-row .sc-desc{color:#8b99ab}
+body.bcast-mode .sc-key{background:#10161d;border-color:#3b4757;color:#8fd0ff}
+body.bcast-mode .sc-key:hover{border-color:#4da3ff;background:#1a2534;color:#fff}
+body.bcast-mode .sc-key.listening{border-color:#4da3ff;background:#1d3b63;color:#fff;box-shadow:0 0 0 3px rgba(47,111,237,.3)}
+body.bcast-mode .keyguide li{color:#dfe8f3}
+body.bcast-mode .keyguide b{background:#26303c;border-color:#46556b;color:#8fd0ff}
+
+/* ---- 떠 있는 레이어: 토스트·창 잠금·우클릭 메뉴 ---- */
+body.bcast-mode #toast{background:#111827;color:#fff;border:1px solid #3b4757;box-shadow:0 8px 26px rgba(0,0,0,.5)}
+body.bcast-mode #windowLock{background:rgba(5,8,13,.86)}
+body.bcast-mode #windowLock .card{background:#1a2027;border:1px solid #3b4757;color:#e8eef5;box-shadow:0 18px 54px rgba(0,0,0,.6)}
+body.bcast-mode #windowLock h2{color:#fff}
+body.bcast-mode #windowLock p{color:#9fb0c4}
+body.bcast-mode #psContextMenu{background:#111827;border-color:#4a5a70;color:#e8eef5}
+body.bcast-mode .list-load-card{background:#111827;border-color:#48576b;color:#e8eef5}
+
+/* ---- 스크롤바 ---- */
+body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar{width:8px;height:8px}
+body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-thumb{background:#465366;border-radius:99px}
+body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:transparent}
 </style>
 </head>
 <body class="bcast-mode">
 <header>
-  <div class="logo">Photo<b>Shop</b></div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.3</span><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="logo">Live<b>CG</b> Studio</div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.4</span><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
   <div class="umsg" id="updateMsg"></div>
   <div class="progress" id="updateProg"><i></i></div>
+  <pre class="ulog" id="updateLog" aria-live="polite"></pre>
   <div class="ubtns">
     <button id="btnUpdateApply">⬇ 지금 업데이트</button>
     <button id="btnUpdateRestart">↻ 지금 재시작해서 교체</button>
@@ -1392,7 +1914,7 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
     <label>웹페이지 주소 넣기 (페이지 속 이미지를 전부 가져옵니다)</label>
     <div class="row"><input type="text" id="pageUrl" placeholder="https://… 웹페이지 또는 이미지 주소">
     <button class="act fix" id="btnPageUrl">가져오기</button></div>
-    <p class="hint">캡처한 이미지는 <b>Ctrl+V</b>로 붙여넣으세요. 사진이 여러 장이어도 <b>AI 누끼를 자동으로 따서 하나하나 저장</b>할 수 있습니다.</p>
+    <p class="hint">캡처한 이미지는 <b>Ctrl+V</b>로 붙여넣으세요. 사진이 여러 장이어도 <b>AI 누끼를 자동으로 따서 하나하나 저장</b>할 수 있습니다. 누끼 이미지는 <b>Ctrl+C</b>로 복사한 뒤 뉴스자막·예능자막 작업창에서 <b>Ctrl+V</b>로 바로 붙여 넣을 수 있습니다.</p>
     <h3>누끼 → 자막으로 바로 보내기</h3>
     <div class="transfer-row">
       <button type="button" id="btnSendToFun" title="누끼·변환한 사진을 예능자막 인물/배경으로 바로 넘깁니다">🎉 예능자막으로 보내기</button>
@@ -1486,12 +2008,12 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
  </div>
 </section>
 
-<!-- ============ 뉴스자막 (제작: 왼쪽 방송송출 목록 · 가운데 템플릿/편집 · 오른쪽 미리보기) ============ -->
+<!-- ============ 뉴스자막 (v1.6.4: 좌 목록 · 가운데 작업창 · 우 템플릿/요소 추가 · 아래 세부 설정) ============ -->
 <section class="page" id="page-news">
- <div class="layout prod3" id="newsLayout">
-  <aside class="panel plist-panel" id="newsListPanel" title="현재 방송송출 페이지 목록 — 누르면 이 편집기로 불러옵니다">
+ <div class="layout prod3 prod-detail3" id="newsLayout">
+  <aside class="panel plist-panel" id="newsListPanel" title="현재 방송송출 페이지 목록 — 누르면 이 편집기로 불러옵니다 · 오른쪽 버튼 = 메뉴">
     <div class="pl-head"><h3>방송송출 목록 <span class="val" id="newsListCount">0장</span></h3></div>
-    <p class="hint pl-hint">목록을 누르면 편집기로 불러옵니다 · 고친 뒤 [수정 저장] 또는 [새 페이지로 목록 추가]</p>
+    <p class="hint pl-hint">목록을 누르면 편집기로 불러옵니다 · 오른쪽 버튼 메뉴(빈 페이지·스탠바이·TAKE·복제·삭제)</p>
     <div class="plist" id="newsSceneList"></div>
     <div class="row list-io plist-io">
       <button class="act ghost listSaveBtn" type="button" title="전체 페이지 목록을 JSON으로 저장">💾 목록 저장</button>
@@ -1504,17 +2026,25 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
       <button type="button" class="act" id="btnNewsUpdate" title="불러온 목록 항목을 지금 편집 내용으로 바꿉니다" disabled>↻ 목록 항목 수정 저장</button>
     </div>
   </aside>
-  <div class="panel edit-panel" id="newsEditor">
+
+  <div class="stage" id="newsStage">
+    <div class="bar"><span id="newsPreviewLabel">뉴스자막 미리보기 · 1920×1080</span><span class="hint" id="newsPreviewHint" style="margin-left:auto">검정 작업창 · 세이프가드 표시(송출·저장에는 안 찍힘)</span></div>
+    <canvas class="view" id="cvNews" width="1920" height="1080"></canvas>
+  </div>
+
+  <div class="panel edit-panel top-right-panel" id="newsEditor">
     <h3>뉴스 자막 템플릿 <span style="font-size:11px;color:var(--muted);font-weight:700">자막 형태를 고르고 글자만 바꿉니다</span></h3>
     <div class="tpl-btns onecol" id="newsTpl"></div>
-    <label>라벨 (왼쪽 블록 표기 — 예: 프라임뉴스, 속보, 단독, 현장)</label>
-    <input type="text" id="nLabel" value="프라임뉴스">
-    <label>제목 · 발언 내용 (줄바꿈으로 2줄)</label><textarea id="nTitle">시, 인허가 난제 해결.. 현대차, 3천억 원 투입</textarea>
-    <div class="row"><div><label>부제</label><input type="text" id="nSub" value=""></div>
-    <div><label>이름</label><input type="text" id="nName" value="홍길동"></div>
-    <div><label>직함 · 소속</label><input type="text" id="nRole" value="기자"></div></div>
-    <label class="chk"><input type="checkbox" id="nTrans" checked> 배경 투명하게 저장 (CG용)</label>
-    <label class="chk"><input type="checkbox" id="nPhoto"> 연 사진을 배경으로 깔기 (미리보기·저장)</label>
+    <div class="ts-sub2 design-title">🎨 디자인 요소 추가 <span>텍스트·도형·이미지를 추가해 꾸밉니다</span></div>
+    <div class="design-add-panel">
+      <div class="row design-add-row">
+        <button type="button" class="act ghost fix" id="nAddText" title="텍스트 상자를 추가합니다">＋ 텍스트</button>
+        <button type="button" class="act ghost fix" id="nAddRect" title="사각형/하단바 도형을 추가합니다">＋ 사각형·바</button>
+        <button type="button" class="act ghost fix" id="nAddImage" title="PNG/GIF 이미지·로고를 추가합니다">＋ 이미지·로고</button>
+        <input type="file" id="nElFile" accept="image/png,image/gif,image/webp,image/jpeg" hidden>
+      </div>
+      <button type="button" class="act ghost big" id="btnNewBlankPage" title="아무 템플릿 없이 빈 캔버스로 새 페이지를 추가합니다">📄 빈 페이지 추가 (템플릿 없이)</button>
+    </div>
     <div class="ts-sub2">로고 · 이미지 (PNG / GIF 움짤) <span>왼쪽 블록에 넣으면 GIF가 계속 재생됩니다</span></div>
     <div class="row logo-row">
       <input type="file" id="nLogoFile" accept="image/png,image/gif,image/webp,image/jpeg">
@@ -1541,62 +2071,106 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
     <div class="ts-sub2">내 템플릿 <span>누르면 바로 적용 · × 삭제</span></div>
     <div class="tpl-btns onecol mytpl" id="newsMyTplBtns"></div>
     <div class="row" style="margin-top:6px"><button type="button" class="act ghost btnTplConvert" data-kind="news" title="파이널컷(.moti/.zip)·다빈치(.setting/.drfx)·프리미어(.mogrt)·투명 자막틀 PNG/JPG을 내 템플릿으로 변환">+ 템플릿 변환 추가</button></div>
-    <label>자막 모양</label>
-    <select id="nShape">
-      <option value="lower">하단 제목바</option><option value="sync">싱크자막</option>
-      <option value="breaking">속보 바</option><option value="name">이름자막</option>
-      <option value="info">정보 박스</option><option value="tornado">토네이도 기본형</option>
-      <option value="converted">변환 템플릿 (배경틀 + 글자)</option>
-    </select>
-    <label>폰트 (저작권 없는 기본 폰트)</label>
-    <select id="nFont"></select>
-    <label>강조 색 (왼쪽 블록 · 포인트)</label>
-    <div class="row"><input type="color" id="nAccent" value="#0d2658" class="fix">
-      <div class="swatches" id="nSwatches">
-        <button data-c="#0d2658" style="background:#0d2658" title="짙은 남색"></button>
-        <button data-c="#0b4ea2" style="background:#0b4ea2" title="파랑"></button>
-        <button data-c="#d92d20" style="background:#d92d20" title="빨강"></button>
-        <button data-c="#12805c" style="background:#12805c" title="초록"></button>
-        <button data-c="#f5b301" style="background:#f5b301" title="노랑"></button>
-        <button data-c="#101820" style="background:#101820" title="검정"></button>
-      </div></div>
-    <label>제목 크기 <span class="val" id="nSizeVal">64</span></label>
-    <input type="range" id="nSize" min="36" max="110" value="64">
-    <div class="row">
-      <button class="act" id="btnNewsPng">PNG 저장</button>
-      <button class="act ghost" id="btnNewsTga">TGA 저장</button>
-    </div>
-    <button class="act ghost big" id="btnNewsScene" style="margin-top:8px">🎬 새 페이지로 목록 추가 (방송송출 목록에 추가)</button>
-    <input type="hidden" id="nLogoImg">
-    <input type="hidden" id="nFill" value="#0d2658">
-    <input type="checkbox" id="nBold" hidden><input type="checkbox" id="nItalic" hidden><input type="checkbox" id="nShadow" hidden>
   </div>
-  <div class="stage">
-    <div class="bar"><span id="newsPreviewLabel">뉴스자막 미리보기 · 1920×1080</span><span class="hint" id="newsPreviewHint" style="margin-left:auto">체커무늬 = 투명 (영상 위에 얹는 CG)</span></div>
-    <canvas class="view" id="cvNews" width="1920" height="1080"></canvas>
-  </div>
-  <div class="bottombar" id="bottomNews"><h3 id="bottomNewsTitle">기본 설정 — 스타일 · 폰트 · 색상 · 글자 크기</h3><div class="cols">
-    <div class="style-tools" id="newsStyleTools">
-      <button type="button" class="tgl" id="btnNewsBold" title="진하게 (굵게)"><b>B</b> 진하게</button>
-      <button type="button" class="tgl" id="btnNewsItalic" title="기울임"><i>I</i> 기울임</button>
-      <button type="button" class="tgl" id="btnNewsShadow" title="그림자">그림자</button>
-      <label class="smin">테두리 색<input type="color" id="nLine" value="#101c30"></label>
-      <label class="smin">테두리 굵기<input type="number" id="nStroke" min="0" max="30" step="1" value="0"></label>
-      <label class="smin">자간<input type="number" id="nSpacing" min="-4" max="20" step="1" value="0"></label>
-      <label class="smin">정렬<select id="nAlign"><option value="left">좌</option><option value="center">중</option><option value="right">우</option></select></label>
+
+  <div class="bottombar prod-detail" id="bottomNews">
+    <h3 id="bottomNewsTitle">자막 세부 설정 — 자막 글자 · 폰트 · 크기 · 스타일 · 색상 · 디자인 요소</h3>
+    <div class="cols detail-cols">
+      <div class="detail-row">
+        <div class="style-tools" id="newsStyleTools">
+          <button type="button" class="tgl" id="btnNewsBold" title="진하게 (굵게)"><b>B</b> 진하게</button>
+          <button type="button" class="tgl" id="btnNewsItalic" title="기울임"><i>I</i> 기울임</button>
+          <button type="button" class="tgl" id="btnNewsShadow" title="그림자">그림자</button>
+          <label class="smin">테두리 색<input type="color" id="nLine" value="#101c30"></label>
+          <label class="smin">테두리 굵기<input type="number" id="nStroke" min="0" max="30" step="1" value="0"></label>
+          <label class="smin">자간<input type="number" id="nSpacing" min="-4" max="20" step="1" value="0"></label>
+          <label class="smin">정렬<select id="nAlign"><option value="left">좌</option><option value="center">중</option><option value="right">우</option></select></label>
+          <div class="font-tools"><span class="font-prev" id="nFontPrev">가나다 Aa</span><button type="button" class="mini btnFontAdd" title="내려받은 ttf·otf·woff2 폰트를 앱에 추가합니다">+ 폰트 추가</button><button type="button" class="mini btnNoonnu" title="눈누(noonnu.cc) 무료 폰트 사이트 열기">눈누 열기</button></div>
+        </div>
+      </div>
+      <div class="detail-row text-edit-row">
+        <div class="dcell w-label"><label>라벨 (왼쪽 블록 표기 — 예: 프라임뉴스, 속보, 단독, 현장)</label><input type="text" id="nLabel" value="프라임뉴스"></div>
+        <div class="dcell w-title"><label>제목 · 발언 내용 (줄바꿈으로 2줄)</label><textarea id="nTitle">시, 인허가 난제 해결.. 현대차, 3천억 원 투입</textarea></div>
+        <div class="dcell"><label>부제</label><input type="text" id="nSub" value=""></div>
+        <div class="dcell"><label>이름</label><input type="text" id="nName" value="홍길동"></div>
+        <div class="dcell"><label>직함 · 소속</label><input type="text" id="nRole" value="기자"></div>
+      </div>
+      <div class="detail-row text-style-row">
+        <div class="dcell"><label>자막 모양</label>
+          <select id="nShape">
+            <option value="lower">하단 제목바</option><option value="sync">싱크자막</option>
+            <option value="breaking">속보 바</option><option value="name">이름자막</option>
+            <option value="info">정보 박스</option><option value="tornado">기본 하단바</option>
+            <option value="blank">빈 페이지 (디자인 도구로 만들기)</option>
+            <option value="converted">변환 템플릿 (배경틀 + 글자)</option>
+          </select></div>
+        <div class="dcell"><label>폰트 (저작권 없는 기본 폰트)</label><select id="nFont"></select></div>
+        <div class="dcell"><label>제목 크기 <span class="val" id="nSizeVal">64</span></label><input type="range" id="nSize" min="36" max="110" value="64"></div>
+        <div class="dcell"><label>강조 색 (왼쪽 블록 · 포인트)</label>
+          <div class="row accent-row"><input type="color" id="nAccent" value="#0d2658" class="fix">
+          <div class="swatches" id="nSwatches">
+            <button data-c="#0d2658" style="background:#0d2658" title="짙은 남색"></button>
+            <button data-c="#0b4ea2" style="background:#0b4ea2" title="파랑"></button>
+            <button data-c="#d92d20" style="background:#d92d20" title="빨강"></button>
+            <button data-c="#12805c" style="background:#12805c" title="초록"></button>
+            <button data-c="#f5b301" style="background:#f5b301" title="노랑"></button>
+            <button data-c="#101820" style="background:#101820" title="검정"></button>
+          </div></div></div>
+        <label class="chk"><input type="checkbox" id="nTrans" checked> 배경 투명 (CG용)</label>
+        <label class="chk"><input type="checkbox" id="nPhoto"> 연 사진 배경</label>
+      </div>
+      <div class="detail-row design-detail-row">
+        <div class="design-tools" id="newsDesignTools">
+          <div class="design-inspector" id="newsElInspector" data-kind="news">
+            <div class="efld wide"><label>선택 요소 글자 <span class="val" id="nElSelInfo">선택 없음</span></label>
+              <textarea id="nElText" rows="2" placeholder="텍스트 요소를 추가하거나 캔버스에서 선택하세요" disabled></textarea></div>
+            <div class="efld"><label>글꼴</label><select id="nElFont" disabled></select></div>
+            <div class="efld sm"><label>크기</label><input type="number" id="nElSize" min="8" max="400" step="1" value="72" disabled></div>
+            <div class="efld sm"><label>글자색</label><input type="color" id="nElColor" value="#ffffff" disabled></div>
+            <div class="efld sm"><label>배경색</label><input type="color" id="nElBg" value="#0d2658" disabled></div>
+            <div class="efld sm"><label>배경 투명도 <span class="val" id="nElBgAlphaVal">100%</span></label><input type="range" id="nElBgAlpha" min="0" max="100" value="100" disabled></div>
+            <div class="efld sm"><label>요소 투명도 <span class="val" id="nElOpacityVal">100%</span></label><input type="range" id="nElOpacity" min="0" max="100" value="100" disabled></div>
+            <div class="efld sm"><label>모서리 둥글기</label><input type="number" id="nElRadius" min="0" max="200" step="1" value="16" disabled></div>
+            <div class="efld sm"><label>테두리색</label><input type="color" id="nElBorderColor" value="#ffffff" disabled></div>
+            <div class="efld sm"><label>테두리 굵기</label><input type="number" id="nElBorderW" min="0" max="40" step="1" value="0" disabled></div>
+            <div class="efld sm"><label>정렬</label><select id="nElAlign" disabled><option value="left">좌</option><option value="center">중</option><option value="right">우</option></select></div>
+            <div class="efld sm"><label>X</label><input type="number" id="nElX" step="2" disabled></div>
+            <div class="efld sm"><label>Y</label><input type="number" id="nElY" step="2" disabled></div>
+            <div class="efld sm"><label>너비</label><input type="number" id="nElW" min="8" step="2" disabled></div>
+            <div class="efld sm"><label>높이</label><input type="number" id="nElH" min="8" step="2" disabled></div>
+            <div class="efld row-efld">
+              <div class="row design-btn-row">
+                <button type="button" class="tgl" id="nElBold" disabled><b>B</b> 진하게</button>
+                <button type="button" class="tgl" id="nElItalic" disabled><i>I</i> 기울임</button>
+                <button type="button" class="tgl" id="nElShadow" disabled>그림자</button>
+                <button type="button" class="mini" id="nElFront" disabled title="레이어 맨 앞으로">⬆ 앞으로</button>
+                <button type="button" class="mini" id="nElBack" disabled title="레이어 맨 뒤로">⬇ 뒤로</button>
+                <button type="button" class="mini" id="nElDup" disabled title="선택 요소 복제">⧉ 복제</button>
+                <button type="button" class="mini danger" id="nElDel" disabled title="선택 요소 삭제">🗑 삭제</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="detail-row actions-row">
+        <div class="row"><button class="act" id="btnNewsPng">PNG 저장</button><button class="act ghost" id="btnNewsTga">TGA 저장</button></div>
+        <button class="act ghost big" id="btnNewsScene" style="margin-top:0">🎬 새 페이지로 목록 추가 (방송송출 목록에 추가)</button>
+      </div>
     </div>
-    <div class="font-tools"><span class="font-prev" id="nFontPrev">가나다 Aa</span><button type="button" class="mini btnFontAdd" title="내려받은 ttf·otf·woff2 폰트를 앱에 추가합니다">+ 폰트 추가</button><button type="button" class="mini btnNoonnu" title="눈누(noonnu.cc) 무료 폰트 사이트 열기">눈누 열기</button></div>
-  </div></div>
+  </div>
+  <input type="hidden" id="nLogoImg">
   <input type="hidden" id="nBg"><input type="hidden" id="nPosX" value="50"><input type="hidden" id="nPosY" value="80">
+  <input type="hidden" id="nFill" value="#0d2658">
+  <input type="checkbox" id="nBold" hidden><input type="checkbox" id="nItalic" hidden><input type="checkbox" id="nShadow" hidden>
  </div>
 </section>
 
-<!-- ============ 예능자막 (제작: 왼쪽 방송송출 목록 · 가운데 템플릿/편집 · 오른쪽 미리보기) ============ -->
+<!-- ============ 예능자막 (v1.6.4: 좌 목록 · 가운데 작업창 · 우 템플릿/요소 추가 · 아래 세부 설정) ============ -->
 <section class="page" id="page-fun">
- <div class="layout prod3" id="funLayout">
-  <aside class="panel plist-panel" id="funListPanel" title="현재 방송송출 페이지 목록 — 누르면 이 편집기로 불러옵니다">
+ <div class="layout prod3 prod-detail3" id="funLayout">
+  <aside class="panel plist-panel" id="funListPanel" title="현재 방송송출 페이지 목록 — 누르면 이 편집기로 불러옵니다 · 오른쪽 버튼 = 메뉴">
     <div class="pl-head"><h3>방송송출 목록 <span class="val" id="funListCount">0장</span></h3></div>
-    <p class="hint pl-hint">목록을 누르면 편집기로 불러옵니다 · 고친 뒤 [수정 저장] 또는 [새 페이지로 목록 추가]</p>
+    <p class="hint pl-hint">목록을 누르면 편집기로 불러옵니다 · 오른쪽 버튼 메뉴(빈 페이지·스탠바이·TAKE·복제·삭제)</p>
     <div class="plist" id="funSceneList"></div>
     <div class="row list-io plist-io">
       <button class="act ghost listSaveBtn" type="button" title="전체 페이지 목록을 JSON으로 저장">💾 목록 저장</button>
@@ -1609,61 +2183,109 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
       <button type="button" class="act" id="btnFunUpdate" title="불러온 목록 항목을 지금 편집 내용으로 바꿉니다" disabled>↻ 목록 항목 수정 저장</button>
     </div>
   </aside>
-  <div class="panel edit-panel" id="funEditor">
+
+  <div class="stage" id="funStage">
+    <div class="bar"><span>예능자막 미리보기 · 1920×1080</span><span class="hint" style="margin-left:auto">검정 작업창 · 세이프가드 표시(저장은 투명)</span></div>
+    <canvas class="view darkbg" id="cvFun" width="1920" height="1080"></canvas>
+  </div>
+
+  <div class="panel edit-panel top-right-panel" id="funEditor">
     <h3>예능 자막 템플릿 <span style="font-size:11px;color:var(--muted);font-weight:700">목록을 누르면 바로 적용</span></h3>
     <div class="tpl-btns onecol" id="funTpl"></div>
-    <label>폰트 (저작권 없는 기본 폰트)</label>
-    <select id="fFont"></select>
-    <label>내 템플릿으로 저장 <span style="font-weight:700;color:var(--muted);font-size:11px">(폰트·B·I·테두리·그림자·색까지 저장)</span></label>
+    <div class="ts-sub2 design-title">🎨 디자인 요소 추가 <span>텍스트·도형·이미지를 추가해 꾸밉니다</span></div>
+    <div class="design-add-panel">
+      <div class="row design-add-row">
+        <button type="button" class="act ghost fix" id="fAddText" title="텍스트 상자를 추가합니다">＋ 텍스트</button>
+        <button type="button" class="act ghost fix" id="fAddRect" title="사각형/하단바 도형을 추가합니다">＋ 사각형·바</button>
+        <button type="button" class="act ghost fix" id="fAddImage" title="PNG/GIF 이미지·로고를 추가합니다">＋ 이미지·로고</button>
+        <input type="file" id="fElFile" accept="image/png,image/gif,image/webp,image/jpeg" hidden>
+      </div>
+      <button type="button" class="act ghost big" id="btnNewBlankFunPage" title="아무 템플릿 없이 빈 캔버스로 새 페이지를 추가합니다">📄 빈 페이지 추가 (템플릿 없이)</button>
+    </div>
+    <label style="margin-top:8px">내 템플릿으로 저장 <span style="font-weight:700;color:var(--muted);font-size:11px">(폰트·B·I·테두리·그림자·색까지 저장)</span></label>
     <div class="row"><input type="text" id="fTplName" placeholder="예: 우리 프로그램 자막">
     <button class="act ghost fix" id="btnSaveFunTpl">저장</button></div>
     <div class="ts-sub2">내 템플릿 <span>누르면 바로 적용 · × 삭제</span></div>
     <div class="tpl-btns onecol mytpl" id="funMyTplBtns"></div>
-    <label>자막 글자 (줄바꿈 가능)</label><textarea id="fText">대박!
-이게 된다고?</textarea>
-    <label>글자 크기 <span class="val" id="fSizeVal">150</span></label>
-    <input type="range" id="fSize" min="60" max="280" value="150">
-    <label>테두리 두께 <span class="val" id="fStrokeVal">18</span></label>
-    <input type="range" id="fStroke" min="0" max="40" value="18">
-    <div class="row"><div><label>글자색</label><input type="color" id="fFill" value="#ffe600"></div>
-    <div><label>테두리색</label><input type="color" id="fLine" value="#111111"></div></div>
-    <label>가로 위치 <span class="val" id="fXVal">50%</span></label>
-    <input type="range" id="fX" min="5" max="95" value="50">
-    <label>세로 위치 <span class="val" id="fYVal">78%</span></label>
-    <input type="range" id="fY" min="5" max="95" value="78">
-    <label>기울기 <span class="val" id="fRotVal">-3°</span></label>
-    <input type="range" id="fRot" min="-20" max="20" value="-3">
-    <label class="chk"><input type="checkbox" id="fPhoto"> 연 사진을 배경으로 깔기</label>
-    <div class="row">
-      <button class="act" id="btnFunPng">PNG 저장</button>
-      <button class="act ghost" id="btnFunTga">TGA 저장</button>
-    </div>
-    <button class="act ghost big" id="btnFunScene" style="margin-top:8px">🎉 새 페이지로 목록 추가 (방송송출 목록에 추가)</button>
     <div class="row" style="margin-top:6px"><button type="button" class="act ghost btnTplConvert" data-kind="fun" title="파이널컷(.moti/.zip)·다빈치(.setting/.drfx)·프리미어(.mogrt)·투명 자막틀 PNG/JPG을 내 템플릿으로 변환">+ 템플릿 변환 추가</button></div>
   </div>
-  <div class="stage">
-    <div class="bar"><span>예능자막 미리보기 · 1920×1080</span><span class="hint" style="margin-left:auto">저장은 투명 배경</span></div>
-    <canvas class="view darkbg" id="cvFun" width="1920" height="1080"></canvas>
-  </div>
-  <div class="bottombar" id="bottomFun"><h3>기본 설정 — 스타일 · 폰트 · 색상 · 글자 크기</h3><div class="cols">
-    <div class="style-tools" id="funStyleTools">
-      <button type="button" class="tgl" id="btnFunBold" title="진하게 (굵게)"><b>B</b> 진하게</button>
-      <button type="button" class="tgl" id="btnFunItalic" title="기울임"><i>I</i> 기울임</button>
-      <button type="button" class="tgl" id="btnFunShadow" title="그림자">그림자</button>
-      <label class="smin">자간<input type="number" id="fSpacing" min="-4" max="20" step="1" value="0"></label>
-      <label class="smin">정렬<select id="fAlign"><option value="center">중</option><option value="left">좌</option><option value="right">우</option></select></label>
+
+  <div class="bottombar prod-detail" id="bottomFun">
+    <h3>자막 세부 설정 — 자막 글자 · 폰트 · 크기 · 스타일 · 색상 · 디자인 요소</h3>
+    <div class="cols detail-cols">
+      <div class="detail-row">
+        <div class="style-tools" id="funStyleTools">
+          <button type="button" class="tgl" id="btnFunBold" title="진하게 (굵게)"><b>B</b> 진하게</button>
+          <button type="button" class="tgl" id="btnFunItalic" title="기울임"><i>I</i> 기울임</button>
+          <button type="button" class="tgl" id="btnFunShadow" title="그림자">그림자</button>
+          <label class="smin">자간<input type="number" id="fSpacing" min="-4" max="20" step="1" value="0"></label>
+          <label class="smin">정렬<select id="fAlign"><option value="center">중</option><option value="left">좌</option><option value="right">우</option></select></label>
+          <div class="font-tools"><span class="font-prev" id="fFontPrev">가나다 Aa</span><button type="button" class="mini btnFontAdd" title="내려받은 ttf·otf·woff2 폰트를 앱에 추가합니다">+ 폰트 추가</button><button type="button" class="mini btnNoonnu" title="눈누(noonnu.cc) 무료 폰트 사이트 열기">눈누 열기</button></div>
+        </div>
+      </div>
+      <div class="detail-row text-edit-row">
+        <div class="dcell w-title"><label>자막 글자 (줄바꿈 가능)</label><textarea id="fText">대박!
+이게 된다고?</textarea></div>
+        <div class="dcell"><label>폰트 (저작권 없는 기본 폰트)</label><select id="fFont"></select></div>
+        <div class="dcell"><label>글자 크기 <span class="val" id="fSizeVal">150</span></label><input type="range" id="fSize" min="60" max="280" value="150"></div>
+        <div class="dcell"><label>테두리 두께 <span class="val" id="fStrokeVal">18</span></label><input type="range" id="fStroke" min="0" max="40" value="18"></div>
+        <div class="dcell"><label>글자색</label><input type="color" id="fFill" value="#ffe600"></div>
+        <div class="dcell"><label>테두리색</label><input type="color" id="fLine" value="#111111"></div>
+      </div>
+      <div class="detail-row text-style-row">
+        <div class="dcell"><label>가로 위치 <span class="val" id="fXVal">50%</span></label><input type="range" id="fX" min="5" max="95" value="50"></div>
+        <div class="dcell"><label>세로 위치 <span class="val" id="fYVal">78%</span></label><input type="range" id="fY" min="5" max="95" value="78"></div>
+        <div class="dcell"><label>기울기 <span class="val" id="fRotVal">-3°</span></label><input type="range" id="fRot" min="-20" max="20" value="-3"></div>
+        <label class="chk"><input type="checkbox" id="fPhoto"> 연 사진을 배경으로 깔기</label>
+      </div>
+      <div class="detail-row design-detail-row">
+        <div class="design-tools" id="funDesignTools">
+          <div class="design-inspector" id="funElInspector" data-kind="fun">
+            <div class="efld wide"><label>선택 요소 글자 <span class="val" id="fElSelInfo">선택 없음</span></label>
+              <textarea id="fElText" rows="2" placeholder="텍스트 요소를 추가하거나 캔버스에서 선택하세요" disabled></textarea></div>
+            <div class="efld"><label>글꼴</label><select id="fElFont" disabled></select></div>
+            <div class="efld sm"><label>크기</label><input type="number" id="fElSize" min="8" max="400" step="1" value="72" disabled></div>
+            <div class="efld sm"><label>글자색</label><input type="color" id="fElColor" value="#ffffff" disabled></div>
+            <div class="efld sm"><label>배경색</label><input type="color" id="fElBg" value="#0d2658" disabled></div>
+            <div class="efld sm"><label>배경 투명도 <span class="val" id="fElBgAlphaVal">100%</span></label><input type="range" id="fElBgAlpha" min="0" max="100" value="100" disabled></div>
+            <div class="efld sm"><label>요소 투명도 <span class="val" id="fElOpacityVal">100%</span></label><input type="range" id="fElOpacity" min="0" max="100" value="100" disabled></div>
+            <div class="efld sm"><label>모서리 둥글기</label><input type="number" id="fElRadius" min="0" max="200" step="1" value="16" disabled></div>
+            <div class="efld sm"><label>테두리색</label><input type="color" id="fElBorderColor" value="#ffffff" disabled></div>
+            <div class="efld sm"><label>테두리 굵기</label><input type="number" id="fElBorderW" min="0" max="40" step="1" value="0" disabled></div>
+            <div class="efld sm"><label>정렬</label><select id="fElAlign" disabled><option value="left">좌</option><option value="center">중</option><option value="right">우</option></select></div>
+            <div class="efld sm"><label>X</label><input type="number" id="fElX" step="2" disabled></div>
+            <div class="efld sm"><label>Y</label><input type="number" id="fElY" step="2" disabled></div>
+            <div class="efld sm"><label>너비</label><input type="number" id="fElW" min="8" step="2" disabled></div>
+            <div class="efld sm"><label>높이</label><input type="number" id="fElH" min="8" step="2" disabled></div>
+            <div class="efld row-efld">
+              <div class="row design-btn-row">
+                <button type="button" class="tgl" id="fElBold" disabled><b>B</b> 진하게</button>
+                <button type="button" class="tgl" id="fElItalic" disabled><i>I</i> 기울임</button>
+                <button type="button" class="tgl" id="fElShadow" disabled>그림자</button>
+                <button type="button" class="mini" id="fElFront" disabled title="레이어 맨 앞으로">⬆ 앞으로</button>
+                <button type="button" class="mini" id="fElBack" disabled title="레이어 맨 뒤로">⬇ 뒤로</button>
+                <button type="button" class="mini" id="fElDup" disabled title="선택 요소 복제">⧉ 복제</button>
+                <button type="button" class="mini danger" id="fElDel" disabled title="선택 요소 삭제">🗑 삭제</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="detail-row actions-row">
+        <div class="row"><button class="act" id="btnFunPng">PNG 저장</button><button class="act ghost" id="btnFunTga">TGA 저장</button></div>
+        <button class="act ghost big" id="btnFunScene" style="margin-top:0">🎉 새 페이지로 목록 추가 (방송송출 목록에 추가)</button>
+      </div>
     </div>
-    <div class="font-tools"><span class="font-prev" id="fFontPrev">가나다 Aa</span><button type="button" class="mini btnFontAdd" title="내려받은 ttf·otf·woff2 폰트를 앱에 추가합니다">+ 폰트 추가</button><button type="button" class="mini btnNoonnu" title="눈누(noonnu.cc) 무료 폰트 사이트 열기">눈누 열기</button></div>
-  </div></div>
+  </div>
   <input type="hidden" id="fBg">
   <input type="checkbox" id="fBold" hidden><input type="checkbox" id="fItalic" hidden><input type="checkbox" id="fShadow" hidden>
  </div>
 </section>
 
-<!-- ============ 스크롤 띠자막 (상단 ↔ 스크롤 탭) ============ -->
+<!-- ============ 스크롤 띠자막 (v1.6.4: 좌 목록 · 가운데 작업창 · 우 편집 · 아래 세부 설정) ============ -->
 <section class="page" id="page-scroll">
- <div class="layout prod3" id="scrollLayout">
-  <aside class="panel plist-panel" id="scrollListPanel" title="현재 방송송출 페이지 목록 — 누르면 이 편집기로 불러옵니다">
+ <div class="layout prod3 prod-detail3" id="scrollLayout">
+  <aside class="panel plist-panel" id="scrollListPanel" title="현재 방송송출 페이지 목록 — 누르면 이 편집기로 불러옵니다 · 오른쪽 버튼 = 메뉴">
     <div class="pl-head"><h3>방송송출 목록 <span class="val" id="scrollListCount">0장</span></h3></div>
     <p class="hint pl-hint">목록을 누르면 편집기로 불러옵니다 · 고친 뒤 [수정 저장] 또는 [새 페이지로 목록 추가]</p>
     <div class="plist" id="scrollSceneList"></div>
@@ -1678,20 +2300,20 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
       <button type="button" class="act" id="btnScrollUpdate" title="불러온 목록 항목을 지금 편집 내용으로 바꿉니다" disabled>↻ 목록 항목 수정 저장</button>
     </div>
   </aside>
-  <div class="panel edit-panel" id="scrollEditor">
+  <div class="stage">
+    <div class="bar"><span>스크롤 띠자막 미리보기 · 1920×1080</span><span class="hint" style="margin-left:auto">검정 작업창 · 실제 송출처럼 흘러갑니다</span></div>
+    <canvas class="view" id="cvScroll" width="1920" height="1080"></canvas>
+  </div>
+  <div class="panel edit-panel top-right-panel" id="scrollEditor">
     <h3>스크롤 띠자막 템플릿 <span style="font-size:11px;color:var(--muted);font-weight:700">하단 띠자막 · 클릭해서 편집</span></h3>
     <div class="presets two" id="newsScrollTpl"></div>
     <label>라벨 (예: 속보, 뉴스)</label><input type="text" id="nsLabel" value="UBC">
     <label>스크롤 문구</label><textarea id="nsText">UBC 울산방송입니다. 시청해 주셔서 감사합니다.</textarea>
-    <p class="hint" style="display:block">문구·스타일·속도·방향·글자 크기·색상을 고치면 오른쪽 미리보기에서 바로 흘러갑니다. 고친 뒤 [수정 저장] 또는 [새 페이지로 목록 추가]를 누르세요.</p>
+    <p class="hint" style="display:block">문구·스타일·속도·방향·글자 크기·색상을 고치면 미리보기에서 바로 흘러갑니다. 고친 뒤 [수정 저장] 또는 [새 페이지로 목록 추가]를 누르세요.</p>
     <button class="act ghost big" id="btnNewsScrollScene" style="margin-top:8px">↔ 새 페이지로 목록 추가 (방송송출 목록에 추가)</button>
     <input type="checkbox" id="scBold" hidden><input type="checkbox" id="scItalic" hidden><input type="checkbox" id="scShadow" hidden>
   </div>
-  <div class="stage">
-    <div class="bar"><span>스크롤 띠자막 미리보기 · 1920×1080</span><span class="hint" style="margin-left:auto">실제 송출처럼 흘러갑니다</span></div>
-    <canvas class="view" id="cvScroll" width="1920" height="1080"></canvas>
-  </div>
-  <div class="bottombar" id="bottomScroll"><h3>기본 설정 — 글꼴 · 스타일 · 속도 · 색상</h3>
+  <div class="bottombar prod-detail" id="bottomScroll"><h3>기본 설정 — 글꼴 · 스타일 · 속도 · 색상</h3>
     <div class="cols" id="bottomScrollCols">
       <div><label>글꼴 (저작권 없는 기본 폰트)</label><select id="scFont"></select></div>
       <div class="style-tools" id="scrollStyleTools">
@@ -1757,11 +2379,11 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
   <input type="hidden" id="tLine" value="#0a101e"><input type="hidden" id="tStroke" value="0"><input type="hidden" id="tSpacing" value="0"><input type="hidden" id="tAlign" value="left">
 </div>
 </section>
-<!-- ============ 방송송출 (토네이도 CG 4분할 · 송출 중심) ============ -->
+<!-- ============ 방송송출 (v1.6.4: 좌 목록 · 우 상단 PVW/PGM · 우 하단 설정) ============ -->
 <section class="page on" id="page-broadcast">
  <div class="layout broadcast tornado" id="tornadoLayout">
   <div class="t-toolbar" id="tornadoToolbar">
-    <div class="tb-brand"><span class="live-dot"></span> 방송송출 <span class="tb-sub">토네이도 CG</span></div>
+    <div class="tb-brand"><span class="live-dot"></span> 방송송출</div>
     <div class="tb-group tb-layers">
       <button class="tbtn layer bigfn" id="btnLayerClock" type="button" aria-pressed="false" title="방송사 시계 상시 레이어 (페이지가 바뀌어도 유지)"><kbd id="kbdClock">F7</kbd> 시계 <span class="airchip">ON AIR</span></button>
       <button class="tbtn layer bigfn" id="btnLayerLogo" type="button" aria-pressed="false" title="GIF/PNG 로고 상시 레이어 (페이지가 바뀌어도 유지)"><kbd id="kbdLogo">F8</kbd> 로고 <span class="airchip">ON AIR</span></button>
@@ -1781,6 +2403,9 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
       <button class="tbtn stop" id="btnCgStop" type="button" title="DeckLink 송출 중지">송출 중지</button>
       <span class="dlpill" id="dlPill" title="DeckLink Fill/Key 출력 상태">DeckLink <b>OFF</b></span>
     </div>
+    <div class="tb-group tb-guide">
+      <button class="tbtn tglbtn on" id="btnSafeGuide" type="button" aria-pressed="true" title="방송 세이프가드(Action Safe 90% · Title Safe 80%) 표시 켜기/끄기 — 송출 화면·내보내기에는 찍히지 않습니다">🛡 세이프가드 <b id="safeGuideState">ON</b></button>
+    </div>
     <div class="tb-keys" id="tbKeys">↑↓ 선택 · <kbd id="kbdStandby">Enter</kbd> 스탠바이 · <kbd id="kbdTake">Space</kbd> TAKE · <kbd id="kbdClear">Esc</kbd> 비우기</div>
   </div>
 
@@ -1796,7 +2421,7 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
         <button id="btnViewThumb" type="button" title="썸네일 크게 보기">▦ 썸네일</button>
       </div>
     </div>
-    <p class="hint lp-hint" id="lpHint" title="토네이도식 자막송출 · ↑↓ 선택 · 엔터 = 스탠바이만 · 스페이스바 = TAKE">장면 플레이리스트 · ↑↓ 선택 · 엔터 = 스탠바이만 · 스페이스바 = TAKE</p>
+    <p class="hint lp-hint" id="lpHint" title="자막송출 · ↑↓ 선택 · 엔터 = 스탠바이만 · 스페이스바 = TAKE">장면 플레이리스트 · ↑↓ 선택 · 엔터 = 스탠바이만 · 스페이스바 = TAKE</p>
     <div class="lp-tools">
       <div class="row">
         <button class="act ghost" id="btnCaptionImport" type="button">⬇ 자막 불러오기 (파이널컷·프리미어)</button>
@@ -1902,6 +2527,28 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
               <label class="insel">위치 <select id="ovClockPos"><option value="tr">오른쪽 위</option><option value="tl">왼쪽 위</option><option value="br">오른쪽 아래</option><option value="custom">직접 위치</option></select></label>
               <button class="act ghost fix" id="btnClockSync" type="button">네이버 시계 연동</button>
             </div>
+            <div class="clock-design" id="clockDesign">
+              <div class="row cd-row">
+                <label class="insel cinsel">글꼴 <select id="ovClockFont"></select></label>
+                <label class="insel cinsel">크기 <input type="number" id="ovClockSize" min="14" max="120" step="1" value="54"></label>
+                <label class="insel cinsel">글자색 <input type="color" id="ovClockColor" value="#ffffff"></label>
+              </div>
+              <div class="row cd-row">
+                <label class="insel cinsel">배경색 <input type="color" id="ovClockBg" value="#081428"></label>
+                <label class="insel cinsel">투명도 <input type="range" id="ovClockBgAlpha" min="0" max="100" step="1" value="90"><span class="val" id="ovClockBgAlphaVal">90%</span></label>
+                <label class="insel cinsel">모서리 <input type="number" id="ovClockRadius" min="0" max="60" step="1" value="16"></label>
+              </div>
+              <div class="row cd-row">
+                <label class="insel cinsel">표시 형식 <select id="ovClockFormat" title="시계 표시 형식">
+                  <option value="hms24">시:분:초 (24시간)</option>
+                  <option value="hm24">시:분 (24시간)</option>
+                  <option value="hms12">시:분:초 (12시간)</option>
+                  <option value="hm12">시:분 (12시간)</option>
+                </select></label>
+                <label class="chk cchk"><input type="checkbox" id="ovClockDate" checked> 날짜</label>
+                <label class="chk cchk"><input type="checkbox" id="ovClockBorder" checked> 테두리</label>
+              </div>
+            </div>
             <p class="hint" id="clockStatus">네이버 서버 시간과 맞춰 표시합니다.</p>
           </div>
           <div class="lay-col">
@@ -1936,6 +2583,7 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
           <option value="small">1366×768</option>
         </select>
         <p class="hint" id="settingsMonitorInfo">자동 맞춤은 창 너비로 1920×1080 · QHD · 4K UHD를 알아서 고릅니다.</p>
+        <label class="chk"><input type="checkbox" id="safeGuideChk" checked> 방송 세이프가드 표시 (Action 90% · Title 80% · 송출/내보내기에는 안 찍힘)</label>
       </section>
 
       <section class="settings-card" id="setDeck">
@@ -1987,9 +2635,9 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
         <h4>💾 저장 경로 · 바로가기 · GPU · 버전</h4>
         <label title="저장한 파일이 들어가는 폴더입니다">저장 경로</label>
         <div class="row"><input type="text" id="saveDir" placeholder="저장 폴더 경로"><button type="button" class="act ghost fix" id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button></div>
-        <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 PhotoShop 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
+        <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 LiveCG Studio 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.6.3</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.6.4</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>
@@ -2033,7 +2681,7 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
 <div id="windowLock" role="alertdialog" aria-labelledby="windowLockTitle">
   <div class="card">
     <h2 id="windowLockTitle">이미 다른 창에서 열려 있습니다</h2>
-    <p>PhotoShop은 창 하나에서만 사용합니다.<br>원래 창을 쓰시거나, 아래 버튼을 눌러<br>이 창으로 넘겨받으세요.</p>
+    <p>LiveCG Studio는 창 하나에서만 사용합니다.<br>원래 창을 쓰시거나, 아래 버튼을 눌러<br>이 창으로 넘겨받으세요.</p>
     <button id="btnTakeWindow" type="button">이 창에서 사용하기</button>
   </div>
 </div>
