@@ -302,7 +302,7 @@ class TestAiAndScenesStatic(unittest.TestCase):
             self.assertIn(token, js)
         self.assertIn("기본 설정 · 로고 · 시계 · 스크롤 · 내보내기 · 덱링크", html)
         # v1.5.0: 목록 최소 20줄 + 급한 수정 + 엔터 스탠바이/스페이스 TAKE
-        for token in ["fitSceneRows", "(box.clientHeight-2*19)/20",
+        for token in ["fitSceneRows", "(box.clientHeight-2*23)/24",
                       "quickEdit", "QUICK_FIELDS", "quickInput",
                       "standbyScene", "state.cgCursor",
                       "엔터 = 스탠바이만", "스페이스바 = TAKE"]:

@@ -216,13 +216,13 @@ body[data-monitor="qhd"]{--playlistw:580px}
 .scene .stitle{flex:1;min-width:0;font-size:14px}
 .scene .skind{flex:0 0 auto;margin-top:0;font-size:11.5px;flex-wrap:nowrap}
 .scene .sbtns{flex:0 0 auto;margin-top:0;gap:3px}
-.scene .sbtns button{flex:0 0 auto;min-width:27px;height:calc(var(--scene-row-h) - 10px);padding:1px 5px;font-size:12px;border-radius:6px}
+.scene .sbtns button{flex:0 0 auto;min-width:27px;height:calc(var(--scene-row-h) - 6px);padding:0 5px;font-size:11.5px;line-height:1;border-radius:6px}
 .scene .sbtns button.play{min-width:44px}
 .scene.cursor{outline:2.5px solid var(--blue);outline-offset:-2.5px}
 .badge{font-size:10.5px;padding:1px 6px}
 .scenes.compact .skind .kindlabel{display:none}
 .scene.on .kindlabel,.scene.pgmrow .kindlabel{display:none}
-.listhead{display:flex;gap:7px;padding:2px 6px;color:var(--muted);font-size:11.5px;font-weight:900}
+.listhead{display:flex;gap:7px;white-space:nowrap;padding:2px 6px;color:var(--muted);font-size:11.5px;font-weight:900}
 .listhead .lh-num{min-width:34px}.listhead .lh-thumb{flex:0 0 auto}
 .listhead .lh-title{flex:1}.listhead .lh-state{flex:0 0 auto}
 .onair{margin-left:auto;font-weight:900;font-size:13px;padding:3px 12px;border-radius:99px;background:#e2e8f0;color:var(--muted);white-space:nowrap}
@@ -233,7 +233,7 @@ body[data-monitor="qhd"]{--playlistw:580px}
 .quickedit .qhead .qhint{margin-left:auto;color:var(--muted);font-weight:700;font-size:12.5px;white-space:nowrap}
 .quickedit .qfields{display:grid;gap:8px;margin-top:6px}
 .quickedit .qfield label{margin:0 0 2px;font-size:12px}
-.quickedit .qfield textarea,.quickedit .qfield input[type=text]{padding:6px 9px;min-height:0;height:38px;resize:none;font-weight:700;font-size:15px}
+.quickedit .qfield textarea,.quickedit .qfield input[type=text]{padding:5px 9px;min-height:0;height:38px;resize:none;font-weight:700;font-size:14.5px;line-height:1.25}
 #bottomBroadcast .cols{grid-template-columns:.85fr .75fr .95fr 1.1fr 1.9fr}
 #btnCgStart,#btnCgStop{white-space:nowrap;padding-left:8px;padding-right:8px}
 </style>
@@ -512,6 +512,10 @@ body[data-monitor="qhd"]{--playlistw:580px}
       </select>
     </div>
     <input type="file" id="captionFile" accept=".srt,.vtt,.fcpxml,.xml,.txt" hidden>
+    <div class="row" style="margin:0 0 6px">
+      <select id="tplPick" title="뉴스/예능 템플릿을 불러와 새 페이지를 만듭니다" style="padding:7px"></select>
+      <button class="act ghost fix" id="btnTplAdd" style="min-height:38px;padding:7px 12px">+ 페이지 추가</button>
+    </div>
     <div class="listhead"><span class="lh-num">번호</span><span class="lh-thumb" id="lhThumb">미리보기</span><span class="lh-title">제목</span><span class="lh-state">상태 · 조작</span></div>
     <div class="scenes" id="sceneList"></div>
     <div class="row" style="margin-top:8px">
@@ -542,6 +546,10 @@ body[data-monitor="qhd"]{--playlistw:580px}
       <button class="act big" id="btnCgTake" style="font-size:24px">TAKE (스페이스바)</button>
       <button class="act ghost big" id="btnCgNext">다음 장면 TAKE</button>
       <button class="act ghost big" id="btnCgClear">화면 비우기 (투명)</button>
+      <select id="autoTakeSec" title="송출 중 일정 시간마다 다음 페이지로 자동 TAKE합니다" style="flex:.62;width:auto">
+        <option value="0">자동 넘김 끔</option><option value="3">3초마다 자동 TAKE</option>
+        <option value="5">5초마다 자동 TAKE</option><option value="10">10초마다 자동 TAKE</option>
+      </select>
     </div>
   </div>
   <div class="bottombar" id="bottomBroadcast">

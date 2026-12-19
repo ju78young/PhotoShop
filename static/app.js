@@ -1007,11 +1007,11 @@ function sceneThumb(scene){
 if(document.fonts&&document.fonts.ready){
   document.fonts.ready.then(()=>{sceneThumbCache.clear();renderScenes();});
 }
-/* 목록 최소 20줄: 목록 높이에 맞춰 한 줄 높이를 조절한다 (22~40px) */
+/* 목록 20~30줄: 목록 높이에 맞춰 한 줄 높이를 조절한다 (23~36px, 24줄 기준) */
 function fitSceneRows(){
   const box=$("sceneList");
   if(!box||!box.clientHeight)return;
-  const h=Math.max(22,Math.min(40,Math.floor((box.clientHeight-2*19)/20)));
+  const h=Math.max(23,Math.min(36,Math.floor((box.clientHeight-2*23)/24)));
   box.style.setProperty("--scene-row-h",h+"px");
   box.classList.toggle("compact",h<30);
   const lh=$("lhThumb");
@@ -1094,6 +1094,7 @@ function renderScenes(){
   fitSceneRows();
   $("sceneCount").textContent=state.scenes.length+"장";
   if(typeof renderQuickEdit==="function")renderQuickEdit();
+  if(typeof refreshTplPick==="function")refreshTplPick();
   if(typeof renderCgScenes==="function")renderCgScenes();
   const box=$("sceneList");box.innerHTML="";
   if(!state.scenes.length){
@@ -1277,6 +1278,53 @@ renderScenes();
    SRT/VTT/FCPXML/프리미어 XML의 자막을 페이지 목록 뒤에 이어 붙인다.
    글자와 시간만 가져오고, 모양은 지금 고른 뉴스/예능 템플릿을 쓴다.
    (모션 템플릿 .mogrt 등의 디자인 자체는 재현할 수 없다.) */
+/* 제작: 템플릿을 불러와 새 페이지로 추가하고 바로 급한 수정 칸으로 */
+function refreshTplPick(){
+  const sel=$("tplPick");if(!sel||document.activeElement===sel)return;
+  const keep=sel.value;sel.innerHTML="";
+  const group=(label,items)=>{
+    if(!items.length)return;
+    const g=document.createElement("optgroup");g.label=label;
+    for(const [value,name] of items){
+      const o=document.createElement("option");o.value=value;o.textContent=name;g.appendChild(o);
+    }
+    sel.appendChild(g);
+  };
+  group("뉴스 템플릿",NEWS_TEMPLATES.map(t=>["news:"+t.id,t.name]));
+  group("예능 템플릿",FUN_TEMPLATES.map(t=>["fun:"+t.id,t.name]));
+  group("내 뉴스 템플릿",loadStore("photoshop-news-templates",[])
+    .map((t,i)=>["mynews:"+i,t.name]));
+  group("내 예능 템플릿",loadStore("photoshop-fun-templates",[])
+    .map((t,i)=>["myfun:"+i,t.name]));
+  if(keep)sel.value=keep;
+}
+$("btnTplAdd").addEventListener("click",()=>{
+  const [kind,key]=($("tplPick").value||"news:ubc").split(":");
+  let type="news";
+  if(kind==="news"){
+    const t=NEWS_TEMPLATES.find(x=>x.id===key);if(t)applyNewsTemplate(t);
+  }else if(kind==="fun"){
+    type="fun";
+    const t=FUN_TEMPLATES.find(x=>x.id===key);if(t)applyFunTemplate(t);
+  }else{
+    type=kind==="myfun"?"fun":"news";
+    const t=loadStore("photoshop-"+type+"-templates",[])[+key];
+    if(!t){toast("템플릿을 찾지 못했습니다");return;}
+    if(type==="news"){state.newsTpl=t.tpl;renderTplButtons("newsTpl",NEWS_TEMPLATES,t.tpl);}
+    else{state.funTpl=t.tpl;renderTplButtons("funTpl",FUN_TEMPLATES,t.tpl);}
+    state.editingScene=-1;applyFields(t.fields);
+  }
+  if(state.scenes.length>=SCENE_MAX){toast("장면을 더 추가할 수 없습니다");return;}
+  state.scenes.push(snapshotScene(type));
+  const i=state.scenes.length-1;
+  state.editingScene=i;state.quickLoaded=i;persistScenes();
+  standbyScene(i,false);
+  toast((i+1)+"번 페이지 추가 — 글자를 고치고 엔터 스탠바이, 스페이스바 TAKE");
+  const q=$(type==="news"?"q-nTitle":"q-fText");
+  if(q){q.focus();q.select();}
+});
+refreshTplPick();
+
 $("btnCaptionImport").addEventListener("click",()=>$("captionFile").click());
 $("captionFile").addEventListener("change",async e=>{
   const f=e.target.files[0];e.target.value="";if(!f)return;
@@ -1578,6 +1626,7 @@ async function cgTake(keepPgm){
   state.cgPgm=target;
   if(!keepPgm&&target+1<state.scenes.length)state.cgPreview=target+1;
   state.cgCursor=state.cgPreview;   // 다음 스탠바이 장면으로 선택도 따라간다
+  state.lastTakeAt=Date.now();
   renderScenes();drawCgPvw();
   toast("TAKE — "+(target+1)+"번 장면 PGM"+
     (state.cgRunning?" 송출 중":"에 올렸습니다 (송출 꺼짐)"));
@@ -1631,6 +1680,23 @@ document.addEventListener("keydown",e=>{
   }
 });
 setInterval(()=>{if($("page-broadcast").classList.contains("on"))refreshCgStatus();},3000);
+state.lastTakeAt=Date.now();
+function autoTakeTick(){
+  const sec=+$("autoTakeSec").value;
+  if(!sec||!state.cgRunning||state.scenes.length<2)return false;
+  if(Date.now()-state.lastTakeAt<sec*1000)return false;
+  if(state.cgPreview===state.cgPgm)state.cgPreview=(state.cgPgm+1)%state.scenes.length;
+  state.lastTakeAt=Date.now();
+  cgTake();
+  return true;
+}
+$("autoTakeSec").addEventListener("change",()=>{
+  state.lastTakeAt=Date.now();
+  toast(+$("autoTakeSec").value
+    ?"송출 중 "+$("autoTakeSec").value+"초마다 다음 페이지로 자동 TAKE합니다"
+    :"자동 넘김을 껐습니다");
+});
+setInterval(autoTakeTick,500);
 renderCgScenes();
 
 
