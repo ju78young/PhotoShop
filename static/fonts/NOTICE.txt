@@ -1,0 +1,4 @@
+기본 포함 무료 폰트 (전부 SIL Open Font License 1.1, 상업적 사용 가능)
+- Pretendard Bold / ExtraBold — orioncactus/pretendard
+- Black Han Sans, Jua, Do Hyeon, Noto Sans KR, Nanum Gothic — Google Fonts
+라이선스 전문은 같은 폴더의 OFL.txt를 보세요.

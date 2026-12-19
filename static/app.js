@@ -1,6 +1,7 @@
 "use strict";
 /* PhotoShop 앱 동작 */
-const FONT='"Malgun Gothic","Apple SD Gothic Neo",sans-serif';
+let FONT='"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
+function fontFamily(name){return `"${name||"Pretendard"}","Pretendard","Malgun Gothic",sans-serif`;}
 const state={
   img:null,          // 원본 HTMLCanvasElement
   work:null,         // 누끼 작업 캔버스
@@ -9,7 +10,7 @@ const state={
   bg:"transparent",
   pass:{x:0,y:0,bg:"#ffffff"},
   thumb:{x:0,y:0,pos:"left"},
-  newsTpl:"ubc", funTpl:"pop",
+  newsTpl:"ubc", funTpl:"runningman", cutQueue:[], scenes:[], editingScene:-1,
 };
 function mkCanvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c;}
 function cloneCanvas(src){const c=mkCanvas(src.width,src.height);c.getContext("2d").drawImage(src,0,0);return c;}
@@ -20,6 +21,7 @@ $("tabs").addEventListener("click",e=>{
   document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("on",p.id==="page-"+b.dataset.page));
   drawAll();
+  if(b.dataset.page==="cg"&&typeof drawCgPvw==="function"){drawCgPvw();refreshCgStatus();}
 });
 
 /* ---------- 이미지 열기 ---------- */
@@ -46,15 +48,23 @@ async function loadImage(file){
     drawAll();toast("사진을 열었습니다");
   }catch(err){toast("사진을 열지 못했습니다: "+err.message);}
 }
-function bindDrop(dropId,inputId){
+function bindDrop(dropId,inputId,multi){
   const d=$(dropId),inp=$(inputId);
   d.addEventListener("click",()=>inp.click());
-  inp.addEventListener("change",()=>{if(inp.files[0])loadImage(inp.files[0]);inp.value="";});
+  inp.addEventListener("change",()=>{
+    const files=[...inp.files];inp.value="";
+    if(!files.length)return;
+    if(multi&&files.length>1)processCutFiles(files);
+    else loadImage(files[0]);
+  });
   ["dragover","dragenter"].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add("over");}));
   ["dragleave","drop"].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.remove("over");}));
-  d.addEventListener("drop",e=>{const f=e.dataTransfer.files[0];if(f)loadImage(f);});
+  d.addEventListener("drop",e=>{
+    const files=[...e.dataTransfer.files];if(!files.length)return;
+    if(multi&&files.length>1)processCutFiles(files);else loadImage(files[0]);
+  });
 }
-bindDrop("dropCut","fileCut");bindDrop("dropPass","filePass");bindDrop("dropThumb","fileThumb");
+bindDrop("dropCut","fileCut",true);bindDrop("dropPass","filePass");bindDrop("dropThumb","fileThumb");
 document.addEventListener("dragover",e=>e.preventDefault());
 document.addEventListener("drop",e=>e.preventDefault());
 
@@ -134,19 +144,9 @@ $("btnSaveCut").addEventListener("click",async()=>{
   await saveCanvas(out,fmt,state.name+"_누끼");
 });
 $("btnBatch").addEventListener("click",()=>$("fileBatch").click());
-$("fileBatch").addEventListener("change",async e=>{
+$("fileBatch").addEventListener("change",e=>{
   const files=[...e.target.files];e.target.value="";
-  if(!files.length)return;
-  const fmt=$("fmt").value;
-  for(const f of files){
-    try{
-      let c=await fileToCanvas(f);
-      if(fmt==="jpeg")c=composite(c,"#ffffff");
-      await saveCanvas(c,fmt,baseName(f.name));
-      await new Promise(r=>setTimeout(r,350));
-    }catch(err){toast(f.name+" 변환 실패");}
-  }
-  toast(files.length+"장 변환 완료");
+  if(files.length)processCutFiles(files);
 });
 
 /* ---------- 여권사진 ---------- */
@@ -221,7 +221,8 @@ function coverDraw(x,src,W,H,ox,oy,zoom){
 function drawNews(target,forSave){
   const cv=target||$("cvNews"),x=cv.getContext("2d"),W=1920,H=1080;
   cv.width=W;cv.height=H;x.clearRect(0,0,W,H);
-  const tpl=state.newsTpl,accent=$("nAccent").value;
+  FONT=fontFamily($("nFont").value);
+  const tpl=$("nShape").value,accent=$("nAccent").value;
   const logo=$("nLogo").value.trim(),label=$("nLabel").value.trim();
   const title=$("nTitle").value.trim(),sub=$("nSub").value.trim();
   const name=$("nName").value.trim(),role=$("nRole").value.trim();
@@ -232,12 +233,12 @@ function drawNews(target,forSave){
   else if(!forSave&&transparent&&!$("nPhoto").checked){/* 체커 미리보기 */}
   x.textBaseline="middle";
   const logoBadge=(lx,ly)=>{
-    if(!logo)return;
+    if(!logo||!$("nBug").checked)return;
     x.font=`900 44px ${FONT}`;const w=x.measureText(logo).width+44;
     x.fillStyle=accent;rr(x,lx,ly,w,68,10);x.fill();
     x.fillStyle="#fff";x.textAlign="center";x.fillText(logo,lx+w/2,ly+36);
   };
-  if(tpl==="ubc"){
+  if(tpl==="lower"){
     // UBC 방송자막: 상단 로고 + 하단 흰 바 + 파란 포인트
     logoBadge(64,48);
     const barY=H-252;
@@ -282,7 +283,16 @@ function drawNews(target,forSave){
     lines.forEach((ln,i)=>{fitText(x,ln,bw-80,size-6,900);x.fillText(ln,bx+40,by+180+i*(size+14));});
     if(sub){x.font=`700 36px ${FONT}`;x.fillStyle="#43536b";x.fillText(sub,bx+40,by+bh-58);}
     logoBadge(64,48);
-  }else{ // lower 기본 하단바
+  }else if(tpl==="ticker"){
+    logoBadge(64,48);
+    const barY=H-118;
+    x.fillStyle=accent;x.fillRect(0,barY,300,118);
+    x.fillStyle="#fff";x.textAlign="center";x.font=`900 46px ${FONT}`;
+    x.fillText(label||"뉴스",150,barY+61);
+    x.fillStyle="rgba(255,255,255,.97)";x.fillRect(300,barY,W-300,118);
+    x.fillStyle="#101c30";x.textAlign="left";fitText(x,title,W-420,size,900);
+    x.fillText(title,340,barY+61);
+  }else{ // 이름/기타 기본 하단바
     const barY=H-216;
     x.fillStyle="rgba(10,18,34,.88)";x.fillRect(0,barY,W,216);
     x.fillStyle=accent;x.fillRect(0,barY,W,8);
@@ -294,14 +304,6 @@ function drawNews(target,forSave){
     logoBadge(W-300,48);
   }
 }
-$("newsTpl").addEventListener("click",e=>{
-  const b=e.target.closest("button[data-tpl]");if(!b)return;
-  state.newsTpl=b.dataset.tpl;
-  document.querySelectorAll("#newsTpl button").forEach(x=>x.classList.toggle("on",x===b));
-  if(b.dataset.tpl==="ubc")$("nAccent").value="#0b4ea2";
-  if(b.dataset.tpl==="breaking"){$("nLabel").value="속보";}
-  drawNews();
-});
 $("nSwatches").addEventListener("click",e=>{
   const b=e.target.closest("button[data-c]");if(!b)return;$("nAccent").value=b.dataset.c;drawNews();
 });
@@ -322,6 +324,7 @@ const FUN_STYLES={
   neon:{fill:"#39ffdc",line:"#3b0a6d",bubble:false},
 };
 function drawFun(target,forSave){
+  FONT=fontFamily($("fFont").value);
   const cv=target||$("cvFun"),x=cv.getContext("2d"),W=1920,H=1080;
   cv.width=W;cv.height=H;x.clearRect(0,0,W,H);
   if(!forSave){
@@ -352,13 +355,6 @@ function drawFun(target,forSave){
   });
   x.restore();
 }
-$("funTpl").addEventListener("click",e=>{
-  const b=e.target.closest("button[data-tpl]");if(!b)return;
-  state.funTpl=b.dataset.tpl;
-  document.querySelectorAll("#funTpl button").forEach(x=>x.classList.toggle("on",x===b));
-  const s=FUN_STYLES[state.funTpl];$("fFill").value=s.fill;$("fLine").value=s.line;
-  drawFun();
-});
 async function saveFun(fmt){
   const c=mkCanvas(1920,1080);drawFun(c,true);
   await saveCanvas(c,fmt,"예능자막");
@@ -368,6 +364,7 @@ $("btnFunTga").addEventListener("click",()=>saveFun("tga"));
 
 /* ---------- 썸네일 ---------- */
 function drawThumb(target){
+  FONT=fontFamily($("tFont").value);
   const cv=target||$("cvThumb"),x=cv.getContext("2d"),W=1280,H=720;
   cv.width=W;cv.height=H;
   const src=state.img;
@@ -422,14 +419,631 @@ bindVal("tol","tolVal");bindVal("fea","feaVal");
 bindVal("zoom","zoomVal","%");bindVal("rot","rotVal","°");
 bindVal("nSize","nSizeVal");bindVal("fSize","fSizeVal");bindVal("fStroke","fStrokeVal");
 bindVal("fX","fXVal","%");bindVal("fY","fYVal","%");bindVal("fRot","fRotVal","°");
-bindVal("tZoom","tZoomVal","%");bindVal("tDim","tDimVal","%");bindVal("tSize","tSizeVal");
+bindVal("aiSens","aiSensVal");bindVal("tZoom","tZoomVal","%");bindVal("tDim","tDimVal","%");bindVal("tSize","tSizeVal");
 ["zoom","rot"].forEach(id=>$(id).addEventListener("input",()=>drawPass()));
-["nLogo","nLabel","nTitle","nSub","nName","nRole","nAccent","nSize","nTrans","nPhoto"]
+["nLogo","nLabel","nTitle","nSub","nName","nRole","nAccent","nSize","nTrans","nPhoto","nShape","nFont","nBug"]
   .forEach(id=>$(id).addEventListener("input",()=>drawNews()));
-["fText","fSize","fStroke","fFill","fLine","fX","fY","fRot","fPhoto"]
+["fText","fSize","fStroke","fFill","fLine","fX","fY","fRot","fPhoto","fFont"]
   .forEach(id=>$(id).addEventListener("input",()=>drawFun()));
-["tTitle","tBadge","tSize","tFill","tAccent","tZoom","tDim"]
+["tTitle","tBadge","tSize","tFill","tAccent","tZoom","tDim","tFont"]
   .forEach(id=>$(id).addEventListener("input",()=>drawThumb()));
+
+
+/* ---------- 폰트 · 템플릿 (비주얼리서치 토네이도 CG 방식 참고) ----------
+   토네이도처럼 템플릿(프리셋)을 골라 글자만 바꾸고, 장면(페이지)을
+   순서대로 쌓아 한꺼번에 내보내는 흐름으로 만들었다. */
+const FONTS=["Pretendard","Black Han Sans","Jua","Do Hyeon","Noto Sans KR","Nanum Gothic"];
+function fillFontSelect(id,def){
+  const sel=$(id);sel.innerHTML="";
+  for(const f of FONTS){const o=document.createElement("option");o.value=f;o.textContent=f+" (무료)";sel.appendChild(o);}
+  sel.value=def;
+}
+fillFontSelect("nFont","Pretendard");fillFontSelect("fFont","Black Han Sans");fillFontSelect("tFont","Black Han Sans");
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>drawAll());
+
+const NEWS_TEMPLATES=[
+ {id:"ubc",name:"UBC 울산방송",logo:"UBC",accent:"#0b4ea2",shape:"lower",font:"Pretendard",label:"단독"},
+ {id:"kbs",name:"KBS",logo:"KBS",accent:"#0057a8",shape:"lower",font:"Noto Sans KR",label:"현장"},
+ {id:"mbc",name:"MBC",logo:"MBC",accent:"#003da5",shape:"lower",font:"Pretendard",label:"단독"},
+ {id:"sbs",name:"SBS",logo:"SBS",accent:"#0094d9",shape:"lower",font:"Pretendard",label:"현장"},
+ {id:"jtbc",name:"JTBC",logo:"JTBC",accent:"#101820",shape:"lower",font:"Noto Sans KR",label:"단독"},
+ {id:"ytn",name:"YTN",logo:"YTN",accent:"#e60012",shape:"ticker",font:"Pretendard",label:"속보"},
+ {id:"yonhap",name:"연합뉴스TV",logo:"연합뉴스TV",accent:"#005baa",shape:"ticker",font:"Noto Sans KR",label:"뉴스"},
+ {id:"channela",name:"채널A",logo:"채널A",accent:"#f26522",shape:"lower",font:"Pretendard",label:"현장"},
+ {id:"tvchosun",name:"TV조선",logo:"TV CHOSUN",accent:"#c8102e",shape:"lower",font:"Noto Sans KR",label:"단독"},
+ {id:"mbn",name:"MBN",logo:"MBN",accent:"#0072bc",shape:"lower",font:"Pretendard",label:"현장"},
+ {id:"ebs",name:"EBS",logo:"EBS",accent:"#00a651",shape:"info",font:"Nanum Gothic",label:"정보"},
+ {id:"tornado",name:"토네이도 CG",logo:"UBC",accent:"#123a7d",shape:"lower",font:"Black Han Sans",label:"CG"},
+];
+const FUN_TEMPLATES=[
+ {id:"runningman",name:"런닝맨",fill:"#ffe600",line:"#111111",font:"Black Han Sans",size:170,stroke:20,rot:-3,bubble:false},
+ {id:"1bak2il",name:"1박 2일",fill:"#ffffff",line:"#0b6e2f",font:"Jua",size:160,stroke:18,rot:-2,bubble:false},
+ {id:"honjasan",name:"나 혼자 산다",fill:"#ffffff",line:"#14213d",font:"Do Hyeon",size:140,stroke:14,rot:0,bubble:true},
+ {id:"youquiz",name:"유 퀴즈",fill:"#14213d",line:"#14213d",font:"Jua",size:130,stroke:0,rot:0,bubble:true},
+ {id:"nolmyeon",name:"놀면 뭐하니?",fill:"#ff5da2",line:"#ffffff",font:"Black Han Sans",size:160,stroke:16,rot:-4,bubble:false},
+ {id:"jeonchamsi",name:"전지적 참견 시점",fill:"#ffffff",line:"#d92d20",font:"Black Han Sans",size:150,stroke:18,rot:-2,bubble:false},
+ {id:"misery",name:"미운 우리 새끼",fill:"#ffb6d9",line:"#5b2a86",font:"Jua",size:140,stroke:14,rot:2,bubble:false},
+ {id:"solo",name:"나는 SOLO",fill:"#ffffff",line:"#0d4fa8",font:"Pretendard",size:140,stroke:16,rot:0,bubble:false},
+ {id:"earth",name:"지구오락실",fill:"#39ffdc",line:"#3b0a6d",font:"Black Han Sans",size:160,stroke:18,rot:-3,bubble:false},
+ {id:"blackwhite",name:"흑백요리사",fill:"#ffffff",line:"#000000",font:"Noto Sans KR",size:150,stroke:20,rot:0,bubble:false},
+ {id:"tornado3d",name:"토네이도 3D 자막",fill:"#ffe600",line:"#123a7d",font:"Black Han Sans",size:180,stroke:22,rot:-3,bubble:false},
+ {id:"pop",name:"노랑 팝",fill:"#ffe600",line:"#111111",font:"Black Han Sans",size:150,stroke:18,rot:-3,bubble:false},
+];
+for(const t of FUN_TEMPLATES)FUN_STYLES[t.id]={fill:t.fill,line:t.line,bubble:t.bubble};
+
+function renderTplButtons(boxId,templates,current){
+  const box=$(boxId);box.innerHTML="";
+  for(const t of templates){
+    const b=document.createElement("button");b.dataset.tpl=t.id;b.textContent=t.name;
+    b.classList.toggle("on",t.id===current);box.appendChild(b);
+  }
+}
+function applyNewsTemplate(t){
+  state.newsTpl=t.id;$("nLogo").value=t.logo;$("nAccent").value=t.accent;
+  $("nShape").value=t.shape;$("nFont").value=t.font;$("nLabel").value=t.label;$("nBug").checked=true;
+  renderTplButtons("newsTpl",NEWS_TEMPLATES,t.id);drawNews();
+}
+function applyFunTemplate(t){
+  state.funTpl=t.id;$("fFill").value=t.fill;$("fLine").value=t.line;$("fFont").value=t.font;
+  $("fSize").value=t.size;$("fStroke").value=t.stroke;$("fRot").value=t.rot;
+  ["fSize","fStroke","fRot"].forEach(id=>$(id).dispatchEvent(new Event("input")));
+  renderTplButtons("funTpl",FUN_TEMPLATES,t.id);drawFun();
+}
+renderTplButtons("newsTpl",NEWS_TEMPLATES,state.newsTpl);
+renderTplButtons("funTpl",FUN_TEMPLATES,state.funTpl);
+$("newsTpl").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-tpl]");if(!b)return;
+  const t=NEWS_TEMPLATES.find(x=>x.id===b.dataset.tpl);if(t)applyNewsTemplate(t);
+});
+$("funTpl").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-tpl]");if(!b)return;
+  const t=FUN_TEMPLATES.find(x=>x.id===b.dataset.tpl);if(t)applyFunTemplate(t);
+});
+
+/* ---------- 설정 스냅샷 · 내 템플릿 저장 ---------- */
+const NEWS_FIELDS=["nLogo","nLabel","nTitle","nSub","nName","nRole","nAccent","nSize","nShape","nFont","nTrans","nPhoto","nBug"];
+const FUN_FIELDS=["fText","fSize","fStroke","fFill","fLine","fX","fY","fRot","fPhoto","fFont"];
+const THUMB_FIELDS=["tTitle","tBadge","tSize","tFill","tAccent","tZoom","tDim","tFont"];
+function collectFields(ids){
+  const o={};for(const id of ids){const el=$(id);o[id]=el.type==="checkbox"?el.checked:el.value;}return o;
+}
+function applyFields(o){
+  if(!o)return;
+  for(const [id,v] of Object.entries(o)){const el=$(id);if(!el)continue;
+    if(el.type==="checkbox")el.checked=!!v;else el.value=v;
+    el.dispatchEvent(new Event("input"));}
+}
+function loadStore(key,def){try{return JSON.parse(localStorage.getItem(key))||def;}catch(e){return def;}}
+function saveStore(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){}}
+function refreshMyTpl(kind){
+  const sel=$(kind==="news"?"nMyTpl":"fMyTpl");
+  const list=loadStore("photoshop-"+kind+"-templates",[]);
+  sel.innerHTML='<option value="">저장한 내 템플릿…</option>';
+  list.forEach((t,i)=>{const o=document.createElement("option");o.value=i;o.textContent=t.name;sel.appendChild(o);});
+}
+function wireMyTpl(kind){
+  const pre=kind==="news"?"n":"f";
+  refreshMyTpl(kind);
+  $("btnSave"+(kind==="news"?"News":"Fun")+"Tpl").addEventListener("click",()=>{
+    const name=$(pre+"TplName").value.trim();if(!name){toast("템플릿 이름을 입력하세요");return;}
+    const list=loadStore("photoshop-"+kind+"-templates",[]);
+    const snap={name,tpl:kind==="news"?state.newsTpl:state.funTpl,
+      fields:collectFields(kind==="news"?NEWS_FIELDS:FUN_FIELDS)};
+    const i=list.findIndex(t=>t.name===name);
+    if(i>=0)list[i]=snap;else list.push(snap);
+    saveStore("photoshop-"+kind+"-templates",list);refreshMyTpl(kind);
+    toast("내 템플릿으로 저장했습니다: "+name);
+  });
+  $("btnLoad"+(kind==="news"?"News":"Fun")+"Tpl").addEventListener("click",()=>{
+    const list=loadStore("photoshop-"+kind+"-templates",[]);
+    const t=list[+$(pre+"MyTpl").value];if(!t){toast("불러올 템플릿을 고르세요");return;}
+    if(kind==="news"){state.newsTpl=t.tpl;renderTplButtons("newsTpl",NEWS_TEMPLATES,t.tpl);}
+    else{state.funTpl=t.tpl;renderTplButtons("funTpl",FUN_TEMPLATES,t.tpl);}
+    applyFields(t.fields);drawAll();toast("템플릿을 불러왔습니다: "+t.name);
+  });
+  $("btnDel"+(kind==="news"?"News":"Fun")+"Tpl").addEventListener("click",()=>{
+    const list=loadStore("photoshop-"+kind+"-templates",[]);
+    const i=+$(pre+"MyTpl").value;if(!list[i])return;
+    list.splice(i,1);saveStore("photoshop-"+kind+"-templates",list);refreshMyTpl(kind);
+    toast("템플릿을 지웠습니다");
+  });
+}
+wireMyTpl("news");wireMyTpl("fun");
+
+/* ---------- AI 자동 누끼 (BiRefNet lite · MIT) ----------
+   모델은 처음 한 번만 내려받아 브라우저 보관함에 두고 재사용한다.
+   WebGPU가 있으면 768, 없으면 WASM 512로 돌린다. 사진은 밖으로 안 나간다. */
+const AI_MODELS={
+  webgpu:{size:768,url:"https://huggingface.co/clevr-tools/birefnet-lite-web/resolve/main/birefnet_lite_768_fp16w.onnx"},
+  wasm:{size:512,url:"https://huggingface.co/clevr-tools/birefnet-lite-web/resolve/main/birefnet_lite_512_fp16w.onnx"},
+};
+let aiSessionPromise=null;
+function aiProgress(pct,msg){
+  const bar=$("aiProg");bar.style.display=pct==null?"none":"block";
+  if(pct!=null)bar.firstElementChild.style.width=Math.round(pct*100)+"%";
+  if(msg!=null)$("aiStatus").textContent=msg;
+}
+async function fetchModelCached(url){
+  const cacheName="photoshop-ai-v1";
+  let cache=null;
+  try{cache=await caches.open(cacheName);
+    const hit=await cache.match(url);
+    if(hit){aiProgress(1,"AI 모델 보관본을 씁니다");return new Uint8Array(await hit.arrayBuffer());}
+  }catch(e){}
+  aiProgress(0,"AI 모델 내려받는 중… (처음 한 번만, 약 100MB)");
+  const resp=await fetch(url);
+  if(!resp.ok)throw new Error("모델 내려받기 실패 ("+resp.status+")");
+  const total=+resp.headers.get("Content-Length")||0;
+  const reader=resp.body.getReader(),chunks=[];let got=0;
+  for(;;){const {done,value}=await reader.read();if(done)break;
+    chunks.push(value);got+=value.length;
+    if(total)aiProgress(got/total,"AI 모델 내려받는 중… "+Math.round(got/total*100)+"%");}
+  const bytes=new Uint8Array(got);let off=0;
+  for(const c of chunks){bytes.set(c,off);off+=c.length;}
+  if(cache){try{await cache.put(url,new Response(bytes.slice()));}catch(e){}}
+  return bytes;
+}
+async function loadAiSession(){
+  if(aiSessionPromise)return aiSessionPromise;
+  aiSessionPromise=(async()=>{
+    const ort=await import("https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.webgpu.min.mjs");
+    ort.env.wasm.wasmPaths="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
+    ort.env.wasm.numThreads=1; // 메모리 부족으로 창이 죽지 않게 (GPU가 기본 경로)
+    const tries=navigator.gpu?[["webgpu","webgpu"],["wasm","wasm"]]:[["wasm","wasm"]];
+    let lastErr=null;
+    for(const [kind,provider] of tries){
+      try{
+        const model=AI_MODELS[kind];
+        const bytes=await fetchModelCached(model.url);
+        aiProgress(null,"AI 모델 준비 중… ("+(provider==="webgpu"?"GPU":"CPU")+")");
+        const session=await ort.InferenceSession.create(bytes,{executionProviders:[provider]});
+        aiProgress(null,"AI 준비 완료 ("+(provider==="webgpu"?"GPU 768":"CPU 512")+")");
+        return {ort,session,size:model.size};
+      }catch(err){lastErr=err;}
+    }
+    throw lastErr||new Error("AI 모델을 열지 못했습니다");
+  })();
+  aiSessionPromise.catch(()=>{aiSessionPromise=null;});
+  return aiSessionPromise;
+}
+async function aiCutCanvas(src){
+  const {ort,session,size}=await loadAiSession();
+  const small=mkCanvas(size,size),sx=small.getContext("2d",{willReadFrequently:true});
+  sx.drawImage(src,0,0,size,size);
+  const px=sx.getImageData(0,0,size,size).data;
+  const mean=[0.485,0.456,0.406],std=[0.229,0.224,0.225];
+  const chw=new Float32Array(3*size*size);
+  for(let i=0;i<size*size;i++)for(let c=0;c<3;c++)
+    chw[c*size*size+i]=(px[i*4+c]/255-mean[c])/std[c];
+  const out=await session.run({input_image:new ort.Tensor("float32",chw,[1,3,size,size])});
+  const logits=out.output_image?out.output_image.data:Object.values(out)[0].data;
+  const maskSmall=mkCanvas(size,size),mx=maskSmall.getContext("2d");
+  const mimg=mx.createImageData(size,size);
+  for(let i=0;i<size*size;i++){const v=Math.round(sigmoid(logits[i])*255);
+    mimg.data[i*4]=v;mimg.data[i*4+1]=v;mimg.data[i*4+2]=v;mimg.data[i*4+3]=255;}
+  mx.putImageData(mimg,0,0);
+  const maskBig=mkCanvas(src.width,src.height),bx=maskBig.getContext("2d",{willReadFrequently:true});
+  bx.imageSmoothingEnabled=true;bx.imageSmoothingQuality="high";
+  bx.drawImage(maskSmall,0,0,src.width,src.height);
+  const mp=bx.getImageData(0,0,src.width,src.height).data;
+  const mask=new Float32Array(src.width*src.height);
+  for(let i=0;i<mask.length;i++)mask[i]=mp[i*4]/255;
+  const result=cloneCanvas(src),rx=result.getContext("2d",{willReadFrequently:true});
+  const img=rx.getImageData(0,0,src.width,src.height);
+  applyMask(img.data,mask,+$("aiSens").value/100);
+  rx.putImageData(img,0,0);
+  return result;
+}
+async function autoCutCanvas(src){
+  try{return await aiCutCanvas(src);}
+  catch(err){
+    aiProgress(null,"AI 모델을 못 써서 자동 배경 제거로 대신했습니다: "+err.message);
+    const result=cloneCanvas(src),rx=result.getContext("2d",{willReadFrequently:true});
+    const img=rx.getImageData(0,0,src.width,src.height);
+    autoRemoveBackground(img.data,src.width,src.height,42,36);
+    rx.putImageData(img,0,0);
+    return result;
+  }
+}
+$("btnAiCut").addEventListener("click",async()=>{
+  if(!state.img){toast("먼저 사진을 열어 주세요");return;}
+  const btn=$("btnAiCut");btn.disabled=true;btn.textContent="🤖 AI 누끼 따는 중…";
+  try{
+    state.undo.push(cloneCanvas(state.work));if(state.undo.length>10)state.undo.shift();
+    state.work=await autoCutCanvas(state.img);
+    drawCut();drawPass();toast("AI 자동 누끼 완료");
+  }finally{btn.disabled=false;btn.textContent="🤖 AI 자동 누끼";}
+});
+
+/* ---------- 여러 장 큐: 웹페이지·캡처·파일 → 자동 누끼 → 하나하나 저장 ---------- */
+function renderCutQueue(){
+  const box=$("cutQueue");box.innerHTML="";
+  state.cutQueue.forEach((item,i)=>{
+    const fig=document.createElement("figure");
+    const img=document.createElement("img");img.src=item.thumb;img.alt=item.name;
+    const cap=document.createElement("figcaption");cap.textContent=(i+1)+". "+item.name;
+    const btn=document.createElement("button");btn.textContent="이 장 저장";
+    btn.addEventListener("click",()=>saveQueueItem(i));
+    fig.append(img,cap,btn);box.appendChild(fig);
+  });
+  $("btnSaveAllCut").disabled=!state.cutQueue.length;
+}
+async function saveQueueItem(i){
+  const item=state.cutQueue[i];if(!item)return;
+  let out=composite(item.canvas,state.bg);
+  const fmt=$("fmt").value;
+  if(fmt==="jpeg"&&state.bg==="transparent")out=composite(out,"#ffffff");
+  await saveCanvas(out,fmt,item.name+"_누끼");
+}
+$("btnSaveAllCut").addEventListener("click",async()=>{
+  for(let i=0;i<state.cutQueue.length;i++){
+    aiProgress((i+1)/state.cutQueue.length,"하나하나 저장 중… "+(i+1)+" / "+state.cutQueue.length);
+    await saveQueueItem(i);
+    await new Promise(r=>setTimeout(r,450));
+  }
+  aiProgress(null,"전부 하나하나 저장했습니다 ("+state.cutQueue.length+"장)");
+});
+async function queueCutCanvas(src,name){
+  const result=await autoCutCanvas(src);
+  const thumbC=mkCanvas(240,Math.max(1,Math.round(240*result.height/result.width)));
+  thumbC.getContext("2d").drawImage(result,0,0,thumbC.width,thumbC.height);
+  state.cutQueue.push({name:baseName(name),canvas:result,thumb:thumbC.toDataURL("image/png")});
+  renderCutQueue();
+  return result;
+}
+async function processCutFiles(files){
+  let done=0,failed=0;
+  for(const f of files){
+    aiProgress(done/files.length,"AI 자동 누끼 중… "+(done+1)+" / "+files.length+" · "+f.name);
+    try{
+      const c=await fileToCanvas(f);
+      if(!state.img){state.img=c;state.name=baseName(f.name);}
+      const result=await queueCutCanvas(c,f.name);
+      if(done===0){state.work=result;drawCut();drawPass();}
+    }catch(err){failed++;}
+    done++;
+  }
+  aiProgress(null,"자동 누끼 완료: "+(done-failed)+"장"+(failed?" (실패 "+failed+"장)":"")+" — 아래에서 하나하나 저장하세요");
+  toast("자동 누끼 완료 "+(done-failed)+"장");
+}
+$("btnPageUrl").addEventListener("click",async()=>{
+  const url=$("pageUrl").value.trim();
+  if(!url){toast("웹페이지 주소를 입력하세요");return;}
+  const btn=$("btnPageUrl");btn.disabled=true;
+  try{
+    aiProgress(0,"웹페이지에서 이미지 찾는 중…");
+    const r=await fetch("/api/webpage",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({url})});
+    const data=await r.json();
+    if(!data.ok)throw new Error(data.error||"가져오지 못했습니다");
+    if(!data.images.length){aiProgress(null,"이 페이지에서 이미지를 찾지 못했습니다");return;}
+    aiProgress(0,"이미지 "+data.images.length+"장 발견 — AI 자동 누끼 시작");
+    let done=0,failed=0;
+    for(const imgUrl of data.images){
+      aiProgress(done/data.images.length,"가져와서 AI 누끼 중… "+(done+1)+" / "+data.images.length);
+      try{
+        const resp=await fetch("/api/fetch?url="+encodeURIComponent(imgUrl));
+        if(!resp.ok)throw new Error("fetch "+resp.status);
+        const blob=await resp.blob();
+        const name=decodeURIComponent((new URL(imgUrl).pathname.split("/").pop()||"web-image"));
+        const c=await fileToCanvas(new File([blob],name,{type:blob.type}));
+        if(c.width<40||c.height<40){failed++;done++;continue;} // 아이콘·추적 픽셀 제외
+        if(!state.img)state.img=c;
+        const result=await queueCutCanvas(c,name);
+        if(done===0){state.work=result;drawCut();drawPass();}
+      }catch(err){failed++;}
+      done++;
+    }
+    aiProgress(null,"웹페이지 자동 누끼 완료: "+(done-failed)+"장"+(failed?" (건너뜀 "+failed+"장)":""));
+    toast("자동 누끼 완료 "+(done-failed)+"장");
+  }catch(err){aiProgress(null,"가져오기 실패: "+err.message);toast("가져오기 실패: "+err.message);}
+  finally{btn.disabled=false;}
+});
+$("pageUrl").addEventListener("keydown",e=>{if(e.key==="Enter")$("btnPageUrl").click();});
+document.addEventListener("paste",e=>{
+  const files=[...(e.clipboardData?e.clipboardData.files:[])].filter(f=>f.type.startsWith("image/"));
+  if(!files.length)return;
+  e.preventDefault();
+  const named=files.map((f,i)=>new File([f],"캡처"+(files.length>1?"-"+(i+1):"")+".png",{type:f.type}));
+  processCutFiles(named);
+});
+
+/* ---------- 장면 (1~500장, 토네이도 페이지 목록 방식) ---------- */
+const SCENE_MAX=500;
+const SCENE_DEFS={
+  news:{label:"뉴스자막",fields:NEWS_FIELDS,tab:"news",w:1920,h:1080},
+  fun:{label:"예능자막",fields:FUN_FIELDS,tab:"fun",w:1920,h:1080},
+  thumb:{label:"썸네일",fields:THUMB_FIELDS,tab:"thumb",w:1280,h:720},
+};
+function sceneTitle(scene){
+  const f=scene.fields||{};
+  const raw=f.nTitle||f.fText||f.tTitle||"";
+  return raw.split("\n")[0].trim()||SCENE_DEFS[scene.type].label;
+}
+function snapshotScene(type){
+  return {type,tpl:type==="news"?state.newsTpl:type==="fun"?state.funTpl:state.thumb.pos,
+    fields:collectFields(SCENE_DEFS[type].fields)};
+}
+function persistScenes(){saveStore("photoshop-scenes",state.scenes);}
+function renderScenes(){
+  $("sceneCount").textContent=state.scenes.length+" / "+SCENE_MAX+"장";
+  if(typeof renderCgScenes==="function"&&document.getElementById("cgSceneList"))renderCgScenes();
+  const box=$("sceneList");box.innerHTML="";
+  if(!state.scenes.length){
+    box.innerHTML='<p class="hint">아직 장면이 없습니다. 뉴스자막·예능자막·썸네일 탭에서 [장면에 추가]를 눌러 보세요.</p>';
+    return;
+  }
+  state.scenes.forEach((scene,i)=>{
+    const row=document.createElement("div");
+    row.className="scene"+(i===state.editingScene?" on":"");
+    const num=document.createElement("b");num.textContent=String(i+1).padStart(3,"0");
+    const title=document.createElement("span");title.textContent=sceneTitle(scene);
+    const kind=document.createElement("small");kind.textContent=SCENE_DEFS[scene.type].label;
+    row.append(num,title,kind);
+    for(const [label,fn] of [["↑",()=>moveScene(i,-1)],["↓",()=>moveScene(i,1)],
+        ["복제",()=>dupScene(i)],["삭제",()=>delScene(i)]]){
+      const b=document.createElement("button");b.textContent=label;
+      b.addEventListener("click",e=>{e.stopPropagation();fn();});
+      row.appendChild(b);
+    }
+    row.addEventListener("click",()=>editScene(i));
+    box.appendChild(row);
+  });
+}
+function moveScene(i,dir){
+  const j=i+dir;if(j<0||j>=state.scenes.length)return;
+  [state.scenes[i],state.scenes[j]]=[state.scenes[j],state.scenes[i]];
+  if(state.editingScene===i)state.editingScene=j;
+  else if(state.editingScene===j)state.editingScene=i;
+  persistScenes();renderScenes();
+}
+function dupScene(i){
+  if(state.scenes.length>=SCENE_MAX){toast("장면은 최대 500장까지입니다");return;}
+  state.scenes.splice(i+1,0,JSON.parse(JSON.stringify(state.scenes[i])));
+  persistScenes();renderScenes();
+}
+function delScene(i){
+  state.scenes.splice(i,1);
+  if(state.editingScene===i)state.editingScene=-1;
+  else if(state.editingScene>i)state.editingScene--;
+  persistScenes();renderScenes();
+}
+function applyScene(scene){
+  if(scene.type==="news"){state.newsTpl=scene.tpl;renderTplButtons("newsTpl",NEWS_TEMPLATES,scene.tpl);}
+  if(scene.type==="fun"){state.funTpl=scene.tpl;renderTplButtons("funTpl",FUN_TEMPLATES,scene.tpl);}
+  if(scene.type==="thumb"){state.thumb.pos=scene.tpl;
+    document.querySelectorAll("#tPos button").forEach(x=>x.classList.toggle("on",x.dataset.pos===scene.tpl));}
+  applyFields(scene.fields);
+}
+function editScene(i){
+  const scene=state.scenes[i];if(!scene)return;
+  state.editingScene=i;applyScene(scene);
+  document.querySelector('#tabs button[data-page="'+SCENE_DEFS[scene.type].tab+'"]').click();
+  renderScenes();
+  toast((i+1)+"번 장면 편집 중 — 고치면 자동 저장됩니다");
+}
+function addScene(type){
+  if(state.scenes.length>=SCENE_MAX){toast("장면은 최대 500장까지입니다");return;}
+  state.scenes.push(snapshotScene(type));
+  state.editingScene=state.scenes.length-1;
+  persistScenes();renderScenes();
+  toast("장면 "+state.scenes.length+"장째 추가했습니다");
+}
+$("btnNewsScene").addEventListener("click",()=>addScene("news"));
+$("btnFunScene").addEventListener("click",()=>addScene("fun"));
+$("btnThumbScene").addEventListener("click",()=>addScene("thumb"));
+$("btnSceneDup").addEventListener("click",()=>{
+  if(state.editingScene<0){toast("복제할 장면을 먼저 고르세요");return;}dupScene(state.editingScene);
+});
+$("btnSceneClear").addEventListener("click",()=>{
+  if(!state.scenes.length)return;
+  if(!confirm("장면 "+state.scenes.length+"장을 전부 지울까요?"))return;
+  state.scenes=[];state.editingScene=-1;persistScenes();renderScenes();
+});
+/* 편집 중인 장면은 입력할 때마다 자동 저장 */
+document.addEventListener("input",e=>{
+  const i=state.editingScene;if(i<0||!state.scenes[i])return;
+  const type=state.scenes[i].type;
+  if(SCENE_DEFS[type].fields.includes(e.target.id)){
+    state.scenes[i]=snapshotScene(type);persistScenes();renderScenes();
+  }
+});
+function renderSceneCanvas(scene){
+  const def=SCENE_DEFS[scene.type],c=mkCanvas(def.w,def.h);
+  applyScene(scene);
+  if(scene.type==="news")drawNews(c,true);
+  else if(scene.type==="fun")drawFun(c,true);
+  else drawThumb(c);
+  return c;
+}
+async function exportScenes(each){
+  if(!state.scenes.length){toast("내보낼 장면이 없습니다");return;}
+  const fmt=$("sceneFmt").value,ext=fmt==="jpeg"?"jpg":fmt;
+  const keep={news:snapshotScene("news"),fun:snapshotScene("fun"),thumb:snapshotScene("thumb"),
+    editing:state.editingScene};
+  const files=[];
+  try{
+    for(let i=0;i<state.scenes.length;i++){
+      const scene=state.scenes[i];
+      const pct=(i+1)/state.scenes.length;
+      const bar=$("sceneProg");bar.style.display="block";
+      bar.firstElementChild.style.width=Math.round(pct*100)+"%";
+      $("sceneStatus").textContent="내보내는 중… "+(i+1)+" / "+state.scenes.length;
+      let c=renderSceneCanvas(scene);
+      if(fmt==="jpeg"&&scene.type!=="thumb")c=composite(c,"#ffffff");
+      const name=String(i+1).padStart(3,"0")+"_"+SCENE_DEFS[scene.type].label+"."+ext;
+      if(each){
+        download(await canvasBlob(c,fmt),name);
+        await new Promise(r=>setTimeout(r,400));
+      }else{
+        files.push({name,data:new Uint8Array(await (await canvasBlob(c,fmt)).arrayBuffer())});
+      }
+    }
+    if(!each)download(makeZip(files),"장면_"+state.scenes.length+"장.zip");
+    $("sceneStatus").textContent="전부 내보냈습니다 ("+state.scenes.length+"장)";
+    toast("장면 "+state.scenes.length+"장 내보내기 완료");
+  }finally{
+    applyScene(keep.news);applyScene(keep.fun);applyScene(keep.thumb);
+    state.editingScene=keep.editing;drawAll();renderScenes();
+    setTimeout(()=>{$("sceneProg").style.display="none";},800);
+  }
+}
+$("btnSceneExport").addEventListener("click",()=>exportScenes(false));
+$("btnSceneExportEach").addEventListener("click",()=>exportScenes(true));
+$("btnSceneSaveFile").addEventListener("click",()=>{
+  download(new Blob([JSON.stringify({app:"PhotoShop",scenes:state.scenes},null,2)],
+    {type:"application/json"}),"장면목록.json");
+});
+$("btnSceneLoadFile").addEventListener("click",()=>$("sceneFile").click());
+$("sceneFile").addEventListener("change",async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());
+    const scenes=(data.scenes||data).filter(s=>s&&SCENE_DEFS[s.type]).slice(0,SCENE_MAX);
+    if(!scenes.length)throw new Error("장면이 없습니다");
+    state.scenes=scenes;state.editingScene=-1;persistScenes();renderScenes();
+    toast("장면 "+scenes.length+"장을 불러왔습니다");
+  }catch(err){toast("불러오기 실패: "+err.message);}
+});
+state.scenes=loadStore("photoshop-scenes",[]).filter(s=>s&&SCENE_DEFS[s.type]).slice(0,SCENE_MAX);
+renderScenes();
+
+
+
+/* ---------- 방송송출 (덱링크 Fill/Key 문자발생기) ---------- */
+state.cgPreview=0;state.cgPgm=-1;state.cgRunning=false;
+function renderCgScenes(){
+  const box=$("cgSceneList");if(!box)return;box.innerHTML="";
+  if(!state.scenes.length){
+    box.innerHTML='<p class="hint">장면이 없습니다. 뉴스·예능 탭에서 장면을 추가하세요.</p>';
+  }
+  state.scenes.forEach((scene,i)=>{
+    const row=document.createElement("div");
+    row.className="scene"+(i===state.cgPreview?" on":"");
+    const num=document.createElement("b");num.textContent=String(i+1).padStart(3,"0");
+    const title=document.createElement("span");title.textContent=sceneTitle(scene);
+    const kind=document.createElement("small");
+    kind.textContent=SCENE_DEFS[scene.type].label+(i===state.cgPgm?" · PGM":"");
+    row.append(num,title,kind);
+    row.addEventListener("click",()=>{state.cgPreview=i;renderCgScenes();drawCgPvw();});
+    row.addEventListener("dblclick",()=>{state.cgPreview=i;cgTake();});
+    box.appendChild(row);
+  });
+  const pv=state.scenes[state.cgPreview];
+  $("cgPvwName").textContent=pv?(state.cgPreview+1)+"번 · "+sceneTitle(pv):"";
+  $("cgPgmName").textContent=state.cgPgm>=0&&state.scenes[state.cgPgm]
+    ?(state.cgPgm+1)+"번 · "+sceneTitle(state.scenes[state.cgPgm]):"없음";
+}
+function drawCgPvw(){
+  const scene=state.scenes[state.cgPreview],cv=$("cvCgPvw"),x=cv.getContext("2d");
+  cv.width=1920;cv.height=1080;x.clearRect(0,0,1920,1080);
+  if(!scene){
+    x.fillStyle="#8aa0bd";x.font="700 44px "+fontFamily("Pretendard");x.textAlign="center";
+    x.fillText("장면을 추가해 주세요",960,545);return;
+  }
+  const keep={news:snapshotScene("news"),fun:snapshotScene("fun"),thumb:snapshotScene("thumb")};
+  const c=renderSceneCanvas(scene);
+  x.drawImage(c,0,0,1920,1080);
+  applyScene(keep.news);applyScene(keep.fun);applyScene(keep.thumb);drawAll();
+  renderCgScenes();
+}
+async function cgPost(path,body){
+  const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(body||{})});
+  return r.json();
+}
+function cgStatusText(d){
+  state.cgRunning=!!d.running;
+  $("cgStatus").textContent=d.running
+    ?"● 송출 중 · Fill="+d.fill+" / Key="+d.key+" / "+d.format+" · "+d.frames+"프레임"
+    :"송출 꺼짐"+(d.error?" · "+d.error:"");
+}
+async function refreshCgStatus(){
+  try{cgStatusText(await (await fetch("/api/cg/status")).json());}catch(e){}
+}
+$("btnCgDevices").addEventListener("click",async()=>{
+  $("cgStatus").textContent="덱링크 장치 찾는 중…";
+  try{
+    const d=await cgPost("/api/cg/devices",{ffmpeg:$("cgFfmpeg").value.trim()});
+    const list=$("cgDeviceList");list.innerHTML="";
+    (d.devices||[]).forEach(name=>{const o=document.createElement("option");o.value=name;list.appendChild(o);});
+    if(d.devices&&d.devices.length){
+      if(!$("cgFill").value)$("cgFill").value=d.devices[0];
+      if(!$("cgKey").value&&d.devices[1])$("cgKey").value=d.devices[1];
+      $("cgStatus").textContent="장치 "+d.devices.length+"개 찾음: "+d.devices.join(", ");
+    }else $("cgStatus").textContent=d.note||"장치를 찾지 못했습니다";
+    saveCgSettings();
+  }catch(err){$("cgStatus").textContent="장치 찾기 실패: "+err.message;}
+});
+function saveCgSettings(){
+  saveStore("photoshop-cg",{ffmpeg:$("cgFfmpeg").value,fill:$("cgFill").value,
+    key:$("cgKey").value,format:$("cgFormat").value,shaped:$("cgShaped").value,
+    invert:$("cgInvert").checked,fade:$("cgFade").value});
+}
+(function loadCgSettings(){
+  const s=loadStore("photoshop-cg",null);if(!s)return;
+  $("cgFfmpeg").value=s.ffmpeg||"";$("cgFill").value=s.fill||"";$("cgKey").value=s.key||"";
+  if(s.format)$("cgFormat").value=s.format;
+  if(s.shaped)$("cgShaped").value=s.shaped;
+  $("cgInvert").checked=!!s.invert;
+  if(s.fade)$("cgFade").value=s.fade;
+})();
+["cgFfmpeg","cgFill","cgKey","cgFormat","cgShaped","cgInvert","cgFade"]
+  .forEach(id=>$(id).addEventListener("input",saveCgSettings));
+$("btnCgStart").addEventListener("click",async()=>{
+  saveCgSettings();
+  $("cgStatus").textContent="송출 켜는 중…";
+  const d=await cgPost("/api/cg/start",{ffmpeg:$("cgFfmpeg").value.trim(),
+    fill:$("cgFill").value.trim(),key:$("cgKey").value.trim(),
+    format:$("cgFormat").value,shaped:$("cgShaped").value==="shaped",
+    invert:$("cgInvert").checked});
+  cgStatusText(d);
+  toast(d.message||(d.ok?"송출을 켰습니다":"송출을 켜지 못했습니다"));
+  if(d.ok&&state.cgPgm>=0)cgTake(true);
+});
+$("btnCgStop").addEventListener("click",async()=>{
+  const d=await cgPost("/api/cg/stop",{});cgStatusText(d);toast("방송송출을 껐습니다");
+});
+async function sendCgFrame(canvas,fade){
+  const full=mkCanvas(1920,1080),x=full.getContext("2d",{willReadFrequently:true});
+  x.drawImage(canvas,0,0,1920,1080);
+  const img=x.getImageData(0,0,1920,1080);
+  const r=await fetch("/api/cg/frame?fade="+fade,{method:"POST",
+    headers:{"Content-Type":"application/octet-stream"},body:img.data.buffer});
+  return r.json();
+}
+async function cgTake(keepPgm){
+  const scene=state.scenes[state.cgPreview];
+  if(!scene){toast("송출할 장면이 없습니다");return;}
+  if(!state.cgRunning){toast("먼저 [송출 켜기]를 누르세요");return;}
+  const keep={news:snapshotScene("news"),fun:snapshotScene("fun"),thumb:snapshotScene("thumb")};
+  const c=renderSceneCanvas(scene);
+  applyScene(keep.news);applyScene(keep.fun);applyScene(keep.thumb);drawAll();
+  const d=await sendCgFrame(c,+$("cgFade").value);
+  if(d.ok){state.cgPgm=state.cgPreview;renderCgScenes();toast("TAKE — "+(state.cgPgm+1)+"번 장면 송출 중");}
+  else toast("TAKE 실패: "+(d.message||""));
+  cgStatusText(d);
+}
+$("btnCgTake").addEventListener("click",()=>cgTake());
+$("btnCgNext").addEventListener("click",()=>{
+  if(!state.scenes.length)return;
+  state.cgPreview=(state.cgPgm+1)%state.scenes.length;
+  renderCgScenes();drawCgPvw();cgTake();
+});
+$("btnCgClear").addEventListener("click",async()=>{
+  const d=await cgPost("/api/cg/clear",{fade:+$("cgFade").value});
+  state.cgPgm=-1;renderCgScenes();cgStatusText(d);toast("화면을 비웠습니다 (투명)");
+});
+document.addEventListener("keydown",e=>{
+  if(e.code!=="Space")return;
+  if(!$("page-cg").classList.contains("on"))return;
+  const tag=(e.target.tagName||"").toLowerCase();
+  if(["input","textarea","select","button"].includes(tag))return;
+  e.preventDefault();cgTake();
+});
+setInterval(()=>{if($("page-cg").classList.contains("on"))refreshCgStatus();},3000);
+renderCgScenes();
+
 
 function drawAll(){drawCut();drawPass();drawNews();drawFun();drawThumb();}
 drawAll();

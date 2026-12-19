@@ -40,7 +40,7 @@ class TestServer(unittest.TestCase):
             self.assertEqual(data["version"], server.VERSION)
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/") as r:
                 html = r.read().decode("utf-8")
-            for word in ["누끼", "여권사진", "뉴스자막", "예능자막", "썸네일", "UBC 방송자막"]:
+            for word in ["누끼", "여권사진", "뉴스자막", "예능자막", "썸네일", "UBC", "장면", "AI 자동 누끼"]:
                 self.assertIn(word, html)
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/app.js") as r:
                 self.assertIn("drawNews", r.read().decode("utf-8"))
@@ -84,10 +84,16 @@ class TestStatic(unittest.TestCase):
     def test_tabs_and_templates(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
-        for page in ["cut", "passport", "news", "fun", "thumb"]:
+        for page in ["cut", "passport", "news", "fun", "thumb", "scenes"]:
             self.assertIn(f'id="page-{page}"', html)
-        for tpl in ["ubc", "lower", "breaking", "name", "interview", "info"]:
-            self.assertIn(f'data-tpl="{tpl}"', html)
+        for shape in ["lower", "breaking", "name", "interview", "info", "ticker"]:
+            self.assertIn(f'value="{shape}"', html)
+        for station in ["UBC 울산방송", "KBS", "MBC", "SBS", "JTBC", "YTN", "연합뉴스TV",
+                        "채널A", "TV조선", "MBN", "EBS", "토네이도 CG"]:
+            self.assertIn(station, js)
+        for show in ["런닝맨", "1박 2일", "나 혼자 산다", "유 퀴즈", "놀면 뭐하니?",
+                     "전지적 참견 시점", "미운 우리 새끼", "나는 SOLO", "지구오락실", "흑백요리사"]:
+            self.assertIn(show, js)
         for fn in ["drawCut", "drawPass", "drawNews", "drawFun", "drawThumb", "saveCanvas"]:
             self.assertIn(fn, js)
         # 자막/썸네일 규격
@@ -215,11 +221,160 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.0.1", html)
-        self.assertEqual(server.VERSION, "1.0.1")
+        self.assertIn("v1.1.0", html)
+        self.assertEqual(server.VERSION, "1.1.0")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
+            self.assertIn(token, js)
+
+
+class TestWebpageExtract(unittest.TestCase):
+    def test_extract_images(self):
+        html = """
+        <html><head><title>테스트 페이지</title>
+        <meta property="og:image" content="/og.jpg"></head><body>
+        <img src="a.png"><img data-src="https://cdn.example.com/b.jpg">
+        <img srcset="c-400.jpg 400w, c-800.jpg 800w">
+        <img src="a.png"><a href="d.webp">원본</a>
+        <img src="data:image/png;base64,AAAA">
+        </body></html>"""
+        images, title = server.extract_image_urls(html, "https://example.com/news/1")
+        self.assertEqual(title, "테스트 페이지")
+        self.assertEqual(images, [
+            "https://example.com/og.jpg",
+            "https://example.com/news/a.png",
+            "https://cdn.example.com/b.jpg",
+            "https://example.com/news/c-400.jpg",
+            "https://example.com/news/c-800.jpg",
+            "https://example.com/news/d.webp",
+        ])
+
+    def test_fetch_rejects_private(self):
+        for url in ["http://127.0.0.1/admin", "http://localhost/x.png",
+                    "file:///etc/passwd", "ftp://example.com/x"]:
+            with self.assertRaises(ValueError):
+                server.fetch_url(url)
+
+
+class TestAiAndScenesStatic(unittest.TestCase):
+    def test_ai_model_and_queue(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("BiRefNet lite", html)
+        self.assertIn("birefnet_lite_768_fp16w.onnx", js)
+        self.assertIn("birefnet_lite_512_fp16w.onnx", js)
+        self.assertIn("onnxruntime-web", js)
+        self.assertIn("/api/webpage", js)
+        self.assertIn("paste", js)          # 캡처 붙여넣기
+        self.assertIn("하나하나 저장", html)
+        self.assertIn("상단 방송사 로고(버그) 표시 — UBC 기본", html)
+
+    def test_fonts_bundled(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        for font in ["Pretendard-ExtraBold.woff2", "BlackHanSans.woff2", "Jua.woff2",
+                     "DoHyeon.woff2", "NotoSansKR-Black.woff2", "NanumGothic-Bold.woff2"]:
+            self.assertIn(font, html)
+            self.assertTrue((ROOT / "static" / "fonts" / font).stat().st_size > 50000)
+        self.assertTrue((ROOT / "static" / "fonts" / "OFL.txt").exists())
+
+    def test_scenes_500_and_export(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("최대 500장", html)
+        self.assertIn("SCENE_MAX=500", js)
+        self.assertIn("makeZip", js)
+        self.assertIn("장면에 추가", html)
+        self.assertIn("내 템플릿으로 저장", html)
+
+
+class TestCoreJsNew(unittest.TestCase):
+    def test_auto_remove_and_mask(self):
+        out = run_node("""
+const w=6,h=6,d=new Uint8ClampedArray(w*h*4);
+for(let i=0;i<w*h;i++){d[i*4]=250;d[i*4+1]=250;d[i*4+2]=250;d[i*4+3]=255;}
+for(let y=2;y<4;y++)for(let x=2;x<4;x++){const i=(y*w+x)*4;d[i]=200;d[i+1]=30;d[i+2]=30;}
+autoRemoveBackground(d,w,h,42,36);
+const corner=d[3],center=d[(2*w+2)*4+3];
+const d2=new Uint8ClampedArray([10,20,30,255, 10,20,30,255]);
+applyMask(d2,new Float32Array([0,1]),0.5);
+console.log(JSON.stringify({corner,center,m0:d2[3],m1:d2[7]}));
+""")
+        self.assertEqual(json.loads(out), {"corner": 0, "center": 255, "m0": 0, "m1": 255})
+
+    def test_zip_structure(self):
+        out = run_node("""
+(async()=>{
+const blob=makeZip([{name:"001_뉴스자막.png",data:new Uint8Array([1,2,3])},
+                    {name:"002.txt",data:new TextEncoder().encode("hello")}]);
+const buf=new Uint8Array(await blob.arrayBuffer());
+console.log(JSON.stringify({sig:[buf[0],buf[1]],size:buf.length,
+  crc:crc32(new TextEncoder().encode("123456789"))}));
+})();
+""")
+        r = json.loads(out)
+        self.assertEqual(r["sig"], [0x50, 0x4B])          # PK
+        self.assertEqual(r["crc"], 0xCBF43926)            # 표준 CRC32 검사값
+        self.assertGreater(r["size"], 100)
+
+
+class TestCgBroadcast(unittest.TestCase):
+    def test_build_cmd_fill_key(self):
+        cmd = server.CgOutput().build_cmd(
+            "ffmpeg", "DeckLink Duo (1)", "DeckLink Duo (2)", "1080i59.94")
+        text = " ".join(cmd)
+        self.assertEqual(cmd.count("decklink"), 2)       # Fill/Key 두 포트
+        self.assertIn("DeckLink Duo (1)", cmd)
+        self.assertIn("DeckLink Duo (2)", cmd)
+        self.assertIn("alphaextract", text)              # Key = 알파
+        self.assertIn("overlay=0:0", text)               # Fill = Shaped 합성
+        self.assertIn("setfield=tff", text)              # 1080i
+        self.assertIn("uyvy422", text)
+        self.assertIn("30000/1001", text)
+        inv = " ".join(server.CgOutput().build_cmd(
+            "ffmpeg", "A", "B", "720p59.94", invert=True, shaped=False))
+        self.assertIn("negate", inv)
+        self.assertNotIn("overlay", inv)
+
+    def test_same_port_rejected_and_alpha_scale(self):
+        ok, msg = server.CgOutput().start("ffmpeg", "같은포트", "같은포트")
+        self.assertFalse(ok)
+        frame = bytes([200, 100, 50, 200] * 4)
+        scaled = server.scale_alpha(frame, 0.5)
+        self.assertEqual(scaled[3], 100)
+        self.assertEqual(scaled[0], 200)                 # 색은 그대로
+        self.assertEqual(server.scale_alpha(frame, 0)[3], 0)
+
+    def test_parse_devices(self):
+        text = "[decklink @ x] 'DeckLink Duo (1)'\n[decklink @ x] 'DeckLink Duo (2)'"
+        self.assertEqual(server.parse_decklink_devices(text),
+                         ["DeckLink Duo (1)", "DeckLink Duo (2)"])
+
+    def test_cg_test_output_runs(self):
+        import shutil, time
+        if not shutil.which("ffmpeg"):
+            self.skipTest("ffmpeg 없음")
+        cg = server.CgOutput()
+        ok, msg = cg.start("ffmpeg", "__test__", "__test__", "1080i59.94")
+        self.assertTrue(ok, msg)
+        try:
+            frame = bytearray(server.CG_W * server.CG_H * 4)
+            frame[3::4] = bytes([128]) * (server.CG_W * server.CG_H)
+            self.assertTrue(cg.set_frame(bytes(frame), fade_ms=200)[0])
+            time.sleep(1.0)
+            st = cg.status()
+            self.assertTrue(st["running"])
+            self.assertGreater(st["frames"], 5)
+        finally:
+            cg.stop()
+
+    def test_cg_ui(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for word in ["방송송출", "덱링크", "Fill", "Key", "TAKE", "PVW", "PGM",
+                     "1080i59.94"]:
+            self.assertIn(word, html)
+        for token in ["/api/cg/start", "/api/cg/frame", "/api/cg/devices", "cgTake"]:
             self.assertIn(token, js)
 
 
