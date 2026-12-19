@@ -39,6 +39,21 @@
 
 ## 버전
 
+### v1.6.0
+- **📡 방송송출 탭을 송출 중심 토네이도(Tornado 3D) CG 4분할 UI로 개편** (기본 진입 화면, `#1e232a`~`#2a3038` 다크 테마, 한 화면 스크롤 없음)
+  - 상단 툴바: **`[F7] 시계` · `[F8] 로고` 상시 레이어 ON/OFF** (켜면 빨간 ON-AIR 불빛, 페이지가 바뀌어도 유지 · 입력칸에 포커스가 있어도 F7/F8 동작), TAKE / 다음 TAKE / 화면 비우기 / 자동 TAKE / 송출 켜기·중지 / DeckLink 상태 표시
+  - 왼쪽: 페이지 목록 **20~30줄 얇은 목록 ↔ 썸네일 보기 전환**, ↑↓ 선택 · Enter 스탠바이(PVW) · Space TAKE(PGM)
+  - 가운데: **PVW 스탠바이 / PGM 송출 모니터 나란히** (Play-Recoder 방식) — PVW를 끌면 자막·시계·로고 위치, 모서리를 끌면 크기 조절(실시간 반영)
+  - 오른쪽: **Templates(뉴스 12 · 스크롤 2 · 예능 12 · 내 템플릿) + 모양 프리셋 + 컬러 팔레트** — 클릭 한 번으로 새 페이지 추가/스타일 적용
+  - 아래쪽: **급한 수정**(제목·부제·이름·직함·스크롤 문구) + **Attributes**(글꼴·글자 크기·색·테두리·X/Y/크기% 위치 미세조정, 스크롤 속도·방향·배경바·글자색, 시계·로고 위치/크기, 초기화) + 설정 탭(시계·로고 / DeckLink / 내보내기). 입력 즉시 PVW, 송출 중이면 PGM에도 반영
+- **스크롤(띠자막) 템플릿**: `하단 스크롤` · `속보 스크롤` — 오른쪽 Templates·템플릿으로 페이지 추가 메뉴에서 클릭 한 번으로 만들고, 송출하면 실제로 흐르며 문구·속도·방향·배경바·글자색·크기를 속성창에서 바로 고칩니다 (상시 F9 레이어 대신 페이지로 제작)
+- **기본 한국어 폰트 42종 내장** (OFL 등 무료 라이선스, woff2 서브셋 약 12MB): Pretendard·Noto Sans/Serif KR·Nanum Gothic/Myeongjo/Pen/Brush/Gothic Coding·Nanum Square Neo·IBM Plex Sans KR·SUIT·Spoqa Han Sans Neo·LINE Seed KR·MaruBuri·Gowun Dodum/Batang·Hahmlet·Black Han Sans·Jua·Do Hyeon·Bagel Fat One·Gasoek One·Orbit·Gugi·Stylish·Dokdo·Single Day·Moirai One·Black And White Picture·Grandiflora One·Song Myung·Diphylleia·Sunflower·Cute Font·Poor Story·Yeon Sung·Gaegu·Dongle·Hi Melody·Gamja Flower·East Sea Dokdo·Kirang Haerang — 글꼴 드롭다운에서 **카테고리별(고딕/명조/제목/손글씨) + 폰트 모양 미리보기**로 고릅니다
+- **[+ 폰트 추가 / 눈누 열기]**: 눈누(noonnu.cc) 등에서 받은 `.ttf .otf .woff2 .woff`를 앱 안에서 바로 추가 → 로컬 PhotoShop 데이터 `fonts/` 폴더에 저장되고 '내가 추가한 폰트' 그룹에 즉시 나타납니다
+- **[+ 템플릿 변환 추가]**: 파이널컷 `.moti`/`.zip`(Media 이미지 포함), 다빈치 `.setting`/`.drfx`, 프리미어 `.mogrt`(정의 JSON·썸네일, `.aegraphic` 디자인 자체는 재현 불가 안내), 투명 PNG/JPG 자막틀 이미지를 내 템플릿으로 변환 → 오른쪽 Templates '내 템플릿'에서 바로 페이지 추가
+- **제작 → 송출 흐름 연결**: 누끼·변환 탭에서 **[🎉 예능자막으로 보내기] / [📰 뉴스자막으로 보내기]** 원클릭 전달, 뉴스/예능 탭의 **[방송송출 목록에 추가]** 로 계속 다음 자막을 만들어 넘기면 탭 이동 없이 목록에 차곡차곡 쌓여 방송송출에서 바로 TAKE
+- **GPU 자동 가속**: 서버 ONNX Runtime 프로바이더를 GPU 우선(CUDA→DirectML→CoreML→CPU 폴백) 자동 감지(`/api/ai/status`·`/api/health`, 누끼 탭 상태 표시), 앱 창(`--app=`)에 GPU 가속 플래그, ffmpeg `-hwaccel auto` 자동 적용
+- **전용 아이콘**: CG 모니터 모양 `static/icon.png` + 멀티 사이즈 `static/icon.ico` (16~256px), HTML 파비콘 연결, [바로가기 만들기]에 .ico 아이콘 지정. Windows 빌드용 `--icon static/icon.ico`는 `drafts/build-windows.yml` 초안 참고(GitHub 웹에서 워크플로에 반영)
+
 ### v1.5.0
 - 자막송출 목록을 얇은 줄로 바꿔 **한 번에 20~30줄** 표시 (플레이리스트 왼쪽 전체 높이, 줄 높이는 화면에 맞춰 자동 조절)
 - **급한 수정 칸**을 방송송출 화면에 추가: 선택 장면의 제목·부제·이름·직함(예능/썸네일 글자)을 바로 고치면 입력 즉시 PVW/PGM 반영, 송출 중이면 PGM도 다시 나감

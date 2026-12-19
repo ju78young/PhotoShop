@@ -29,15 +29,19 @@ import subprocess
 import sys
 import threading
 import time
+import base64
+import io
 import urllib.parse
 import urllib.request
+import uuid
+import xml.etree.ElementTree as ET
 import zipfile
 import webbrowser
 from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 PORT = 8791
 
 UPDATE_API_URL = os.environ.get(
@@ -354,6 +358,7 @@ class CgOutput:
         self.key = ""
         self.fmt = "1080i59.94"
         self.ffmpeg = ""
+        self.hwaccels = []
         self._run = False
 
     def build_cmd(self, ffmpeg, fill, key, fmt_name, invert=False, shaped=True):
@@ -369,7 +374,8 @@ class CgOutput:
             fill_chain = f"[f0]scale={w}:{h}:flags=bicubic,format=rgba{field},format=uyvy422[fill];"
         fc = (f"[0:v]split=2[f0][k0];" + fill_chain +
               f"[k0]scale={w}:{h}:flags=bicubic,format=rgba,alphaextract{neg},format=gray{field},format=uyvy422[key]")
-        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error",
+        hw = ["-hwaccel", "auto"] if getattr(self, "hwaccels", None) else []
+        cmd = [ffmpeg, "-hide_banner", "-loglevel", "error"] + hw + [
                "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{CG_W}x{CG_H}",
                "-r", fps, "-i", "pipe:0",
                "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
@@ -395,6 +401,10 @@ class CgOutput:
             return False, "Fill 포트와 Key 포트를 모두 고르세요"
         if fill == key and fill != "__test__":
             return False, "Fill과 Key는 서로 다른 덱링크 포트여야 합니다"
+        try:
+            self.hwaccels = ffmpeg_hwaccels(ffmpeg)
+        except Exception:
+            self.hwaccels = []
         cmd = self.build_cmd(ffmpeg, fill, key, fmt_name, invert, shaped)
         try:
             proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
@@ -527,16 +537,69 @@ FONT_SOURCES = {
     "NotoSansKR-Black.woff2": "https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr@5/files/noto-sans-kr-korean-900-normal.woff2",
     "NanumGothic-Bold.woff2": "https://cdn.jsdelivr.net/npm/@fontsource/nanum-gothic@5/files/nanum-gothic-korean-700-normal.woff2",
 }
+FONT_EXTS = {".woff2", ".woff", ".ttf", ".otf"}
+FONT_MIME = {".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf"}
+FONT_MAX_BYTES = 20 * 1024 * 1024
+
+
+def data_root_dir() -> Path:
+    base = os.environ.get("PHOTOSHOP_DATA") or os.environ.get("APPDATA")
+    root = Path(base) / "PhotoShop" if base else Path.home() / ".photoshop"
+    return root
 
 
 def font_cache_dir() -> Path:
-    base = os.environ.get("PHOTOSHOP_DATA") or os.environ.get("APPDATA")
-    root = Path(base) / "PhotoShop" if base else Path.home() / ".photoshop"
-    return root / "fonts"
+    return data_root_dir() / "fonts"
+
+
+def template_cache_dir() -> Path:
+    return data_root_dir() / "templates"
+
+
+def _safe_font_name(name: str) -> str:
+    name = Path(str(name or "")).name
+    stem = re.sub(r"[^\w가-힣 .\-()]+", "_", Path(name).stem).strip(" .") or "font"
+    ext = Path(name).suffix.lower()
+    return stem + ext
+
+
+def list_user_fonts():
+    """앱에서 [+ 폰트 추가]로 넣은 로컬 폰트 목록 (PhotoShop 데이터 fonts 폴더)."""
+    d = font_cache_dir()
+    out = []
+    if d.exists():
+        for p in sorted(d.iterdir()):
+            if p.is_file() and p.suffix.lower() in FONT_EXTS:
+                out.append({"file": p.name, "family": p.stem,
+                            "url": "/fonts/" + urllib.parse.quote(p.name)})
+    return out
+
+
+def save_user_font(name: str, data: bytes):
+    """내려받은 ttf/otf/woff2/woff를 로컬 fonts 폴더에 저장하고 즉시 쓸 수 있게 한다."""
+    safe = _safe_font_name(name)
+    ext = Path(safe).suffix.lower()
+    if ext not in FONT_EXTS:
+        raise ValueError("지원하지 않는 폰트 형식입니다 (.woff2 · .woff · .ttf · .otf)")
+    if not data:
+        raise ValueError("폰트 파일이 비어 있습니다")
+    if len(data) > FONT_MAX_BYTES:
+        raise ValueError("폰트 파일이 너무 큽니다 (최대 20MB)")
+    d = font_cache_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    out = d / safe
+    n = 2
+    while out.exists():
+        out = d / f"{Path(safe).stem} ({n}){ext}"
+        n += 1
+    out.write_bytes(data)
+    return {"file": out.name, "family": out.stem,
+            "url": "/fonts/" + urllib.parse.quote(out.name)}
 
 
 def get_font_bytes(name: str):
-    if name not in FONT_SOURCES:
+    name = Path(urllib.parse.unquote(str(name or ""))).name
+    if not name:
         return None
     local = STATIC_DIR / "fonts" / name
     if local.exists():
@@ -544,6 +607,8 @@ def get_font_bytes(name: str):
     cached = font_cache_dir() / name
     if cached.exists():
         return cached.read_bytes()
+    if name not in FONT_SOURCES:
+        return None
     data, _ctype, _final = fetch_url(FONT_SOURCES[name], max_bytes=4 * 1024 * 1024)
     try:
         cached.parent.mkdir(parents=True, exist_ok=True)
@@ -551,6 +616,65 @@ def get_font_bytes(name: str):
     except OSError:
         pass
     return data
+
+
+# ---------- AI 자동 누끼 GPU 자동 감지 (ONNX Runtime) ----------
+ONNX_GPU_PROVIDERS = [
+    ("CUDAExecutionProvider", "GPU(CUDA)"),
+    ("DmlExecutionProvider", "GPU(DirectML)"),
+    ("CoreMLExecutionProvider", "GPU(CoreML)"),
+]
+
+
+def detect_onnx_providers():
+    """쓸 수 있는 ONNX Runtime 프로바이더를 GPU 우선으로 자동 감지한다 (없으면 CPU 폴백)."""
+    try:
+        import onnxruntime as ort
+        available = list(ort.get_available_providers())
+    except Exception as exc:  # onnxruntime 미설치 등
+        return {"gpu": False, "device": "CPU", "providers": ["CPUExecutionProvider"],
+                "available": [], "note": f"onnxruntime 사용 불가: {exc}"}
+    chosen = [p for p, _label in ONNX_GPU_PROVIDERS if p in available]
+    gpu = bool(chosen)
+    chosen.append("CPUExecutionProvider")
+    label = next((lb for p, lb in ONNX_GPU_PROVIDERS if p in available), "CPU")
+    return {"gpu": gpu, "device": label if gpu else "CPU",
+            "providers": chosen, "available": available}
+
+
+def create_onnx_session(model_path, providers=None):
+    """서버 쪽 onnxruntime 세션 도우미 — GPU가 있으면 먼저 쓰고 실패하면 CPU로 폴백."""
+    import onnxruntime as ort
+    prov = list(providers or detect_onnx_providers()["providers"])
+    try:
+        return ort.InferenceSession(str(model_path), providers=prov)
+    except Exception:
+        return ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+
+
+_FFMPEG_HWACCEL_CACHE = {}
+
+
+def ffmpeg_hwaccels(ffmpeg: str = ""):
+    """ffmpeg가 지원하는 하드웨어 가속 목록을 한 번만 확인해 둔다."""
+    ff = ffmpeg or find_ffmpeg()
+    if not ff:
+        return []
+    if ff in _FFMPEG_HWACCEL_CACHE:
+        return _FFMPEG_HWACCEL_CACHE[ff]
+    hw = []
+    try:
+        r = subprocess.run([ff, "-hide_banner", "-hwaccels"], capture_output=True,
+                           text=True, timeout=8)
+        for line in (r.stdout or "").splitlines()[1:]:
+            name = line.strip()
+            if name.lower() in ("cuda", "d3d11va", "dxva2", "qsv", "vaapi",
+                                "videotoolbox", "opencl", "vulkan", "amf"):
+                hw.append(name)
+    except Exception:
+        hw = []
+    _FFMPEG_HWACCEL_CACHE[ff] = hw
+    return hw
 
 
 # ---------- 자동 업데이트 ----------
@@ -949,6 +1073,320 @@ def request_shutdown(port: int = PORT, timeout: float = 2.0) -> bool:
         return False
 
 
+# ---------- 템플릿 변환 추가 (파이널컷 .moti/.zip · 다빈치 .setting/.drfx · 프리미어 .mogrt · 자막틀 PNG/JPG) ----------
+FONT_NAME_HINTS = [
+    ("pretendard", "Pretendard"), ("black han", "Black Han Sans"), ("blackhan", "Black Han Sans"),
+    ("do hyeon", "Do Hyeon"), ("dohyeon", "Do Hyeon"), ("jua", "Jua"), ("nanum", "Nanum Gothic"),
+    ("noto sans", "Noto Sans KR"), ("gothic", "Noto Sans KR"),
+    ("고딕", "Noto Sans KR"), ("sans", "Noto Sans KR"), ("myungjo", "Nanum Myeongjo"),
+    ("명조", "Noto Serif KR"), ("serif", "Noto Serif KR"), ("batang", "Gowun Batang"),
+    ("바탕", "Gowun Batang"), ("hand", "Nanum Pen Script"), ("pen", "Jua"),
+    ("display", "Black Han Sans"), ("impact", "Black Han Sans"),
+]
+HEX_COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}\b")
+
+
+def map_font_name(name: str) -> str:
+    low = str(name or "").lower()
+    for key, fam in FONT_NAME_HINTS:
+        if key in low:
+            return fam
+    return "Pretendard"
+
+
+def _decode_text(data: bytes) -> str:
+    for enc in ("utf-8-sig", "utf-8", "utf-16", "euc-kr", "cp949"):
+        try:
+            t = data.decode(enc)
+            if t and "\x00" not in t[:200]:
+                return t
+        except Exception:
+            continue
+    return data.decode("utf-8", "ignore")
+
+
+def _image_ext(data: bytes) -> str:
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if data[:2] == b"\xff\xd8":
+        return ".jpg"
+    return ""
+
+
+def _clamp_pos(x, y, dx=50.0, dy=80.0):
+    try:
+        x = float(x)
+        y = float(y)
+    except Exception:
+        return dx, dy
+    return max(4.0, min(96.0, x)), max(4.0, min(96.0, y))
+
+
+def parse_fcp_moti(xml_text: str):
+    """Final Cut Pro .moti (XML)에서 텍스트 레이어 기본 문구·폰트·크기·색·위치를 추출."""
+    info = {"title": "", "sub": "", "font": "", "size": None, "color": "", "x": None, "y": None}
+    raw = xml_text or ""
+    texts = []
+    try:
+        root = ET.fromstring(raw)
+        for el in root.iter():
+            tag = str(el.tag).split("}")[-1].lower()
+            if tag in ("text", "text-style", "string", "publish-text", "textcontent"):
+                if el.text and el.text.strip():
+                    v = el.text.strip()
+                    if v and v not in texts:
+                        texts.append(v)
+            for att in ("text", "string", "value"):
+                av = el.attrib.get(att, "")
+                if av and re.search(r"[가-힣A-Za-z]", av) and av not in texts:
+                    texts.append(av.strip())
+    except Exception:
+        pass
+    if not texts:
+        for m in re.finditer(r"<text(?:\s[^>]*)?>([^<]{1,200})</text>", raw):
+            v = re.sub(r"\s+", " ", m.group(1)).strip()
+            if v and v not in texts:
+                texts.append(v)
+    texts = [t for t in texts if len(t) < 240]
+    if texts:
+        info["title"] = texts[0]
+    if len(texts) > 1 and len(texts[1]) < 160:
+        info["sub"] = texts[1]
+    m = re.search(r"(?:fontName|font-name|font|Font)[^A-Za-z0-9]{0,8}([A-Za-z가-힣][A-Za-z0-9가-힣 _\-]{1,40})", raw)
+    if m:
+        info["font"] = m.group(1).strip()
+    m = re.search(r"(?:fontSize|pointSize|font-size|size)[^0-9]{0,8}(\d+(?:\.\d+)?)", raw)
+    if m:
+        try:
+            info["size"] = float(m.group(1))
+        except ValueError:
+            pass
+    cols = HEX_COLOR_RE.findall(raw)
+    if cols:
+        pick = ""
+        for c in cols:
+            r, g, b = int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)
+            if max(r, g, b) - min(r, g, b) > 30:
+                pick = c
+                break
+        info["color"] = (pick or cols[0]).upper()
+    m = re.search(r"(?:origin|position|center|pos)[^0-9\-]{0,14}(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)", raw, re.I)
+    if m:
+        x, y = float(m.group(1)), float(m.group(2))
+        if abs(x) <= 1.2 and abs(y) <= 1.2:
+            x, y = x * 100, y * 100
+        elif abs(x) > 100 or abs(y) > 100:
+            x = x / 1920.0 * 100.0 if abs(x) <= 1920 else 50.0
+            y = y / 1080.0 * 100.0 if abs(y) <= 1080 else 80.0
+        info["x"], info["y"] = _clamp_pos(x, y)
+    return info
+
+
+def parse_resolve_setting(text: str):
+    """DaVinci Resolve / Fusion .setting(Lua)에서 StyledText·Font·Size·RGB·Center 파싱."""
+    info = {"title": "", "sub": "", "font": "", "size": None, "color": "", "x": None, "y": None}
+    raw = text or ""
+    m = re.search(r'StyledText\s*=\s*Input\s*\{.*?Value\s*=\s*"((?:[^"\\]|\\.)*)"', raw, re.S)
+    if not m:
+        m = re.search(r'\bText\s*=\s*Input\s*\{.*?Value\s*=\s*"((?:[^"\\]|\\.)*)"', raw, re.S)
+    if m:
+        v = m.group(1).replace('\\"', '"').replace("\\n", "\n")
+        lines = [ln.strip() for ln in v.split("\n") if ln.strip()]
+        if lines:
+            info["title"] = lines[0]
+        if len(lines) > 1:
+            info["sub"] = lines[1][:160]
+    m = re.search(r'\bFont\s*=\s*Input\s*\{.*?Value\s*=\s*"([^"]+)"', raw, re.S)
+    if m:
+        info["font"] = m.group(1)
+    m = re.search(r'\bSize\s*=\s*Input\s*\{.*?Value\s*=\s*([0-9.]+)', raw, re.S)
+    if m:
+        try:
+            v = float(m.group(1))
+            info["size"] = v * 1080.0 * 1.25 if v <= 1.5 else v
+        except ValueError:
+            pass
+
+    def col(*keys):
+        for k in keys:
+            mm = re.search(r"\b" + k + r"\s*=\s*Input\s*\{.*?Value\s*=\s*([0-9.]+)", raw, re.S)
+            if mm:
+                return float(mm.group(1))
+        return None
+    r, g, b = col("Red1", "Red"), col("Green1", "Green"), col("Blue1", "Blue")
+    if r is not None and g is not None and b is not None:
+        def to255(v):
+            return max(0, min(255, int(round(v * 255 if v <= 1 else v))))
+        info["color"] = "#%02X%02X%02X" % (to255(r), to255(g), to255(b))
+    m = re.search(r"\bCenter\s*=\s*Input\s*\{.*?Value\s*=\s*\{\s*(-?[0-9.]+)\s*,\s*(-?[0-9.]+)\s*\}", raw, re.S)
+    if m:
+        x = float(m.group(1)) * 100.0
+        y = (1.0 - float(m.group(2))) * 100.0
+        info["x"], info["y"] = _clamp_pos(x, y)
+    return info
+
+
+def parse_mogrt_definition(raw: bytes):
+    """Premiere .mogrt 안 definition.json에서 텍스트/색상 파라미터 추출 (aegraphic 디자인은 재현 불가)."""
+    info = {"title": "", "sub": "", "font": "", "size": None, "color": "", "x": None, "y": None}
+    try:
+        j = json.loads(raw.decode("utf-8-sig", errors="ignore"))
+    except Exception:
+        return info
+    texts, colors = [], []
+
+    def walk(o, key=""):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k in ("value", "sourceText", "text", "srcText") and isinstance(v, str):
+                    sv = v.strip()
+                    if (sv and re.search(r"[가-힣A-Za-z]", sv)
+                            and not re.match(r"^[A-Fa-f0-9\-]{16,}$", sv)
+                            and not sv.startswith("data:") and len(sv) < 240):
+                        if sv not in texts:
+                            texts.append(sv)
+                elif k in ("value", "color") and isinstance(v, list) and len(v) in (3, 4) \
+                        and all(isinstance(x, (int, float)) for x in v):
+                    r, g, b = [max(0, min(255, int(round(x * 255 if x <= 1 else x)))) for x in v[:3]]
+                    colors.append("#%02X%02X%02X" % (r, g, b))
+                elif isinstance(v, str) and HEX_COLOR_RE.fullmatch(v.strip()):
+                    colors.append(v.strip().upper())
+                else:
+                    walk(v, k)
+        elif isinstance(o, list):
+            for it in o:
+                walk(it, key)
+    walk(j)
+    if texts:
+        info["title"] = texts[0]
+    if len(texts) > 1 and len(texts[1]) < 160:
+        info["sub"] = texts[1]
+    if colors:
+        info["color"] = colors[0]
+    return info
+
+
+def _best_zip_media(zf, limit=6 * 1024 * 1024):
+    best = None
+    for zi in zf.infolist():
+        if zi.is_dir() or zi.file_size > limit:
+            continue
+        n = zi.filename.lower()
+        if not n.endswith((".png", ".jpg", ".jpeg")):
+            continue
+        if any(x in n for x in ("thumb", "preview", "poster")):
+            pri = 0
+        elif "media/" in n or n.startswith("media"):
+            pri = 1
+        else:
+            pri = 2
+        cand = (pri, -zi.file_size, zi.filename)
+        if best is None or cand < best[0]:
+            best = (cand, zi.filename)
+    if not best:
+        return None
+    data = zf.read(best[1])
+    return data, _image_ext(data) or ".png"
+
+
+def _build_template_fields(kind, title, sub, font, size, color, x, y, bg_url):
+    title = (title or "").strip() or "제목을 입력하세요"
+    sub = (sub or "").strip()
+    if not HEX_COLOR_RE.fullmatch(color or ""):
+        color = "#ffffff" if kind == "news" else "#ffe600"
+    try:
+        px = int(round(float(size))) if size else (64 if kind == "news" else 150)
+    except Exception:
+        px = 64 if kind == "news" else 150
+    px = max(28, min(220, px)) if kind == "news" else max(48, min(280, px))
+    x = 50.0 if x is None else x
+    y = 80.0 if y is None else y
+    x, y = _clamp_pos(x, y)
+    if kind == "fun":
+        return {"fText": title + (("\n" + sub) if sub else ""), "fFont": map_font_name(font),
+                "fSize": str(px), "fStroke": "18", "fFill": color, "fLine": "#111111",
+                "fX": str(round(x)), "fY": str(round(y)), "fRot": "0", "fPhoto": False,
+                "fBg": bg_url or ""}
+    return {"nLogo": "", "nLabel": "", "nTitle": title, "nSub": sub, "nName": "", "nRole": "",
+            "nAccent": color, "nSize": str(px), "nShape": "converted", "nFont": map_font_name(font),
+            "nTrans": True, "nPhoto": False, "nBug": False, "nBg": bg_url or "",
+            "nPosX": str(round(x)), "nPosY": str(round(y))}
+
+
+def convert_template(filename: str, data: bytes, kind: str = "news"):
+    """파이널컷(.moti/.zip)·다빈치(.setting/.drfx)·프리미어(.mogrt)·자막틀 PNG/JPG → 내 템플릿(JSON)."""
+    kind = "fun" if kind == "fun" else "news"
+    low = (filename or "").lower()
+    name = Path(filename or "template").stem or "template"
+    src = ""
+    info = {}
+    img = None
+    note = ""
+    if not data:
+        raise ValueError("빈 파일입니다")
+    is_zip = data[:4] in (b"PK\x03\x04", b"PK\x05\x06") or low.endswith((".zip", ".drfx", ".mogrt"))
+    if is_zip:
+        try:
+            zf = zipfile.ZipFile(io.BytesIO(data))
+        except Exception as exc:
+            raise ValueError("압축(zip)을 열지 못했습니다: " + str(exc))
+        names = zf.namelist()
+        lower_names = [n.lower() for n in names]
+        if low.endswith(".mogrt") or any(n.endswith("definition.json") for n in lower_names):
+            src = "premiere"
+            dn = next((n for n in names if n.lower().endswith("definition.json")), None)
+            if dn:
+                info = parse_mogrt_definition(zf.read(dn))
+            img = _best_zip_media(zf)
+            note = "Premiere .mogrt: .aegraphic 디자인 자체는 재현하지 못하고 글자·색·썸네일만 변환했습니다."
+        elif low.endswith(".drfx") or (any(n.endswith(".setting") for n in lower_names)
+                                       and not any(n.endswith(".moti") for n in lower_names)):
+            src = "resolve"
+            sn = next((n for n in names if n.lower().endswith(".setting")), None)
+            if sn:
+                info = parse_resolve_setting(_decode_text(zf.read(sn)))
+            img = _best_zip_media(zf)
+            note = "DaVinci Resolve .setting/.drfx에서 글자·폰트·크기·색·위치를 추출했습니다."
+        else:
+            src = "finalcut"
+            mn = next((n for n in names if n.lower().endswith(".moti")), None)
+            if mn:
+                info = parse_fcp_moti(_decode_text(zf.read(mn)))
+            img = _best_zip_media(zf)
+            note = "Final Cut Pro .moti/.zip에서 텍스트 레이어와 Media 이미지를 추출했습니다."
+    elif low.endswith(".moti") or (data[:200].lstrip().startswith(b"<") and b"moti" in data[:4000].lower()) \
+            or (data[:200].lstrip().startswith(b"<?xml") and b"<" in data[:10]):
+        src = "finalcut"
+        info = parse_fcp_moti(_decode_text(data))
+        note = "Final Cut Pro .moti에서 텍스트 레이어를 추출했습니다."
+    elif low.endswith(".setting") or b"= Input" in data[:8000]:
+        src = "resolve"
+        info = parse_resolve_setting(_decode_text(data))
+        note = "DaVinci Resolve .setting에서 글자·폰트·크기·색·위치를 추출했습니다."
+    else:
+        ext = _image_ext(data)
+        if ext:
+            src = "image"
+            img = (data, ext)
+            note = "투명 PNG/JPG 자막틀을 배경틀 템플릿으로 등록했습니다 — 글자 위치·크기는 속성창에서 조절하세요."
+        else:
+            raise ValueError("지원하지 않는 템플릿 형식입니다 (.moti · .zip · .setting · .drfx · .mogrt · PNG · JPG)")
+    bg_url = ""
+    if img:
+        raw, ext = img
+        d = template_cache_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        fname = uuid.uuid4().hex[:12] + ext
+        (d / fname).write_bytes(raw)
+        bg_url = "/api/template-image/" + fname
+    fields = _build_template_fields(kind, info.get("title", ""), info.get("sub", ""),
+                                    info.get("font", ""), info.get("size"),
+                                    info.get("color", ""), info.get("x"), info.get("y"), bg_url)
+    return {"name": name + " (변환)", "source": src, "kind": kind,
+            "tpl": "ubc" if kind == "news" else "runningman",
+            "fields": fields, "note": note}
+
+
 # ---------- 앱 창 (브라우저 탭이 아닌 전용 창) ----------
 def find_app_browser():
     """엣지/크롬 앱 모드로 열 수 있는 실행 파일을 찾는다."""
@@ -973,8 +1411,11 @@ def open_app_window(url: str) -> bool:
     browser = find_app_browser()
     if browser:
         try:
+            # GPU 가속을 막지 않는다: 하드웨어 가속·래스터화·블록리스트 무시 (캔버스/AI WebGPU 자동 GPU)
             subprocess.Popen(
-                [browser, f"--app={url}", "--start-maximized", "--window-size=1920,1040"],
+                [browser, f"--app={url}", "--start-maximized", "--window-size=1920,1040",
+                 "--ignore-gpu-blocklist", "--enable-gpu-rasterization",
+                 "--enable-zero-copy", "--enable-unsafe-webgpu"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return True
         except Exception:
@@ -1039,8 +1480,22 @@ def shortcut_target(executable=None, frozen=None):
     return exe, is_frozen
 
 
+def shortcut_icon(executable=None, frozen=None):
+    """바로가기 아이콘(.ico) 위치를 고른다.
+
+    exe로 빌드됐으면 PyInstaller --icon으로 exe에 박힌 아이콘(exe,0)을 쓰고,
+    소스로 실행 중이면 static/icon.ico 파일을 가리킨다.
+    """
+    exe, is_frozen = shortcut_target(executable, frozen)
+    if not is_frozen:
+        for cand in (STATIC_DIR / "icon.ico", STATIC_DIR / "icon.png"):
+            if cand.exists():
+                return str(cand), 0
+    return str(exe), 0
+
+
 def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=None):
-    """바탕화면에 PhotoShop 바로가기(.lnk)를 만든다.
+    """바탕화면에 PhotoShop 바로가기(.lnk)를 만든다 (.ico 아이콘 지정 포함).
 
     윈도우에서는 PowerShell의 WScript.Shell로 진짜 .lnk를 만들고,
     실패하면 .url 바로가기로 대신한다. 반환: (ok, message, path)
@@ -1051,6 +1506,7 @@ def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
     except OSError as exc:
         return False, f"바탕화면 폴더를 찾지 못했습니다: {exc}", ""
     exe, is_frozen = shortcut_target(executable, frozen)
+    icon_path, icon_idx = shortcut_icon(exe, is_frozen)
     lnk = desk / "PhotoShop.lnk"
     if os.name == "nt" or runner is not None:
         # 작은따옴표 이스케이프 (PowerShell)
@@ -1063,7 +1519,7 @@ def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
             + ("$s.Arguments=" + args + ";" if args else "")
             + "$s.WorkingDirectory=" + q(Path(exe).parent) + ";"
             "$s.Description='PhotoShop - 방송용 이미지 편집기';"
-            "$s.IconLocation=" + q(exe) + ";"
+            "$s.IconLocation=" + q(icon_path + "," + str(icon_idx)) + ";"
             "$s.Save()"
         )
         run = runner or (lambda cmd: subprocess.run(
@@ -1078,8 +1534,10 @@ def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
     # 대체: .url 바로가기 (윈도우가 아니거나 .lnk 생성 실패 시)
     url_file = desk / "PhotoShop.url"
     try:
+        icon_line = ("IconFile=" + icon_path + "\r\n"
+                     if icon_path.lower().endswith((".ico", ".png")) else "")
         url_file.write_text(
-            "[InternetShortcut]\r\nURL=http://127.0.0.1:%d/\r\n" % PORT,
+            "[InternetShortcut]\r\nURL=http://127.0.0.1:%d/\r\n" % PORT + icon_line,
             encoding="utf-8")
     except OSError as exc:
         return False, f"바로가기를 만들지 못했습니다: {exc}", ""
@@ -1161,7 +1619,46 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path in ("/api/health", "/api/version"):
-            self._send_json({"ok": True, "app": "PhotoShop", "version": VERSION})
+            payload = {"ok": True, "app": "PhotoShop", "version": VERSION}
+            if self.path == "/api/health":
+                try:
+                    ai = detect_onnx_providers()
+                    payload["ai_provider"] = ai.get("providers", ["CPUExecutionProvider"])[0]
+                    payload["ai_gpu"] = ai.get("gpu", False)
+                    payload["ai_device"] = ai.get("device", "CPU")
+                except Exception:
+                    pass
+            self._send_json(payload)
+            return
+        if self.path == "/api/fonts":
+            self._send_json({"ok": True, "fonts": list_user_fonts()})
+            return
+        if self.path == "/api/ai/status":
+            try:
+                info = detect_onnx_providers()
+            except Exception as exc:
+                info = {"gpu": False, "device": "CPU", "providers": ["CPUExecutionProvider"],
+                        "available": [], "note": str(exc)}
+            try:
+                hw = ffmpeg_hwaccels()
+            except Exception:
+                hw = []
+            self._send_json({"ok": True, **info, "hwaccels": hw})
+            return
+        if self.path.startswith("/api/template-image/"):
+            name = Path(urllib.parse.unquote(urllib.parse.urlparse(self.path).path)).name
+            fp = template_cache_dir() / name
+            if not name or not fp.exists() or not fp.is_file():
+                self.send_error(404)
+                return
+            data = fp.read_bytes()
+            ctype = "image/png" if name.lower().endswith(".png") else "image/jpeg"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
             return
         if self.path == "/api/update/status":
             self.updater.ensure_checked()
@@ -1181,7 +1678,7 @@ class Handler(SimpleHTTPRequestHandler):
             self._send_json({"ok": True, "owner_alive": self.owner.owner_alive()})
             return
         if self.path.startswith("/fonts/"):
-            name = Path(urllib.parse.urlparse(self.path).path).name
+            name = Path(urllib.parse.unquote(urllib.parse.urlparse(self.path).path)).name
             try:
                 data = get_font_bytes(name)
             except Exception:
@@ -1190,7 +1687,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_error(404)
                 return
             self.send_response(200)
-            self.send_header("Content-Type", "font/woff2")
+            self.send_header("Content-Type", FONT_MIME.get(Path(name).suffix.lower(), "font/woff2"))
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "public, max-age=31536000")
             self.end_headers()
@@ -1227,8 +1724,8 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/cg/devices", "/api/cg/start", "/api/cg/stop",
             "/api/cg/clear",
             "/api/update/check", "/api/update/apply", "/api/update/restart",
-            "/api/shutdown", "/api/shortcut",
-        ) and not self.path.startswith(("/api/cg/frame", "/api/save?")):
+            "/api/shutdown", "/api/shortcut", "/api/fonts/add",
+        ) and not self.path.startswith(("/api/cg/frame", "/api/save?", "/api/templates/convert")):
             self.send_error(404)
             return
         if self.path.startswith("/api/save?"):
@@ -1240,6 +1737,21 @@ class Handler(SimpleHTTPRequestHandler):
                 (qs.get("dir") or [""])[0])
             self._send_json({"ok": ok, "message": msg, "path": path},
                             status=200 if ok else 500)
+            return
+        if self.path.startswith("/api/templates/convert"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            fname = (qs.get("name") or ["template"])[0]
+            kind = (qs.get("kind") or ["news"])[0]
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 40 * 1024 * 1024:
+                self._send_json({"ok": False, "message": "파일이 너무 큽니다 (최대 40MB)"}, status=413)
+                return
+            raw = self.rfile.read(length) if length else b""
+            try:
+                tpl = convert_template(fname, raw, kind)
+                self._send_json({"ok": True, "template": tpl})
+            except Exception as exc:
+                self._send_json({"ok": False, "message": str(exc)}, status=400)
             return
         if self.path.startswith("/api/cg/frame"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -1258,6 +1770,16 @@ class Handler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
         except (ValueError, UnicodeDecodeError):
             data = {}
+        if self.path == "/api/fonts/add":
+            if not isinstance(data, dict):
+                data = {}
+            try:
+                raw = base64.b64decode(str(data.get("data") or ""), validate=False)
+                info = save_user_font(str(data.get("name") or "font.ttf"), raw)
+                self._send_json({"ok": True, **info})
+            except Exception as exc:
+                self._send_json({"ok": False, "message": str(exc)}, status=400)
+            return
         if self.path == "/api/shortcut":
             ok, msg, path = create_desktop_shortcut()
             self._send_json({"ok": ok, "message": msg, "path": path},

@@ -1,0 +1,81 @@
+# [초안] .github/workflows/build-windows.yml 에 그대로 덮어써 주세요.
+# (앱 토큰에 workflows 쓰기 권한이 없어 drafts/ 에 둡니다 — GitHub 웹 편집기에서 이 내용으로 교체)
+# 변경: PyInstaller --icon "static\icon.ico" 추가 (exe·바로가기에 CG 아이콘 박힘)
+name: Build Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to attach assets to"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Build PhotoShop.exe
+        run: python -m PyInstaller --onefile --clean --name PhotoShop --icon "static\icon.ico" --add-data "static;static" server.py
+
+      - name: Smoke test exe
+        shell: pwsh
+        env:
+          PHOTOSHOP_NO_BROWSER: "1"
+        run: |
+          $process = Start-Process -FilePath "dist\PhotoShop.exe" -PassThru
+          try {
+            $ok = $false
+            foreach ($i in 1..15) {
+              Start-Sleep -Seconds 1
+              try {
+                $response = Invoke-WebRequest -Uri "http://127.0.0.1:8791/api/health" -UseBasicParsing -TimeoutSec 2
+                if ($response.StatusCode -eq 200) { $ok = $true; break }
+              } catch {}
+            }
+            if (-not $ok) { throw "PhotoShop.exe did not respond on http://127.0.0.1:8791/api/health" }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
+
+      - name: Create zip
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "dist\PhotoShop.exe")) { throw "dist\PhotoShop.exe not found" }
+          Compress-Archive -Path "dist\PhotoShop.exe" -DestinationPath "dist\PhotoShop-windows.zip" -Force
+          Get-ChildItem dist
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PhotoShop-windows
+          path: |
+            dist/PhotoShop.exe
+            dist/PhotoShop-windows.zip
+          if-no-files-found: error
+
+      - name: Attach exe and zip to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+          files: |
+            dist/PhotoShop.exe
+            dist/PhotoShop-windows.zip
+          fail_on_unmatched_files: true

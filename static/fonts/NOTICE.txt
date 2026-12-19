@@ -1,4 +1,26 @@
-기본 포함 무료 폰트 (전부 SIL Open Font License 1.1, 상업적 사용 가능)
-- Pretendard Bold / ExtraBold — orioncactus/pretendard
-- Black Han Sans, Jua, Do Hyeon, Noto Sans KR, Nanum Gothic — Google Fonts
-라이선스 전문은 같은 폴더의 OFL.txt를 보세요.
+PhotoShop v1.6.0 — 기본 탑재 한국어 폰트 42종 (woff2 서브셋)
+
+모든 폰트는 상업·방송용으로 무료 사용할 수 있는 오픈 라이선스(SIL Open Font License 1.1,
+Apache License 2.0 등)로 배포되는 폰트이며, 각 원 저작권자는 폰트 이름에 따릅니다.
+원본 배포처(Google Fonts / Fontsource, jsDelivr, GitHub)에서 받아 KS X 1001 한글 + 기본
+라틴/기호만 남기도록 woff2 서브셋(pyftsubset)으로 경량화해 동봉했습니다.
+
+· Pretendard — © Kil Hyung-jin (orioncactus), SIL OFL 1.1
+· Noto Sans KR / Noto Serif KR — © Google, SIL OFL 1.1
+· Nanum Gothic / Nanum Myeongjo / Nanum Pen Script / Nanum Brush Script / Nanum Gothic Coding
+  — © NAVER, SIL OFL 1.1
+· Nanum Square Neo — © NAVER, SIL OFL 1.1
+· IBM Plex Sans KR — © IBM, SIL OFL 1.1
+· Gowun Dodum / Gowun Batang — © Google, SIL OFL 1.1
+· SUIT — © Sunghyun Hong (sun-typeface), SIL OFL 1.1
+· Spoqa Han Sans Neo — © Spoqa, SIL OFL 1.1
+· LINE Seed KR — © LY Corporation, SIL OFL 1.1
+· MaruBuri — © NAVER, SIL OFL 1.1
+· Black Han Sans / Do Hyeon / Jua / Bagel Fat One / Gasoek One / Orbit / Gugi / Stylish /
+  Dokdo / Single Day / Moirai One / Black And White Picture / Grandiflora One / Hahmlet /
+  Song Myung / Diphylleia / Sunflower / Cute Font / Poor Story / Yeon Sung / Gaegu / Dongle /
+  Hi Melody / Gamja Flower / East Sea Dokdo / Kirang Haerang
+  — © 각 폰트 제작자 (Google Fonts), SIL OFL 1.1
+
+전문: OFL.txt 참고. 앱의 [+ 폰트 추가]로 사용자가 직접 넣은 폰트는 사용자 PC의
+PhotoShop 데이터 폴더(fonts/)에만 저장되며 이 패키지에 포함되지 않습니다.

@@ -1,5 +1,7 @@
 import json
+import os
 import re
+import shutil
 import subprocess
 import threading
 import unittest
@@ -20,12 +22,47 @@ def core_js():
     return m.group(0)
 
 
+def _run_js_chromium(code):
+    """node가 없는 환경에서는 Playwright headless Chromium으로 core JS를 실행한다."""
+    from playwright.sync_api import sync_playwright
+    for libdir in ("/workspace/.libs/usr/lib/x86_64-linux-gnu",
+                   "/workspace/.pwlibs/root/usr/lib/x86_64-linux-gnu"):
+        if os.path.isdir(libdir):
+            cur = os.environ.get("LD_LIBRARY_PATH", "")
+            if libdir not in cur:
+                os.environ["LD_LIBRARY_PATH"] = libdir + (":" + cur if cur else "")
+    html = ("<!doctype html><meta charset='utf-8'><body><script>"
+            "window.__logs=[];window.__err=null;"
+            "console.log=function(){window.__logs.push(Array.prototype.map.call(arguments,String).join(' '));};"
+            "window.addEventListener('unhandledrejection',function(e){window.__err=String(e.reason&&e.reason.stack||e.reason);});"
+            "try{\n" + code + "\n;window.__done=true;}catch(e){window.__err=String(e&&e.stack||e);window.__done=true;}"
+            "</script></body>")
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(headless=True)
+        pg = b.new_page()
+        pg.set_content(html, wait_until="load")
+        try:
+            pg.wait_for_function("window.__done === true", timeout=15000)
+            pg.wait_for_timeout(200)
+        except Exception:
+            pass
+        err = pg.evaluate("window.__err")
+        logs = pg.evaluate("window.__logs")
+        b.close()
+    if err:
+        raise AssertionError(err)
+    return "\n".join(logs).strip()
+
+
 def run_node(snippet):
     code = core_js() + "\n" + snippet
-    r = subprocess.run(["node", "-e", code], capture_output=True, text=True, timeout=60)
-    if r.returncode != 0:
-        raise AssertionError(r.stderr)
-    return r.stdout.strip()
+    node = shutil.which("node")
+    if node:
+        r = subprocess.run([node, "-e", code], capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            raise AssertionError(r.stderr)
+        return r.stdout.strip()
+    return _run_js_chromium(code)
 
 
 class TestServer(unittest.TestCase):
@@ -222,8 +259,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.5.0", html)
-        self.assertEqual(server.VERSION, "1.5.0")
+        self.assertIn("v1.6.0", html)
+        self.assertEqual(server.VERSION, "1.6.0")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -713,6 +750,294 @@ console.log(JSON.stringify({
         self.assertIn(".srt,.vtt,.fcpxml,.xml", html)
         for token in ["btnCaptionImport", "parseCaptionFile", "captionStyle"]:
             self.assertIn(token, js)
+
+
+def _tiny_png():
+    import base64
+    return base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+
+def _make_sample_files(td):
+    """샘플 .moti / .setting / .mogrt / PNG 자막틀 파일을 만든다."""
+    from pathlib import Path as _P
+    td = _P(td)
+    moti = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<ozml><template name="SAMPLE NEWS">\n'
+        '<layer><text>울산 태화강 뉴스 특보</text>'
+        '<text-style fontName="Pretendard" fontSize="72" color="#ffd400" origin="960,900">시민 발길 이어져</text-style>'
+        '</layer>\n</template></ozml>'
+    )
+    (td / "sample.moti").write_text(moti, encoding="utf-8")
+    setting = (
+        'TextPlus1 = TextPlus {\n    Inputs = {\n'
+        '        StyledText = Input { Value = "다빈치 속보 자막", },\n'
+        '        Font = Input { Value = "Noto Sans KR", },\n'
+        '        Size = Input { Value = 0.06, },\n'
+        '        Red1 = Input { Value = 1, },\n'
+        '        Green1 = Input { Value = 0.9, },\n'
+        '        Blue1 = Input { Value = 0.1, },\n'
+        '        Center = Input { Value = { 0.5, 0.6 }, },\n    },\n}'
+    )
+    (td / "sample.setting").write_text(setting, encoding="utf-8")
+    import zipfile, io as _io
+    definition = {"userModifiedParams": {
+        "text": {"displayName": "Title", "value": "프리미어 자막 제목"},
+        "color": {"value": [0.2, 0.6, 1.0]}}}
+    buf = _io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("definition.json", json.dumps(definition, ensure_ascii=False))
+        z.writestr("thumb.png", _tiny_png())
+        z.writestr("renders/footage.aegraphic", b"binary-not-parsed")
+    (td / "sample.mogrt").write_bytes(buf.getvalue())
+    (td / "frame.png").write_bytes(_tiny_png())
+    return td
+
+
+class TestV160TornadoUI(unittest.TestCase):
+    def test_tornado_layout_and_f7_f8_layers(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for token in ['id="btnLayerClock"', 'id="btnLayerLogo"', 'id="tornadoLayout"',
+                      'id="bcastNewsTpl"', 'id="bcastScrollTpl"', 'id="bcastFunTpl"',
+                      'id="bcastMyTpl"', 'id="bcastPalette"', 'id="bcastShapePresets"',
+                      'id="attrBlock"', 'id="attrFont"', 'id="attrSize"', 'id="scSpeed"',
+                      'id="scDir"', 'id="scBg"', 'id="ovTickerText"', 'id="cvCgPvw"',
+                      'id="cvCgPgm"', 'id="tplConvertKind"', 'btnTplConvert',
+                      'id="btnViewThumb"', "F7", "F8", "스크롤 템플릿", "하단 띠자막"]:
+            self.assertIn(token, html)
+        for token in ["하단 스크롤", "속보 스크롤"]:
+            self.assertIn(token, js)
+        # F9 스크롤 상시 레이어 버튼/단축키는 없음 (스크롤은 페이지 템플릿으로 제작)
+        self.assertNotIn('id="btnLayerScroll"', html)
+        self.assertNotIn('btnLayerScroll', js)
+        self.assertNotIn('e.key==="F9"', js)
+        for token in ["SCROLL_TEMPLATES", "scroll_lower", "scroll_breaking", "drawScrollScene",
+                      "toggleLayer", 'e.key==="F7"', 'e.key==="F8"', "preventDefault",
+                      "updateAttrPanel", "updateSceneField", "renderBcastRight",
+                      "applyPaletteColor", "applyShapePreset", "addScrollPage",
+                      "renderSceneFinal", "composeBroadcast", "drawPvwSelection",
+                      "convertTemplateFile", "sendCutTo", "btnSendToFun", "btnSendToNews"]:
+            self.assertIn(token, js)
+        # 기본 진입 페이지가 방송송출
+        self.assertIn('data-page="broadcast" class="on"', html)
+        self.assertIn('<section class="page on" id="page-broadcast">', html)
+        # F7/F8 캡처 단계 키 처리(입력칸 포커스에서도 동작)
+        i = js.index('e.key==="F7"')
+        self.assertIn(",true);", js[i:i + 600])
+
+    def test_scroll_fields_and_template_workflow(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for token in ["방송송출 목록에 추가", "누끼 → 자막으로 바로 보내기",
+                      "예능자막으로 보내기", "뉴스자막으로 보내기", "+ 템플릿 변환 추가",
+                      "+ 폰트 추가", "눈누 열기"]:
+            self.assertIn(token, html)
+        # 메인 폰트 드롭다운 카테고리 optgroup
+        self.assertIn('createElement("optgroup")', js)
+        self.assertIn("내가 추가한 폰트", js)
+        self.assertIn("/api/fonts/add", js)
+        self.assertIn("/api/templates/convert", js)
+        self.assertIn("/api/ai/status", js)
+
+
+class TestV160Fonts(unittest.TestCase):
+    def test_many_bundled_fonts(self):
+        fonts_dir = ROOT / "static" / "fonts"
+        woff2 = sorted(fonts_dir.glob("*.woff2"))
+        self.assertGreaterEqual(len(woff2), 30, f"기본 탑재 폰트 {len(woff2)}개")
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        faces = re.findall(r'@font-face\{font-family:"([^"]+)";src:url\("fonts/([^"]+\.woff2)"\)', html)
+        self.assertGreaterEqual(len(faces), 30)
+        families = {f[0] for f in faces}
+        self.assertGreaterEqual(len(families), 30)
+        for fam in ["Pretendard", "Noto Sans KR", "Noto Serif KR", "Black Han Sans", "Jua",
+                    "Gowun Dodum", "Hahmlet", "SUIT", "Spoqa Han Sans Neo", "LINE Seed KR",
+                    "Nanum Myeongjo", "Nanum Square Neo", "MaruBuri"]:
+            self.assertIn(fam, families)
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertGreaterEqual(js.count('category:"'), 30)
+
+    def test_user_font_add_list_and_serve(self):
+        import tempfile, base64
+        old = os.environ.get("PHOTOSHOP_DATA")
+        with tempfile.TemporaryDirectory() as td:
+            os.environ["PHOTOSHOP_DATA"] = td
+            try:
+                srv = server.make_server(0)
+                port = srv.server_address[1]
+                th = threading.Thread(target=srv.serve_forever, daemon=True)
+                th.start()
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/fonts") as r:
+                        self.assertEqual(json.loads(r.read())["fonts"], [])
+                    raw = b"wOF2fake-font-bytes"
+                    res = post_json(port, "/api/fonts/add",
+                                    {"name": "내폰트.ttf", "data": base64.b64encode(raw).decode()})
+                    self.assertTrue(res["ok"])
+                    self.assertEqual(res["family"], "내폰트")
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/fonts") as r:
+                        fonts = json.loads(r.read())["fonts"]
+                    self.assertEqual(len(fonts), 1)
+                    self.assertEqual(fonts[0]["family"], "내폰트")
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}" + fonts[0]["url"]) as r:
+                        self.assertEqual(r.read(), raw)
+                    bad = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/fonts/add",
+                        data=json.dumps({"name": "x.exe", "data": "AAAA"}).encode(),
+                        headers={"Content-Type": "application/json"}, method="POST")
+                    with self.assertRaises(urllib.error.HTTPError) as cm:
+                        urllib.request.urlopen(bad)
+                    self.assertEqual(cm.exception.code, 400)
+                finally:
+                    srv.shutdown()
+            finally:
+                if old is None:
+                    os.environ.pop("PHOTOSHOP_DATA", None)
+                else:
+                    os.environ["PHOTOSHOP_DATA"] = old
+
+
+class TestV160TemplateConvert(unittest.TestCase):
+    def test_parse_moti_setting_mogrt_image(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            d = _make_sample_files(td)
+            fcp = server.convert_template("sample.moti", (d / "sample.moti").read_bytes(), "news")
+            self.assertEqual(fcp["source"], "finalcut")
+            self.assertEqual(fcp["fields"]["nTitle"], "울산 태화강 뉴스 특보")
+            self.assertEqual(fcp["fields"]["nSub"], "시민 발길 이어져")
+            self.assertEqual(fcp["fields"]["nFont"], "Pretendard")
+            self.assertEqual(fcp["fields"]["nSize"], "72")
+            self.assertEqual(fcp["fields"]["nAccent"], "#FFD400")
+            self.assertEqual(fcp["fields"]["nShape"], "converted")
+
+            res = server.convert_template("sample.setting", (d / "sample.setting").read_bytes(), "news")
+            self.assertEqual(res["source"], "resolve")
+            self.assertEqual(res["fields"]["nTitle"], "다빈치 속보 자막")
+            self.assertEqual(res["fields"]["nFont"], "Noto Sans KR")
+            self.assertEqual(res["fields"]["nAccent"], "#FFE61A")
+            self.assertGreaterEqual(int(res["fields"]["nSize"]), 40)
+            self.assertEqual(res["fields"]["nPosY"], "40")   # Fusion Center y=0.6(아래 기준) → 위에서 40%
+
+            mog = server.convert_template("sample.mogrt", (d / "sample.mogrt").read_bytes(), "news")
+            self.assertEqual(mog["source"], "premiere")
+            self.assertEqual(mog["fields"]["nTitle"], "프리미어 자막 제목")
+            self.assertEqual(mog["fields"]["nAccent"], "#3399FF")
+            self.assertTrue(mog["fields"]["nBg"].startswith("/api/template-image/"))
+            self.assertIn("aegraphic", mog["note"])
+
+            fun = server.convert_template("sample.setting", (d / "sample.setting").read_bytes(), "fun")
+            self.assertEqual(fun["kind"], "fun")
+            self.assertEqual(fun["fields"]["fText"], "다빈치 속보 자막")
+            self.assertEqual(fun["fields"]["fFont"], "Noto Sans KR")
+
+            img = server.convert_template("frame.png", (d / "frame.png").read_bytes(), "news")
+            self.assertEqual(img["source"], "image")
+            self.assertTrue(img["fields"]["nBg"].startswith("/api/template-image/"))
+            fname = img["fields"]["nBg"].rsplit("/", 1)[-1]
+            self.assertTrue((server.template_cache_dir() / fname).exists())
+
+    def test_convert_http_endpoint(self):
+        import tempfile
+        old = os.environ.get("PHOTOSHOP_DATA")
+        with tempfile.TemporaryDirectory() as td:
+            os.environ["PHOTOSHOP_DATA"] = td
+            try:
+                d = _make_sample_files(td)
+                srv = server.make_server(0)
+                port = srv.server_address[1]
+                th = threading.Thread(target=srv.serve_forever, daemon=True)
+                th.start()
+                try:
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/templates/convert?name=sample.mogrt&kind=news",
+                        data=(d / "sample.mogrt").read_bytes(),
+                        headers={"Content-Type": "application/octet-stream"}, method="POST")
+                    with urllib.request.urlopen(req) as r:
+                        out = json.loads(r.read())
+                    self.assertTrue(out["ok"])
+                    self.assertEqual(out["template"]["source"], "premiere")
+                    bg = out["template"]["fields"]["nBg"]
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}{bg}") as r:
+                        self.assertEqual(r.headers["Content-Type"], "image/png")
+                        self.assertTrue(r.read().startswith(b"\x89PNG"))
+                finally:
+                    srv.shutdown()
+            finally:
+                if old is None:
+                    os.environ.pop("PHOTOSHOP_DATA", None)
+                else:
+                    os.environ["PHOTOSHOP_DATA"] = old
+
+
+class TestV160GpuIcon(unittest.TestCase):
+    def test_onnx_provider_detection_and_status(self):
+        info = server.detect_onnx_providers()
+        self.assertIn("CPUExecutionProvider", info["providers"])
+        self.assertIsInstance(info["gpu"], bool)
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ai/status") as r:
+                d = json.loads(r.read())
+            self.assertTrue(d["ok"])
+            self.assertIn("CPUExecutionProvider", d["providers"])
+            self.assertIn("hwaccels", d)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
+                h = json.loads(r.read())
+            self.assertIn("ai_provider", h)
+            self.assertEqual(h["version"], "1.6.0")
+        finally:
+            srv.shutdown()
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        for token in ["CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider",
+                      "--ignore-gpu-blocklist", "--enable-gpu-rasterization"]:
+            self.assertIn(token, src)
+        self.assertNotIn("--disable-gpu", src)
+
+    def test_icon_files_and_shortcut_ico(self):
+        from pathlib import Path as _P
+        png = ROOT / "static" / "icon.png"
+        ico = ROOT / "static" / "icon.ico"
+        self.assertTrue(png.exists() and png.stat().st_size > 2000)
+        self.assertTrue(ico.exists() and ico.stat().st_size > 2000)
+        try:
+            from PIL import Image
+            sizes = set(Image.open(ico).info.get("sizes") or [])
+            self.assertGreaterEqual(len(sizes), 4)
+        except ImportError:
+            pass
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('rel="icon"', html)
+        self.assertIn("icon.ico", html)
+        self.assertIn("icon.png", html)
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            calls = []
+            class R:
+                returncode = 0
+            def fake(cmd):
+                calls.append(cmd)
+                (_P(td) / "PhotoShop.lnk").write_bytes(b"lnk")
+                return R()
+            ok, _m, _p = server.create_desktop_shortcut(
+                desktop=td, executable=r"C:\PhotoShop\PhotoShop.exe", frozen=False, runner=fake)
+            self.assertTrue(ok)
+            self.assertIn("icon.ico", calls[0][-1])
+            calls.clear()
+            ok, _m, _p = server.create_desktop_shortcut(
+                desktop=td, executable=r"C:\PhotoShop\PhotoShop.exe", frozen=True, runner=fake)
+            self.assertTrue(ok)
+            self.assertIn("PhotoShop.exe,0", calls[0][-1])
+        draft = ROOT / "drafts" / "build-windows.yml"
+        self.assertTrue(draft.exists())
+        dtext = draft.read_text(encoding="utf-8")
+        self.assertIn("--icon", dtext)
+        self.assertIn("static\\icon.ico", dtext)
+        self.assertIn('--add-data "static;static"', dtext)
 
 
 if __name__ == "__main__":
