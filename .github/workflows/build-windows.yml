@@ -34,6 +34,8 @@ jobs:
 
       - name: Smoke test exe
         shell: pwsh
+        env:
+          PHOTOSHOP_NO_BROWSER: "1"
         run: |
           $process = Start-Process -FilePath "dist\PhotoShop.exe" -PassThru
           try {
@@ -41,11 +43,11 @@ jobs:
             foreach ($i in 1..15) {
               Start-Sleep -Seconds 1
               try {
-                $response = Invoke-WebRequest -Uri "http://127.0.0.1:8000/" -UseBasicParsing -TimeoutSec 2
+                $response = Invoke-WebRequest -Uri "http://127.0.0.1:8791/api/health" -UseBasicParsing -TimeoutSec 2
                 if ($response.StatusCode -eq 200) { $ok = $true; break }
               } catch {}
             }
-            if (-not $ok) { throw "PhotoShop.exe did not respond on http://127.0.0.1:8000/" }
+            if (-not $ok) { throw "PhotoShop.exe did not respond on http://127.0.0.1:8791/api/health" }
           } finally {
             if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
           }
