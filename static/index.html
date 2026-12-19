@@ -310,22 +310,22 @@ body.bcast-mode #updateBar{background:#2b2416;border-color:#d97706}
 body.bcast-mode #updateBar .utitle{color:#ffd479}
 body.bcast-mode #updateBar .umsg{color:#e6d7b8}
 
+/* v1.6.1 Templates 패널 제거: 왼쪽 페이지 목록 + 가운데 PVW/PGM(가로 꽉) + 아래 3칸 */
 .layout.tornado{
-  --playlistw:332px;--rightw:304px;--bcast-bottomh:190px;--tbarh:50px;
+  --playlistw:332px;--bcast-bottomh:190px;--tbarh:50px;
   display:grid;height:100%;min-height:0;position:relative;
-  grid-template-columns:var(--playlistw) minmax(0,1fr) var(--rightw);
+  grid-template-columns:var(--playlistw) minmax(0,1fr);
   grid-template-rows:var(--tbarh) minmax(0,1fr) var(--bcast-bottomh);
-  grid-template-areas:"toolbar toolbar toolbar" "left center right" "bottom bottom bottom";
+  grid-template-areas:"toolbar toolbar" "left center" "bottom bottom";
   gap:7px;background:#1e232a;color:#e8eef5;font-size:12.5px;
 }
-body[data-monitor="qhd"] .layout.tornado{--playlistw:390px;--rightw:350px;--bcast-bottomh:224px;--tbarh:54px;font-size:14px}
-body[data-monitor="small"] .layout.tornado{--playlistw:292px;--rightw:268px;--bcast-bottomh:178px;--tbarh:46px;font-size:11.5px}
+body[data-monitor="qhd"] .layout.tornado{--playlistw:390px;--bcast-bottomh:224px;--tbarh:54px;font-size:14px}
+body[data-monitor="small"] .layout.tornado{--playlistw:292px;--bcast-bottomh:178px;--tbarh:46px;font-size:11.5px}
 .layout.tornado>.panel{grid-row:auto;grid-column:auto;display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;
   background:linear-gradient(180deg,#272e38 0%,#20262e 100%);border:1px solid #394450;border-radius:10px;padding:7px 9px;color:#e8eef5;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 2px 10px rgba(0,0,0,.25)}
 .layout.tornado>.t-left{grid-area:left}
 .layout.tornado>.t-center{grid-area:center}
-.layout.tornado>.t-right{grid-area:right}
 .layout.tornado>.bottombar{grid-area:bottom;display:grid;grid-template-columns:1.02fr 1.32fr 1.36fr;gap:7px;min-height:0;overflow:hidden;
   background:linear-gradient(180deg,#272e38 0%,#1f252d 100%);border:1px solid #394450;border-radius:10px;padding:6px 8px}
 .layout.tornado ::-webkit-scrollbar{width:6px;height:6px}
@@ -411,14 +411,14 @@ body[data-monitor="small"] .tb-keys{display:none}
 .t-left .lp-foot button#btnSceneClear{color:#ffb3b3;border-color:#7a3a3a}
 
 /* ---------- 가운데: PVW / PGM 모니터 (송출 중심) ---------- */
-.t-center{position:relative}
-.t-center .monitors{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:1 1 auto;min-height:0;align-content:center;align-items:start}
-.t-center .monitor{display:flex;flex-direction:column;gap:4px;min-width:0;min-height:0}
+.t-center{position:relative;padding:5px 6px 3px}
+.t-center .monitors{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:1 1 auto;min-height:0;align-content:center;align-items:center}
+.t-center .monitor{display:flex;flex-direction:column;gap:3px;min-width:0;min-height:0;justify-content:center}
 .t-center .monitor .mbar{display:flex;align-items:center;gap:6px;font-weight:900;font-size:12.5px;white-space:nowrap;overflow:hidden;min-height:20px}
 .t-center .monitor .mbar .mname{color:#93a2b5;font-weight:700;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .t-center .monitor.pvw .mbar{color:#4bd69b}
 .t-center .monitor.pgm .mbar{color:#ff6b6b}
-.t-center .monitor canvas.view{display:block;width:100%;height:auto;aspect-ratio:16/9;max-height:100%;object-fit:contain;border-radius:8px;border:2px solid #3a4553;background:#0b0f15;box-shadow:0 6px 22px rgba(0,0,0,.45);cursor:grab;touch-action:none}
+.t-center .monitor canvas.view{display:block;width:100%;height:auto;aspect-ratio:16/9;max-width:100%;max-height:calc(100% - 2px);object-fit:contain;border-radius:8px;border:2px solid #3a4553;background:#0b0f15;box-shadow:0 6px 22px rgba(0,0,0,.45);cursor:grab;touch-action:none}
 .t-center .monitor.pvw canvas.view{border-color:#2f9e68}
 .t-center .monitor.pgm canvas.view{border-color:#d64242}
 .t-center .monitor.pgm canvas.view{cursor:default}
@@ -530,13 +530,127 @@ body[data-monitor="small"] .layout.tornado .tpl-btns button{height:21px;font-siz
 body[data-monitor="small"] .layout.tornado #bcastPalette button{width:22px;height:22px}
 body[data-monitor="small"] .layout.tornado .rp-tools{margin-top:3px}
 body[data-monitor="small"] .layout.tornado .rp-tools button,body[data-monitor="small"] .layout.tornado .rp-tools select{height:22px;font-size:9.5px}
+
+/* =====================================================================
+   v1.6.1 제작(뉴스자막·예능자막) 탭: 왼쪽 방송송출 목록 + 템플릿 · 오른쪽 미리보기
+   방송송출 탭: Templates 패널 제거 → PVW/PGM 모니터 최대화, 아래 3칸 compact
+   ===================================================================== */
+[hidden]{display:none!important}
+:root{--prodlistw:236px}
+body[data-monitor="qhd"]{--prodlistw:300px}
+body[data-monitor="small"]{--prodlistw:206px}
+.layout.prod3{grid-template-columns:var(--prodlistw) var(--panelw) minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--bottomh);gap:10px}
+.layout.prod3>.panel{grid-row:1/3;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.layout.prod3>.plist-panel{grid-column:1;padding:10px}
+.layout.prod3>.edit-panel{grid-column:2}
+.layout.prod3>.stage{grid-column:3;grid-row:1}
+.layout.prod3>.bottombar{grid-column:3;grid-row:2;overflow:hidden}
+.layout.prod3>.bottombar .cols{grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:4px 14px}
+.layout.prod3 #nSwatches{display:none}
+.layout.prod3 .bottombar .font-tools{flex-wrap:wrap;max-width:100%;min-width:0;display:flex}
+.layout.prod3 .bottombar .font-prev{display:block;flex:1 1 100%;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.layout.prod3>.bottombar .cols>*{min-width:0}
+.layout.prod3 .bottombar button.big{font-size:13px;padding:8px 6px;line-height:1.25}
+#bottomNewsScroll{grid-template-columns:1.3fr .9fr 1.3fr 1.6fr;align-items:end}
+#bottomNewsScroll input[type=color]{width:52px}
+.pl-head{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.plist-panel h3{margin:0 0 2px;font-size:16px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.plist-panel h3 .val{color:var(--blue2);font-size:13px;min-width:0}
+.pl-hint{display:block!important;margin:0 0 4px;font-size:11.5px;line-height:1.35;color:var(--muted);flex:0 0 auto}
+.plist{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:3px;margin-top:2px;padding-right:2px}
+.prow{display:flex;align-items:center;gap:6px;flex:0 0 auto;border:1.5px solid var(--line);border-radius:9px;padding:5px 7px;background:#fff;cursor:pointer;font-size:13px}
+.prow:hover{border-color:#9ec5ff;background:#f4f8ff}
+.prow.on{border-color:var(--blue);background:#e8f1fe;box-shadow:inset 3px 0 0 var(--blue)}
+.prow b{color:var(--blue2);min-width:30px;font-size:12px}
+.prow .ptitle{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prow .pkind{font-size:10.5px;font-weight:800;color:var(--muted);white-space:nowrap;background:#eef2f7;border-radius:99px;padding:1px 6px}
+.prow.on .pkind{background:#fff;color:var(--blue2)}
+.plist-foot{flex:0 0 auto;margin-top:6px;display:flex;flex-direction:column;gap:4px}
+.plist-status{font-size:11.5px;color:var(--muted);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plist-foot button{width:100%;font-size:13.5px;padding:8px 6px;min-height:36px}
+.mode-tabs{display:flex;gap:4px;margin:0 0 7px;flex:0 0 auto}
+.mode-tabs button{flex:1;font:inherit;font-size:13px;font-weight:800;padding:6px 4px;border:2px solid var(--line);border-radius:9px;background:#eef2f7;color:var(--muted);cursor:pointer;white-space:nowrap}
+.mode-tabs button.on{border-color:var(--blue);background:#e8f1fe;color:var(--blue2)}
+.ts-sub2{font-size:11.5px;font-weight:900;color:var(--blue2);margin:8px 0 3px;display:flex;gap:5px;align-items:baseline;white-space:nowrap;overflow:hidden}
+.ts-sub2 span{font-size:10px;color:var(--muted);font-weight:700;overflow:hidden;text-overflow:ellipsis}
+.tpl-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;flex:0 0 auto}
+.tpl-btns button{font:inherit;font-size:11.5px;font-weight:800;padding:4px 3px;border-radius:7px;border:1.5px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:28px;line-height:1.1}
+.tpl-btns button:hover{border-color:var(--blue);background:#f4f8ff}
+.tpl-btns button.on{border-color:var(--blue);background:#e8f1fe;color:var(--blue2)}
+.tpl-btns button.scroll{border-color:#e0b25a;background:#fff8e8;color:#7a4b00}
+.tpl-btns button.conv{border-color:#9a6fd0;background:#f6f0ff;color:#5a2f96}
+.tpl-btns .tpl-empty{grid-column:1/-1;font-size:11px;color:var(--muted);white-space:normal;line-height:1.3}
+#newsPalette button{width:28px;height:28px}
+.presets.two{grid-template-columns:1fr 1fr}
+.presets.two button.scroll{border-color:#e0b25a;background:#fff8e8;color:#7a4b00}
+.presets.two button.on{border-color:var(--blue);background:#e8f1fe;color:var(--blue2)}
+body[data-monitor="small"] .layout.prod3{gap:8px}
+body[data-monitor="small"] .plist-panel{padding:8px 9px!important}
+body[data-monitor="small"] .plist-panel h3{font-size:14.5px}
+body[data-monitor="small"] .pl-hint{font-size:10.5px}
+body[data-monitor="small"] .prow{font-size:12px;padding:4px 6px;gap:5px}
+body[data-monitor="small"] .prow b{min-width:27px;font-size:11px}
+body[data-monitor="small"] .prow .pkind{font-size:9.5px;padding:1px 5px}
+body[data-monitor="small"] .plist-status{font-size:10.5px}
+body[data-monitor="small"] .plist-foot button{font-size:12.5px;min-height:33px;padding:6px 4px}
+body[data-monitor="small"] .edit-panel{padding:9px 11px!important}
+body[data-monitor="small"] .edit-panel h3{font-size:15px;margin:0 0 5px}
+body[data-monitor="small"] .edit-panel h3:not(:first-child){margin-top:8px}
+body[data-monitor="small"] .edit-panel label{margin:5px 0 1px;font-size:12.5px}
+body[data-monitor="small"] .edit-panel input[type=text],body[data-monitor="small"] .edit-panel textarea{padding:6px 8px}
+body[data-monitor="small"] .edit-panel textarea{min-height:42px}
+body[data-monitor="small"] .edit-panel .presets{gap:4px}
+body[data-monitor="small"] .edit-panel .presets button{min-height:33px;padding:5px 3px;font-size:13px}
+body[data-monitor="small"] .mode-tabs button{font-size:12px;padding:5px 3px}
+body[data-monitor="small"] .tpl-btns button{min-height:25px;font-size:10.5px}
+
+/* v1.6.1 방송송출 아래 3칸: 글씨를 키우고 불필요한 빈 공간을 줄임 */
+.layout.tornado>.bottombar{padding:5px 7px;gap:6px}
+.t-bottom .tb-block{padding:4px 8px 5px}
+.tb-head{font-size:11.5px}
+.tb-head .aname,.qhead .qname{font-size:11.5px;padding:2px 7px;max-width:190px}
+.t-bottom .qhead{font-size:12.5px}
+.t-bottom .qhead .qhint{font-size:10px}
+.t-bottom .qfields{gap:5px}
+.tb-block.attrs .attr-grid{flex:1 1 auto;align-content:center}
+.tb-block.settings .stab.on{display:flex;flex-direction:column;justify-content:center}
+.t-bottom .qfield label{font-size:10px;margin:0 0 2px}
+.t-bottom .qfield input,.t-bottom .qfield textarea{font-size:13px;height:30px;padding:3px 7px}
+.tb-block.attrs .attr-grid{gap:5px 6px;margin-top:4px}
+.tb-block .af{font-size:10px;gap:2px}
+.tb-block .af input,.tb-block .af select{font-size:12px;height:28px;width:64px;padding:1px 5px}
+.tb-block .af select{width:94px}
+.tb-block .af.col input[type=color]{width:36px;height:28px}
+.tb-block .mini{font-size:11px;padding:2px 8px;height:28px}
+.tb-hint{font-size:10px}
+.tabbar button{font-size:11px;padding:3px 10px}
+.stab select,.stab input[type=text]{font-size:11.5px;height:28px}
+.stab label{font-size:10px}
+.stab .chk{font-size:11.5px;margin:2px 0 3px}
+.stab .chk input{width:15px;height:15px}
+.stab .hint{font-size:10px}
+.stab .act{font-size:11px;height:28px;padding:2px 9px}
+.stab .insel{font-size:10px}
+.stab .insel select{height:26px!important;font-size:11px}
+.stab input[type=range]{height:20px;width:84px}
+.stab .lay-row input[type=file]{height:24px}
+.tb-block .af select#attrFont{width:118px}
+body[data-monitor="small"] .tb-head{font-size:10.5px}
+body[data-monitor="small"] .t-bottom .qhead{font-size:11.5px}
+body[data-monitor="small"] .t-bottom .qfield input,body[data-monitor="small"] .t-bottom .qfield textarea{font-size:12px;height:27px}
+body[data-monitor="small"] .tb-block .af input,body[data-monitor="small"] .tb-block .af select{font-size:11px;height:25px;width:56px}
+body[data-monitor="small"] .tb-block .af select{width:84px}
+body[data-monitor="small"] .tb-block .mini{font-size:10px;height:25px}
+body[data-monitor="small"] .stab select,body[data-monitor="small"] .stab input[type=text]{font-size:10.5px;height:25px}
+body[data-monitor="small"] .stab .act{font-size:10px;height:25px}
+body[data-monitor="small"] .tabbar button{font-size:10px;padding:2px 8px}
 </style>
 </head>
 <body class="bcast-mode">
 <header>
   <div class="logo">Photo<b>Shop</b></div>
   <div class="sub">누끼 · 변환 · 방송 자막</div><label style="margin:0">모니터 <select id="monitorPreset" style="width:auto;padding:7px" title="화면 크기에 맞게 작업창과 메뉴 크기를 조절합니다"><option value="auto">자동 맞춤</option><option value="fhd">1920×1080</option><option value="qhd">QHD 2560×1440</option><option value="small">1366×768</option></select></label>
-  <div class="maker"><label style="margin:0" title="저장한 파일이 들어가는 폴더입니다">저장 경로 <input type="text" id="saveDir" style="width:300px;padding:7px" placeholder="저장 폴더 경로"></label><button id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button> 제작: Jang Juyoung · <span id="verNow">v1.6.0</span><button id="btnShortcut" title="바탕화면에 PhotoShop 바로가기를 만듭니다">바로가기 만들기</button><button id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker"><label style="margin:0" title="저장한 파일이 들어가는 폴더입니다">저장 경로 <input type="text" id="saveDir" style="width:300px;padding:7px" placeholder="저장 폴더 경로"></label><button id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button> 제작: Jang Juyoung · <span id="verNow">v1.6.1</span><button id="btnShortcut" title="바탕화면에 PhotoShop 바로가기를 만듭니다">바로가기 만들기</button><button id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
@@ -661,71 +775,114 @@ body[data-monitor="small"] .layout.tornado .rp-tools button,body[data-monitor="s
  </div>
 </section>
 
-<!-- ============ 뉴스자막 ============ -->
+<!-- ============ 뉴스자막 (제작: 왼쪽 방송송출 목록 · 가운데 템플릿/편집 · 오른쪽 미리보기) ============ -->
 <section class="page" id="page-news">
- <div class="layout">
-  <div class="panel">
-    <h3>방송사별 뉴스 템플릿</h3>
-    <div class="presets" id="newsTpl"></div>
-    <label>자막 모양</label>
-    <select id="nShape">
-      <option value="lower">하단 제목바</option><option value="breaking">속보 바</option>
-      <option value="name">이름자막</option><option value="interview">인터뷰</option>
-      <option value="info">정보 박스</option><option value="ticker">하단 티커</option>
-      <option value="converted">변환 템플릿 (배경틀 + 글자)</option>
-    </select>
-    <label>폰트 (저작권 없는 기본 폰트)</label>
-    <select id="nFont"></select>
-    <label class="chk"><input type="checkbox" id="nBug" checked> 상단 방송사 로고(버그) 표시 — UBC 기본</label>
-    <label>내 템플릿으로 저장</label>
-    <div class="row"><input type="text" id="nTplName" placeholder="예: UBC 저녁뉴스">
-    <button class="act ghost fix" id="btnSaveNewsTpl">저장</button></div>
-    <div class="row"><select id="nMyTpl"><option value="">저장한 내 템플릿…</option></select>
-    <button class="act ghost fix" id="btnLoadNewsTpl">불러오기</button>
-    <button class="act warn fix" id="btnDelNewsTpl">삭제</button></div>
-    <p class="hint">방송사 이름·색·모양·폰트를 고쳐 내 템플릿으로 저장해 두고 계속 쓸 수 있습니다.</p>
-    <label>방송사 / 로고 글자</label><input type="text" id="nLogo" value="UBC">
-    <label>라벨 (예: 속보, 단독, 현장)</label><input type="text" id="nLabel" value="단독">
-    <label>제목</label><textarea id="nTitle">제목을 입력하세요</textarea>
-    <label>부제</label><input type="text" id="nSub" value="부제를 입력하세요">
-    <div class="row"><div><label>이름</label><input type="text" id="nName" value="홍길동"></div>
-    <div><label>직함</label><input type="text" id="nRole" value="기자"></div></div>
-    <label>강조 색</label>
-    <div class="row"><input type="color" id="nAccent" value="#0b4ea2" class="fix">
-      <div class="swatches" id="nSwatches">
-        <button data-c="#0b4ea2" style="background:#0b4ea2" title="UBC 파랑"></button>
-        <button data-c="#d92d20" style="background:#d92d20" title="빨강"></button>
-        <button data-c="#12805c" style="background:#12805c" title="초록"></button>
-        <button data-c="#f5b301" style="background:#f5b301" title="노랑"></button>
-        <button data-c="#14213d" style="background:#14213d" title="남색"></button>
-      </div></div>
-    <label>제목 크기 <span class="val" id="nSizeVal">64</span></label>
-    <input type="range" id="nSize" min="36" max="110" value="64">
-    <label class="chk"><input type="checkbox" id="nTrans" checked> 배경 투명하게 저장 (CG용)</label>
-    <label class="chk"><input type="checkbox" id="nPhoto"> 연 사진을 배경으로 깔기 (미리보기·저장)</label>
-    <h3>저장 (1920×1080)</h3>
-    <div class="row">
-      <button class="act" id="btnNewsPng">PNG 저장</button>
-      <button class="act ghost" id="btnNewsTga">TGA 저장</button>
+ <div class="layout prod3" id="newsLayout">
+  <aside class="panel plist-panel" id="newsListPanel" title="현재 방송송출 페이지 목록 — 누르면 이 편집기로 불러옵니다">
+    <div class="pl-head"><h3>방송송출 목록 <span class="val" id="newsListCount">0장</span></h3></div>
+    <p class="hint pl-hint">목록을 누르면 편집기로 불러옵니다 · 고친 뒤 [수정 저장] 또는 [새 페이지로 목록 추가]</p>
+    <div class="plist" id="newsSceneList"></div>
+    <div class="plist-foot">
+      <div class="plist-status" id="newsProdStatus">목록에서 편집할 페이지를 누르세요</div>
+      <button type="button" class="act" id="btnNewsUpdate" title="불러온 목록 항목을 지금 편집 내용으로 바꿉니다" disabled>↻ 목록 항목 수정 저장</button>
     </div>
-    <button class="act ghost big" id="btnNewsScene" style="margin-top:8px">🎬 방송송출 목록에 추가 (장면에 추가)</button>
-    <div class="row" style="margin-top:6px"><button type="button" class="act ghost btnTplConvert" data-kind="news" title="파이널컷(.moti/.zip)·다빈치(.setting/.drfx)·프리미어(.mogrt)·투명 자막틀 PNG/JPG을 내 템플릿으로 변환">+ 템플릿 변환 추가</button></div>
+  </aside>
+  <div class="panel edit-panel" id="newsEditor">
+    <div class="mode-tabs" id="newsModeTabs" role="tablist" aria-label="제작 종류">
+      <button type="button" data-mode="news" class="on">📰 뉴스자막</button>
+      <button type="button" data-mode="scroll">↔ 스크롤 띠자막</button>
+    </div>
+    <div id="newsNewsPane">
+      <h3>방송사별 뉴스 템플릿</h3>
+      <div class="presets" id="newsTpl"></div>
+      <div class="row"><div><label>방송사 / 로고 글자</label><input type="text" id="nLogo" value="UBC"></div>
+      <div><label>라벨 (예: 속보, 단독, 현장)</label><input type="text" id="nLabel" value="단독"></div></div>
+      <label>제목</label><textarea id="nTitle">제목을 입력하세요</textarea>
+      <div class="row"><div><label>부제</label><input type="text" id="nSub" value="부제를 입력하세요"></div>
+      <div><label>이름</label><input type="text" id="nName" value="홍길동"></div>
+      <div><label>직함</label><input type="text" id="nRole" value="기자"></div></div>
+      <label class="chk"><input type="checkbox" id="nTrans" checked> 배경 투명하게 저장 (CG용)</label>
+      <label class="chk"><input type="checkbox" id="nPhoto"> 연 사진을 배경으로 깔기 (미리보기·저장)</label>
+      <div class="ts-sub2">모양 프리셋 <span>뉴스 페이지에 적용</span></div>
+      <div class="tpl-btns" id="newsShapePresets"></div>
+      <div class="ts-sub2">컬러 팔레트 <span>강조 색에 적용</span></div>
+      <div class="swatches" id="newsPalette"></div>
+      <label>내 템플릿으로 저장</label>
+      <div class="row"><input type="text" id="nTplName" placeholder="예: UBC 저녁뉴스">
+      <button class="act ghost fix" id="btnSaveNewsTpl">저장</button></div>
+      <div class="row"><select id="nMyTpl"><option value="">저장한 내 템플릿…</option></select>
+      <button class="act ghost fix" id="btnLoadNewsTpl">불러오기</button>
+      <button class="act warn fix" id="btnDelNewsTpl">삭제</button></div>
+      <div class="row" style="margin-top:6px"><button type="button" class="act ghost btnTplConvert" data-kind="news" title="파이널컷(.moti/.zip)·다빈치(.setting/.drfx)·프리미어(.mogrt)·투명 자막틀 PNG/JPG을 내 템플릿으로 변환">+ 템플릿 변환 추가</button></div>
+      <label>자막 모양</label>
+      <select id="nShape">
+        <option value="lower">하단 제목바</option><option value="breaking">속보 바</option>
+        <option value="name">이름자막</option><option value="interview">인터뷰</option>
+        <option value="info">정보 박스</option><option value="ticker">하단 티커</option>
+        <option value="converted">변환 템플릿 (배경틀 + 글자)</option>
+      </select>
+      <label>폰트 (저작권 없는 기본 폰트)</label>
+      <select id="nFont"></select>
+      <label class="chk"><input type="checkbox" id="nBug" checked> 상단 방송사 로고(버그) 표시 — UBC 기본</label>
+      <p class="hint">방송사 이름·색·모양·폰트를 고쳐 내 템플릿으로 저장해 두고 계속 쓸 수 있습니다.</p>
+      <label>강조 색</label>
+      <div class="row"><input type="color" id="nAccent" value="#0b4ea2" class="fix">
+        <div class="swatches" id="nSwatches">
+          <button data-c="#0b4ea2" style="background:#0b4ea2" title="UBC 파랑"></button>
+          <button data-c="#d92d20" style="background:#d92d20" title="빨강"></button>
+          <button data-c="#12805c" style="background:#12805c" title="초록"></button>
+          <button data-c="#f5b301" style="background:#f5b301" title="노랑"></button>
+          <button data-c="#14213d" style="background:#14213d" title="남색"></button>
+        </div></div>
+      <label>제목 크기 <span class="val" id="nSizeVal">64</span></label>
+      <input type="range" id="nSize" min="36" max="110" value="64">
+      <div class="row">
+        <button class="act" id="btnNewsPng">PNG 저장</button>
+        <button class="act ghost" id="btnNewsTga">TGA 저장</button>
+      </div>
+      <button class="act ghost big" id="btnNewsScene" style="margin-top:8px">🎬 새 페이지로 목록 추가 (방송송출 목록에 추가)</button>
+    </div>
+    <div id="newsScrollPane" hidden>
+      <h3>스크롤 템플릿 <span style="font-size:11px;color:var(--muted);font-weight:700">하단 띠자막 · 스크롤 흘리기 · 클릭해서 편집</span></h3>
+      <div class="presets two" id="newsScrollTpl"></div>
+      <label>라벨 (예: 속보, 뉴스)</label><input type="text" id="nsLabel" value="UBC">
+      <label>스크롤 문구</label><textarea id="nsText">UBC 울산방송입니다. 시청해 주셔서 감사합니다.</textarea>
+      <p class="hint" style="display:block">문구·속도·방향·글자 크기·색상을 고치면 위 미리보기에서 바로 흘러갑니다. 고친 뒤 [새 페이지로 목록 추가]를 누르세요.</p>
+      <button class="act ghost big" id="btnNewsScrollScene" style="margin-top:8px">↔ 새 페이지로 목록 추가 (방송송출 목록에 추가)</button>
+    </div>
   </div>
   <div class="stage">
-    <div class="bar"><span>뉴스자막 미리보기 · 1920×1080</span><span class="hint" style="margin-left:auto">체커무늬 = 투명 (영상 위에 얹는 CG)</span></div>
+    <div class="bar"><span id="newsPreviewLabel">뉴스자막 미리보기 · 1920×1080</span><span class="hint" id="newsPreviewHint" style="margin-left:auto">체커무늬 = 투명 (영상 위에 얹는 CG)</span></div>
     <canvas class="view" id="cvNews" width="1920" height="1080"></canvas>
   </div>
-  <div class="bottombar" id="bottomNews"><h3>기본 설정 — 폰트 · 색상 · 글자 크기</h3><div class="cols">
+  <div class="bottombar" id="bottomNews"><h3 id="bottomNewsTitle">기본 설정 — 폰트 · 색상 · 글자 크기</h3><div class="cols">
     <div class="font-tools"><span class="font-prev" id="nFontPrev">가나다 Aa</span><button type="button" class="mini btnFontAdd" title="내려받은 ttf·otf·woff2 폰트를 앱에 추가합니다">+ 폰트 추가</button><button type="button" class="mini btnNoonnu" title="눈누(noonnu.cc) 무료 폰트 사이트 열기">눈누 열기</button></div>
+  </div>
+  <div class="cols" id="bottomNewsScroll" hidden>
+    <div><label>스크롤 속도 <span class="val" id="nsSpeedVal">5</span></label><input type="range" id="nsSpeed" min="1" max="12" value="5"></div>
+    <div><label>방향</label><select id="nsDir"><option value="left">← 왼쪽으로</option><option value="right">→ 오른쪽으로</option></select></div>
+    <div><label>글자 크기 <span class="val" id="nsSizeVal">56</span></label><input type="range" id="nsSize" min="30" max="96" value="56"></div>
+    <div class="row"><div><label>라벨 색</label><input type="color" id="nsAccent" value="#0b4ea2"></div>
+      <div><label>배경바</label><input type="color" id="nsBg" value="#0a1a33"></div>
+      <div><label>글자색</label><input type="color" id="nsColor" value="#ffffff"></div></div>
   </div></div>
   <input type="hidden" id="nBg"><input type="hidden" id="nPosX" value="50"><input type="hidden" id="nPosY" value="80">
  </div>
 </section>
 
-<!-- ============ 예능자막 ============ -->
+<!-- ============ 예능자막 (제작: 왼쪽 방송송출 목록 · 가운데 템플릿/편집 · 오른쪽 미리보기) ============ -->
 <section class="page" id="page-fun">
- <div class="layout">
-  <div class="panel">
+ <div class="layout prod3" id="funLayout">
+  <aside class="panel plist-panel" id="funListPanel" title="현재 방송송출 페이지 목록 — 누르면 이 편집기로 불러옵니다">
+    <div class="pl-head"><h3>방송송출 목록 <span class="val" id="funListCount">0장</span></h3></div>
+    <p class="hint pl-hint">목록을 누르면 편집기로 불러옵니다 · 고친 뒤 [수정 저장] 또는 [새 페이지로 목록 추가]</p>
+    <div class="plist" id="funSceneList"></div>
+    <div class="plist-foot">
+      <div class="plist-status" id="funProdStatus">목록에서 편집할 페이지를 누르세요</div>
+      <button type="button" class="act" id="btnFunUpdate" title="불러온 목록 항목을 지금 편집 내용으로 바꿉니다" disabled>↻ 목록 항목 수정 저장</button>
+    </div>
+  </aside>
+  <div class="panel edit-panel" id="funEditor">
     <h3>프로그램별 예능 템플릿</h3>
     <div class="presets" id="funTpl"></div>
     <label>폰트 (저작권 없는 기본 폰트)</label>
@@ -751,12 +908,11 @@ body[data-monitor="small"] .layout.tornado .rp-tools button,body[data-monitor="s
     <label>기울기 <span class="val" id="fRotVal">-3°</span></label>
     <input type="range" id="fRot" min="-20" max="20" value="-3">
     <label class="chk"><input type="checkbox" id="fPhoto"> 연 사진을 배경으로 깔기</label>
-    <h3>저장 (1920×1080 투명)</h3>
     <div class="row">
       <button class="act" id="btnFunPng">PNG 저장</button>
       <button class="act ghost" id="btnFunTga">TGA 저장</button>
     </div>
-    <button class="act ghost big" id="btnFunScene" style="margin-top:8px">🎉 방송송출 목록에 추가 (장면에 추가)</button>
+    <button class="act ghost big" id="btnFunScene" style="margin-top:8px">🎉 새 페이지로 목록 추가 (방송송출 목록에 추가)</button>
     <div class="row" style="margin-top:6px"><button type="button" class="act ghost btnTplConvert" data-kind="fun" title="파이널컷(.moti/.zip)·다빈치(.setting/.drfx)·프리미어(.mogrt)·투명 자막틀 PNG/JPG을 내 템플릿으로 변환">+ 템플릿 변환 추가</button></div>
   </div>
   <div class="stage">
@@ -887,27 +1043,6 @@ body[data-monitor="small"] .layout.tornado .rp-tools button,body[data-monitor="s
     </div>
   </section>
 
-  <aside class="panel t-right" id="bcastRight">
-    <h3>Templates <span class="tr-sub">클릭 = 새 페이지 추가</span></h3>
-    <div class="rp-scroll">
-      <div class="ts-sub">뉴스 템플릿</div>
-      <div class="tpl-btns" id="bcastNewsTpl"></div>
-      <div class="ts-sub">스크롤 템플릿 <span class="ts-note">하단 띠자막 · 스크롤 흘리기</span></div>
-      <div class="tpl-btns" id="bcastScrollTpl"></div>
-      <div class="ts-sub">예능 템플릿</div>
-      <div class="tpl-btns" id="bcastFunTpl"></div>
-      <div class="ts-sub">내 템플릿 <span class="ts-note">저장·변환한 템플릿</span></div>
-      <div class="tpl-btns" id="bcastMyTpl"></div>
-      <div class="ts-sub">모양 프리셋 <span class="ts-note">선택 뉴스 페이지에 적용</span></div>
-      <div class="tpl-btns shapes" id="bcastShapePresets"></div>
-      <div class="ts-sub">컬러 팔레트 <span class="ts-note">선택 페이지에 적용</span></div>
-      <div class="swatches" id="bcastPalette"></div>
-      <div class="rp-tools">
-        <select id="tplConvertKind" title="변환한 템플릿을 저장할 종류"><option value="news">뉴스 템플릿으로</option><option value="fun">예능 템플릿으로</option></select>
-        <button type="button" class="btnTplConvert" title="파이널컷(.moti/.zip)·다빈치(.setting/.drfx)·프리미어(.mogrt)·투명 자막틀 PNG/JPG을 내 템플릿으로 변환">+ 템플릿 변환 추가</button>
-      </div>
-    </div>
-  </aside>
 
   <div class="bottombar t-bottom" id="bottomBroadcast" title="기본 설정 · 로고 · 시계 · 스크롤 · 내보내기 · 덱링크">
     <div class="tb-block quick" id="quickEdit">

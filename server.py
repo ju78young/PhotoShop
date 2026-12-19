@@ -41,7 +41,7 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 PORT = 8791
 
 UPDATE_API_URL = os.environ.get(

@@ -259,8 +259,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.6.0", html)
-        self.assertEqual(server.VERSION, "1.6.0")
+        self.assertIn("v1.6.1", html)
+        self.assertEqual(server.VERSION, "1.6.1")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -799,23 +799,45 @@ class TestV160TornadoUI(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         for token in ['id="btnLayerClock"', 'id="btnLayerLogo"', 'id="tornadoLayout"',
-                      'id="bcastNewsTpl"', 'id="bcastScrollTpl"', 'id="bcastFunTpl"',
-                      'id="bcastMyTpl"', 'id="bcastPalette"', 'id="bcastShapePresets"',
                       'id="attrBlock"', 'id="attrFont"', 'id="attrSize"', 'id="scSpeed"',
                       'id="scDir"', 'id="scBg"', 'id="ovTickerText"', 'id="cvCgPvw"',
-                      'id="cvCgPgm"', 'id="tplConvertKind"', 'btnTplConvert',
+                      'id="cvCgPgm"', 'id="quickEdit"', 'id="quickFields"',
                       'id="btnViewThumb"', "F7", "F8", "스크롤 템플릿", "하단 띠자막"]:
+            self.assertIn(token, html)
+        # v1.6.1: Templates 사이드바는 방송송출에서 빠지고 제작(뉴스자막·예능자막) 탭으로 이동
+        self.assertNotIn('id="bcastRight"', html)
+        self.assertNotIn("renderBcastRight", js)
+        b0 = html.index('<section class="page on" id="page-broadcast">')
+        b1 = html.index("</section>\n</main>", b0)
+        bcast = html[b0:b1]
+        self.assertNotIn("Templates", bcast)
+        self.assertNotIn("bcastNewsTpl", bcast)
+        self.assertIn('id="quickEdit"', bcast)
+        self.assertIn('id="attrBlock"', bcast)
+        # 송출 화면: 2단(왼쪽 목록 + 가운데 PVW/PGM) · 아래 3칸
+        self.assertIn('grid-template-areas:"toolbar toolbar" "left center" "bottom bottom"', html)
+        self.assertIn("grid-template-columns:var(--playlistw) minmax(0,1fr)", html)
+        # 제작 탭 안으로 옮겨진 템플릿·모양·컬러·내 템플릿·스크롤 편집
+        for token in ['id="newsLayout"', 'id="funLayout"', 'id="newsListPanel"', 'id="funListPanel"',
+                      'id="newsSceneList"', 'id="funSceneList"', 'id="btnNewsUpdate"', 'id="btnFunUpdate"',
+                      'id="newsModeTabs"', 'id="newsScrollTpl"', 'id="newsShapePresets"', 'id="newsPalette"',
+                      'id="nsLabel"', 'id="nsText"', 'id="nsSpeed"', 'id="nsDir"', 'id="nsSize"',
+                      'id="nsAccent"', 'id="nsBg"', 'id="nsColor"', 'id="btnNewsScrollScene"',
+                      "목록 항목 수정 저장", "새 페이지로 목록 추가", "+ 템플릿 변환 추가"]:
             self.assertIn(token, html)
         for token in ["하단 스크롤", "속보 스크롤"]:
             self.assertIn(token, js)
         # F9 스크롤 상시 레이어 버튼/단축키는 없음 (스크롤은 페이지 템플릿으로 제작)
         self.assertNotIn('id="btnLayerScroll"', html)
-        self.assertNotIn('btnLayerScroll', js)
+        self.assertNotIn("btnLayerScroll", js)
         self.assertNotIn('e.key==="F9"', js)
         for token in ["SCROLL_TEMPLATES", "scroll_lower", "scroll_breaking", "drawScrollScene",
                       "toggleLayer", 'e.key==="F7"', 'e.key==="F8"', "preventDefault",
-                      "updateAttrPanel", "updateSceneField", "renderBcastRight",
-                      "applyPaletteColor", "applyShapePreset", "addScrollPage",
+                      "updateAttrPanel", "updateSceneField", "renderProdTemplates",
+                      "renderProdLists", "loadSceneIntoProd", "updateProdScene", "addProdScrollScene",
+                      "setNewsMode", "selectScrollTemplate", "markScrollTplButtons",
+                      "collectProdScrollFields", "prodScrollPreview",
+                      "applyPaletteColor", "applyShapePreset",
                       "renderSceneFinal", "composeBroadcast", "drawPvwSelection",
                       "convertTemplateFile", "sendCutTo", "btnSendToFun", "btnSendToNews"]:
             self.assertIn(token, js)
@@ -831,14 +853,59 @@ class TestV160TornadoUI(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         for token in ["방송송출 목록에 추가", "누끼 → 자막으로 바로 보내기",
                       "예능자막으로 보내기", "뉴스자막으로 보내기", "+ 템플릿 변환 추가",
-                      "+ 폰트 추가", "눈누 열기"]:
+                      "+ 폰트 추가", "눈누 열기", "모양 프리셋", "컬러 팔레트", "스크롤 템플릿"]:
             self.assertIn(token, html)
+        for token in ["하단 스크롤", "속보 스크롤"]:
+            self.assertIn(token, js)
         # 메인 폰트 드롭다운 카테고리 optgroup
         self.assertIn('createElement("optgroup")', js)
         self.assertIn("내가 추가한 폰트", js)
         self.assertIn("/api/fonts/add", js)
         self.assertIn("/api/templates/convert", js)
         self.assertIn("/api/ai/status", js)
+
+
+class TestV161ProductionSplit(unittest.TestCase):
+    """v1.6.1: 송출·제작 분리 — 템플릿은 제작 탭으로, 방송송출은 순수 송출 중심 + 모니터 확대."""
+
+    def test_broadcast_keeps_quick_edit_and_attributes(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        b0 = html.index('<section class="page on" id="page-broadcast">')
+        b1 = html.index("</section>\n</main>", b0)
+        bcast = html[b0:b1]
+        for keep in ['id="quickEdit"', 'id="attrBlock"', 'id="quickFields"', 'id="scSpeed"',
+                     'id="scDir"', 'id="scBg"', 'id="ovTickerText"', 'id="tplPick"',
+                     'id="btnCaptionImport"', 'id="btnSceneExport"', 'id="btnCgTake"']:
+            self.assertIn(keep, bcast)
+        for gone in ['id="bcastRight"', 'bcastNewsTpl', 'bcastScrollTpl', 'bcastFunTpl',
+                     'bcastMyTpl', 'bcastPalette', 'bcastShapePresets', '>Templates<', 'tplConvertKind']:
+            self.assertNotIn(gone, bcast)
+        # 급한 수정·Attributes 는 송출 화면에서 입력 즉시 PVW/PGM·송출에 반영된다
+        for token in ["function quickInput", "function updateAttrPanel", "function updateSceneField",
+                      "sendCgFrame(composeBroadcast(state.scenes[i]),0)"]:
+            self.assertIn(token, js)
+
+    def test_production_tabs_list_edit_update_flow(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for token in ["목록을 누르면 편집기로 불러옵니다", "방송송출 목록", "목록 항목 수정 저장",
+                      "새 페이지로 목록 추가", "스크롤 띠자막", "모양 프리셋", "컬러 팔레트"]:
+            self.assertIn(token, html)
+        for token in ["function loadSceneIntoProd", "function updateProdScene", "function addProdScrollScene",
+                      "function renderProdLists", "function updateProdEditUI", "function setNewsMode",
+                      "function selectScrollTemplate", "function collectProdScrollFields",
+                      "state.prodEditing=", "renderProdLists()"]:
+            self.assertIn(token, js)
+        # 좌우 3단 제작 배치: 왼쪽 방송송출 목록 + 편집 패널 + 미리보기, 아래 기본 설정
+        self.assertIn(".layout.prod3{grid-template-columns:var(--prodlistw) var(--panelw) minmax(0,1fr)", html)
+        self.assertIn(".layout.prod3>.plist-panel{grid-column:1", html)
+        self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
+
+    def test_version_161_and_readme(self):
+        self.assertEqual(server.VERSION, "1.6.1")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("### v1.6.1", readme)
 
 
 class TestV160Fonts(unittest.TestCase):
@@ -989,7 +1056,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.0")
+            self.assertEqual(h["version"], "1.6.1")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -1038,6 +1105,133 @@ class TestV160GpuIcon(unittest.TestCase):
         self.assertIn("--icon", dtext)
         self.assertIn("static\\icon.ico", dtext)
         self.assertIn('--add-data "static;static"', dtext)
+
+
+class TestV161BrowserFlow(unittest.TestCase):
+    """v1.6.1 실제 브라우저(Playwright) 동작: 제작 탭 왼쪽 목록 → 불러오기 → 수정 저장 →
+    새 페이지 추가, 방송송출 화면 모니터 크기·스크롤 0 확인. (playwright 없으면 건너뜀)"""
+
+    def test_production_list_load_edit_update_add(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except Exception:
+            self.skipTest("playwright 없음")
+        for libdir in ("/workspace/.libs/usr/lib/x86_64-linux-gnu",
+                       "/workspace/.pwlibs/root/usr/lib/x86_64-linux-gnu"):
+            if os.path.isdir(libdir):
+                cur = os.environ.get("LD_LIBRARY_PATH", "")
+                if libdir not in cur:
+                    os.environ["LD_LIBRARY_PATH"] = libdir + (":" + cur if cur else "")
+        import tempfile, threading, time, urllib.request
+        old_data, old_port = os.environ.get("PHOTOSHOP_DATA"), server.PORT
+        td = tempfile.mkdtemp(prefix="ps161_")
+        os.environ["PHOTOSHOP_DATA"] = td
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        server.PORT = port
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            for _ in range(60):
+                try:
+                    urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1)
+                    break
+                except Exception:
+                    time.sleep(0.2)
+            try:
+                pw = sync_playwright().start()
+                browser = pw.chromium.launch(headless=True)
+            except Exception as exc:
+                srv.shutdown()
+                self.skipTest("chromium 실행 불가: %s" % exc)
+            try:
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                errs = []
+                page.on("pageerror", lambda e: errs.append(str(e)))
+                page.goto(f"http://127.0.0.1:{port}/", wait_until="load")
+                page.wait_for_timeout(1500)
+                # 예시 3장(뉴스·스크롤·예능)이 첫 실행에 자동으로 들어 있다
+                page.evaluate("""() => {
+                  const $=id=>document.getElementById(id); const sel=$('tplPick');
+                  if(JSON.parse(localStorage.getItem('photoshop-scenes')||'[]').length<3){
+                    for(const v of ['news:ubc','scroll:scroll_breaking','fun:runningman']){
+                      if([...sel.options].some(o=>o.value===v)){ sel.value=v; $('btnTplAdd').click(); }
+                    }
+                  }
+                }""")
+                page.wait_for_timeout(500)
+                # 방송송출: Templates 사이드바 없음 · 급한 수정/Attributes 있음 · 모니터 크게
+                self.assertFalse(page.evaluate("!!document.getElementById('bcastRight')"))
+                self.assertTrue(page.evaluate("!!document.getElementById('quickEdit') && !!document.getElementById('attrBlock')"))
+                b = page.evaluate("""() => { const c=document.getElementById('cvCgPvw').getBoundingClientRect();
+                  return {w:Math.round(c.width), h:Math.round(c.height),
+                    scroll: document.documentElement.scrollHeight <= innerHeight}; }""")
+                self.assertTrue(b["scroll"])
+                self.assertGreaterEqual(b["w"], 520)     # 이전 392 → 약 531
+                page.set_viewport_size({"width": 1920, "height": 1080})
+                page.wait_for_timeout(300)
+                b2 = page.evaluate("""() => { const c=document.getElementById('cvCgPvw').getBoundingClientRect();
+                  return {w:Math.round(c.width), scroll: document.documentElement.scrollHeight <= innerHeight}; }""")
+                self.assertTrue(b2["scroll"])
+                self.assertGreaterEqual(b2["w"], 720)    # 이전 594 → 약 751
+                page.set_viewport_size({"width": 1440, "height": 900})
+                page.wait_for_timeout(200)
+                # 뉴스자막 탭: 왼쪽 목록 클릭 → 불러오기 → 제목 고침 → 수정 저장
+                page.click('#tabs button[data-page="news"]')
+                page.wait_for_timeout(400)
+                self.assertGreaterEqual(page.evaluate("document.querySelectorAll('#newsSceneList .prow').length"), 3)
+                page.click('#newsSceneList .prow[data-i="0"]')
+                page.wait_for_timeout(300)
+                page.fill('#nTitle', '목록에서 불러온 제목')
+                page.click('#btnNewsUpdate')
+                page.wait_for_timeout(300)
+                self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('photoshop-scenes'))[0].fields.nTitle"),
+                                 "목록에서 불러온 제목")
+                # 스크롤 띠자막 템플릿 → 문구 입력 → 새 페이지로 목록 추가
+                n0 = page.evaluate("JSON.parse(localStorage.getItem('photoshop-scenes')).length")
+                page.click('#newsModeTabs button[data-mode="scroll"]')
+                page.wait_for_timeout(200)
+                page.click('#newsScrollTpl button[data-tpl="scroll_breaking"]')
+                page.wait_for_timeout(200)
+                page.fill('#nsText', '테스트 속보 스크롤')
+                page.click('#btnNewsScrollScene')
+                page.wait_for_timeout(300)
+                last = page.evaluate("(()=>{const a=JSON.parse(localStorage.getItem('photoshop-scenes'));return {n:a.length, last:a[a.length-1]};})()")
+                self.assertEqual(last["n"], n0 + 1)
+                self.assertEqual(last["last"]["type"], "scroll")
+                self.assertEqual(last["last"]["fields"]["ovTickerText"], "테스트 속보 스크롤")
+                # 예능자막 탭: 왼쪽 목록에서 예능 페이지 불러오기 → 수정 저장
+                page.click('#tabs button[data-page="fun"]')
+                page.wait_for_timeout(300)
+                page.click('#funSceneList .prow[data-i="2"]')
+                page.wait_for_timeout(300)
+                page.fill('#fText', '고친 예능 자막')
+                page.click('#btnFunUpdate')
+                page.wait_for_timeout(300)
+                self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('photoshop-scenes'))[2].fields.fText"),
+                                 "고친 예능 자막")
+                # 방송송출에서 급한 수정이 여전히 저장되는지
+                page.click('#tabs button[data-page="broadcast"]')
+                page.wait_for_timeout(300)
+                page.click('#sceneList .scene')
+                page.wait_for_timeout(200)
+                field = page.evaluate("document.querySelector('#quickFields [data-field]').dataset.field")
+                page.fill('#quickFields [data-field="%s"]' % field, '급한 수정 확인')
+                page.wait_for_timeout(500)
+                self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('photoshop-scenes'))[0].fields['%s']" % field),
+                                 "급한 수정 확인")
+                self.assertEqual(errs, [])
+            finally:
+                browser.close()
+                pw.stop()
+        finally:
+            srv.shutdown()
+            if old_data is None:
+                os.environ.pop("PHOTOSHOP_DATA", None)
+            else:
+                os.environ["PHOTOSHOP_DATA"] = old_data
+            server.PORT = old_port
+            shutil.rmtree(td, ignore_errors=True)
 
 
 if __name__ == "__main__":

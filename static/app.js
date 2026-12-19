@@ -12,6 +12,8 @@ const state={
   thumb:{x:0,y:0,pos:"left"},
   newsTpl:"ubc", funTpl:"runningman", scrollTpl:"scroll_lower", cutQueue:[], scenes:[], editingScene:-1,
   sel:"cg", sceneView:"list", quickLoaded:-1, applyingScene:false,
+  newsEdit:"news",      // 뉴스자막 탭 제작 종류: "news" | "scroll"(하단 스크롤 띠자막)
+  prodEditing:null,     // 제작 탭 왼쪽 목록에서 불러온 항목 {index,type}
 };
 function mkCanvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c;}
 function cloneCanvas(src){const c=mkCanvas(src.width,src.height);c.getContext("2d").drawImage(src,0,0);return c;}
@@ -47,6 +49,7 @@ function openPage(name){
   document.body.classList.toggle("bcast-mode",name==="broadcast");
   drawAll();
   if(name==="broadcast"&&typeof drawCgPvw==="function"){renderScenes();drawCgPvw();refreshCgStatus();updateAttrPanel();}
+  if((name==="news"||name==="fun")&&typeof renderProdLists==="function"){renderProdLists();}
 }
 $("tabs").addEventListener("click",e=>{
   const b=e.target.closest("button[data-page]");if(!b)return;
@@ -98,7 +101,7 @@ $("btnBackCut").addEventListener("click",()=>showPage("cut"));
       sh.style.width=br.width+"px";sh.style.right="auto";
     }
   }
-  document.querySelectorAll(".layout").forEach(layout=>{
+  document.querySelectorAll(".layout:not(.prod3)").forEach(layout=>{
     const isBcast=layout.classList.contains("broadcast");
     const sv=document.createElement("div");sv.className="split-v";
     sv.title="끌어서 좌측 폭 조절 (두 번 누르면 기본값)";
@@ -172,12 +175,12 @@ $("btnBackCut").addEventListener("click",()=>showPage("cut"));
   group("bottomNews",$("nShape"));group("bottomNews",$("nFont"));
   group("bottomNews",$("nAccent").closest(".row"));group("bottomNews",$("nSize"));
   group("bottomNews",$("nBug").closest("label"));
-  group("bottomNews",$("nTplName").closest(".row"));group("bottomNews",$("nMyTpl").closest(".row"));
+  // v1.6.1 내 템플릿 저장·불러오기(변환 템플릿 포함)는 편집 패널에 둔다 (아래 설정칸에는 기본 설정만)
   group("bottomNews",$("btnNewsPng").closest(".row"));group("bottomNews",$("btnNewsScene"));
   // 예능: 폰트·크기·테두리·색상·위치·기울기
   group("bottomFun",$("fFont"));group("bottomFun",$("fSize"));group("bottomFun",$("fStroke"));
   group("bottomFun",$("fFill").closest(".row"));group("bottomFun",$("fX"));group("bottomFun",$("fY"));group("bottomFun",$("fRot"));
-  group("bottomFun",$("fTplName").closest(".row"));group("bottomFun",$("fMyTpl").closest(".row"));
+  // v1.6.1 예능 내 템플릿 저장·불러오기는 편집 패널에 둔다 (아래 설정칸에는 기본 설정만)
   group("bottomFun",$("btnFunPng").closest(".row"));group("bottomFun",$("btnFunScene"));
   // 썸네일: 폰트·크기·색상·위치
   group("bottomThumb",$("tFont"));group("bottomThumb",$("tSize"));
@@ -464,6 +467,11 @@ function loadBgImage(url){
 /* ---------- 뉴스자막 ---------- */
 function drawNews(target,forSave){
   const cv=target||$("cvNews"),x=cv.getContext("2d"),W=1920,H=1080;
+  // v1.6.1 뉴스자막 탭의 '스크롤 띠자막' 모드: 하단 스크롤 템플릿을 미리보기 캔버스에 흘려 그린다
+  if(!target && typeof state!=="undefined" && state.newsEdit==="scroll" && typeof drawScrollScene==="function"){
+    drawScrollScene(cv,performance.now(),{fields:prodScrollPreview()});
+    return;
+  }
   cv.width=W;cv.height=H;x.clearRect(0,0,W,H);
   FONT=fontFamily($("nFont").value);
   const tpl=$("nShape").value,accent=$("nAccent").value;
@@ -568,7 +576,9 @@ function drawNews(target,forSave){
   }
 }
 $("nSwatches").addEventListener("click",e=>{
-  const b=e.target.closest("button[data-c]");if(!b)return;$("nAccent").value=b.dataset.c;drawNews();
+  const b=e.target.closest("button[data-c]");if(!b)return;$("nAccent").value=b.dataset.c;
+  if(typeof setNewsMode==="function" && state.newsEdit==="scroll")setNewsMode("news");
+  $("nAccent").dispatchEvent(new Event("input"));
 });
 async function saveNews(fmt){
   const c=mkCanvas(1920,1080);drawNews(c,true);
@@ -868,7 +878,10 @@ function applyNewsTemplate(t){
   state.newsTpl=t.id;$("nLogo").value=t.logo;$("nAccent").value=t.accent;
   $("nShape").value=t.shape;$("nFont").value=t.font;$("nLabel").value=t.label;$("nBug").checked=true;
   resetNewsExtras();
-  renderTplButtons("newsTpl",NEWS_TEMPLATES,t.id);drawNews();
+  renderTplButtons("newsTpl",NEWS_TEMPLATES,t.id);
+  if(typeof setNewsMode==="function" && state.newsEdit==="scroll")setNewsMode("news");
+  if(typeof markShapePreset==="function")markShapePreset();
+  drawNews();
 }
 function applyFunTemplate(t){
   state.funTpl=t.id;$("fFill").value=t.fill;$("fLine").value=t.line;$("fFont").value=t.font;
@@ -907,8 +920,8 @@ function refreshMyTpl(kind){
   const sel=$(kind==="news"?"nMyTpl":"fMyTpl");
   const list=loadStore("photoshop-"+kind+"-templates",[]);
   sel.innerHTML='<option value="">저장한 내 템플릿…</option>';
-  list.forEach((t,i)=>{const o=document.createElement("option");o.value=i;o.textContent=t.name;sel.appendChild(o);});
-  if(typeof renderBcastMyTemplates==="function")renderBcastMyTemplates();
+  list.forEach((t,i)=>{const o=document.createElement("option");o.value=i;o.textContent=(t.converted?"⟳ ":"")+t.name;sel.appendChild(o);});
+  if(typeof renderProdMyTemplates==="function")renderProdMyTemplates();
 }
 function wireMyTpl(kind){
   const pre=kind==="news"?"n":"f";
@@ -1307,7 +1320,7 @@ function renderQuickEdit(){
   quickBuiltFor=key;box.innerHTML="";
   if(!scene){
     box.style.gridTemplateColumns="1fr";
-    box.innerHTML='<p class="hint" style="display:block;margin:4px 0">오른쪽 Templates에서 템플릿을 누르면 페이지가 추가됩니다.</p>';
+    box.innerHTML='<p class="hint" style="display:block;margin:4px 0">왼쪽 [템플릿으로 페이지 추가]나 뉴스자막·예능자막 탭에서 [방송송출 목록에 추가]하면 페이지가 생깁니다.</p>';
     return;
   }
   const defs=QUICK_FIELDS[scene.type]||QUICK_FIELDS.news;
@@ -1341,10 +1354,11 @@ function renderScenes(){
   if(typeof refreshTplPick==="function")refreshTplPick();
   if(typeof renderCgScenes==="function")renderCgScenes();
   if(typeof updateAttrPanel==="function")updateAttrPanel();
+  if(typeof renderProdLists==="function")renderProdLists();
   if(!box)return;
   box.innerHTML="";
   if(!state.scenes.length){
-    box.innerHTML='<p class="hint" style="display:block">아직 페이지가 없습니다. 오른쪽 Templates에서 템플릿을 누르거나 뉴스자막·예능자막 탭에서 [방송송출 목록에 추가]를 누르세요.</p>';
+    box.innerHTML='<p class="hint" style="display:block">아직 페이지가 없습니다. 뉴스자막·예능자막 탭에서 템플릿을 고르고 [방송송출 목록에 추가]를 누르거나, 위 [템플릿으로 페이지 추가]를 쓰세요.</p>';
     return;
   }
   state.scenes.forEach((scene,i)=>{
@@ -1443,6 +1457,8 @@ function editScene(i){
   const scene=state.scenes[i];if(!scene)return;
   state.cgCursor=i;state.editingScene=-1;applyScene(scene);
   state.editingScene=i;state.quickLoaded=i;
+  state.prodEditing={index:i,type:scene.type};
+  if(scene.type==="news"&&typeof setNewsMode==="function")setNewsMode("news");
   const tab=SCENE_DEFS[scene.type].tab;
   if(tab!=="broadcast"){
     const tb=document.querySelector('#tabs button[data-page="'+tab+'"]');if(tb)tb.click();
@@ -1456,6 +1472,7 @@ function addScene(type){
   state.scenes.push(snapshotScene(type));
   const i=state.scenes.length-1;
   state.editingScene=i;
+  state.prodEditing={index:i,type};
   state.cgCursor=i;state.cgPreview=i;state.quickLoaded=i;
   persistScenes();renderScenes();drawCgPvw(true);
   toast("📡 방송송출 "+(i+1)+"번 페이지로 추가했습니다 — 계속 다음 자막을 만들어 넘기세요");
@@ -1948,7 +1965,7 @@ function drawCgPvw(light){
   drawStudioBg(x);
   if(!scene){
     x.fillStyle="#6d7f95";x.font="700 44px "+fontFamily("Pretendard");x.textAlign="center";x.textBaseline="middle";
-    x.fillText("오른쪽 Templates에서 템플릿을 눌러 페이지를 추가하세요",960,540);
+    x.fillText("뉴스자막·예능자막 탭에서 템플릿을 고르고 [방송송출 목록에 추가]하세요",960,540);
   }else{
     x.drawImage(composeBroadcast(scene),0,0);
   }
@@ -2197,7 +2214,7 @@ renderCgScenes();
 
 
 /* =====================================================================
-   v1.6.0 토네이도 CG · 속성(Attributes) · 오른쪽 Templates / 컬러 팔레트
+   v1.6.1 제작 탭(뉴스자막·예능자막)으로 템플릿 이동 · 왼쪽 방송송출 목록에서 클릭해 불러오기
    ===================================================================== */
 function attrMode(){
   if(state.sel==="clock")return "clock";
@@ -2223,7 +2240,7 @@ function updateAttrPanel(){
   updateCenterSel();
   if(state.sel==="cg"&&!scene){
     ["attrX","attrY","attrScale"].forEach(id=>{const el=$(id);if(el){el.value="";el.disabled=true;}});
-    if(hint)hint.textContent="페이지가 없습니다. 오른쪽 Templates에서 템플릿을 눌러 추가하세요.";
+    if(hint)hint.textContent="페이지가 없습니다. 뉴스자막·예능자막 탭에서 [방송송출 목록에 추가]하거나 왼쪽 [템플릿으로 페이지 추가]를 쓰세요.";
     if(reset)reset.disabled=true;return;
   }
   ["attrX","attrY","attrScale","attrW","attrH","attrSize","attrStroke"].forEach(id=>{const el=$(id);if(el)el.disabled=false;});
@@ -2333,112 +2350,219 @@ function bindAttrInputs(){
   });
 }
 
-/* ---------- 오른쪽 Templates · 컬러 스와치 ---------- */
+/* ---------- v1.6.1 제작 탭(뉴스자막·예능자막): 템플릿 · 모양 · 컬러 · 내 템플릿(변환) ---------- */
 const PALETTE=[["#0b4ea2","UBC 파랑"],["#d92d20","빨강"],["#12805c","초록"],["#f5b301","노랑"],["#14213d","남색"],["#101820","검정"],["#ffffff","흰색"],["#f26522","주황"]];
 const SHAPE_PRESETS=[["lower","하단 제목바"],["breaking","속보 바"],["name","이름자막"],["interview","인터뷰"],["info","정보 박스"],["ticker","하단 티커"]];
-function renderBcastRight(){
-  const nb=$("bcastNewsTpl");
-  if(nb){nb.innerHTML="";NEWS_TEMPLATES.forEach(t=>{
-    const b=document.createElement("button");b.type="button";b.textContent=t.name;b.title=t.name+" — 클릭하면 새 뉴스 페이지로 추가";
-    if(t.id==="ubc")b.className="on";
-    b.addEventListener("click",()=>addNewsPage(t));nb.appendChild(b);});}
-  const sb=$("bcastScrollTpl");
+const PROD_SCROLL_MAP={nsLabel:"scLabel",nsAccent:"scAccent",nsText:"ovTickerText",nsSpeed:"scSpeed",nsDir:"scDir",nsBg:"scBg",nsColor:"scColor",nsSize:"scSize"};
+function selectQuickField(id){const q=$(id);if(q){q.focus();if(q.select)q.select();}}
+function prodScrollPreview(){
+  const g=id=>{const e=$(id);return e?e.value:"";};
+  return {label:g("nsLabel"),accent:g("nsAccent"),text:g("nsText"),speed:+g("nsSpeed")||5,dir:g("nsDir")||"left",
+    bg:g("nsBg")||"#0a1a33",color:g("nsColor")||"#ffffff",size:+g("nsSize")||56};
+}
+function collectProdScrollFields(){
+  const g=id=>{const e=$(id);return e?e.value:"";};
+  return {scLabel:g("nsLabel"),scAccent:g("nsAccent"),ovTickerText:g("nsText"),scSpeed:g("nsSpeed"),
+    scDir:g("nsDir"),scBg:g("nsBg"),scColor:g("nsColor"),scSize:g("nsSize")};
+}
+function prodScrollFill(fields){
+  if(!fields)return;
+  for(const [id,f] of Object.entries(PROD_SCROLL_MAP)){
+    const el=$(id);if(!el)continue;
+    const v=fields[f];if(v===undefined||v===null)continue;
+    if(el.type==="checkbox")el.checked=!!v;else el.value=v;
+  }
+}
+function syncProdValLabels(){
+  const p=[["nSize","nSizeVal",""],["fSize","fSizeVal",""],["fStroke","fStrokeVal",""],["fX","fXVal","%"],
+    ["fY","fYVal","%"],["fRot","fRotVal","°"],["nsSpeed","nsSpeedVal",""],["nsSize","nsSizeVal",""]];
+  for(const [id,lid,suf] of p){const el=$(id),lb=$(lid);if(el&&lb)lb.textContent=el.value+(suf||"");}
+}
+function markScrollTplButtons(current){
+  document.querySelectorAll("#newsScrollTpl button").forEach(b=>b.classList.toggle("on",b.dataset.tpl===current));
+}
+/* 뉴스자막 탭 제작 종류 전환: 뉴스자막 | 스크롤 띠자막 */
+function setNewsMode(mode){
+  state.newsEdit=mode==="scroll"?"scroll":"news";
+  const scroll=state.newsEdit==="scroll";
+  const tabs=$("newsModeTabs");
+  if(tabs)tabs.querySelectorAll("button[data-mode]").forEach(b=>b.classList.toggle("on",b.dataset.mode===state.newsEdit));
+  const np=$("newsNewsPane"),sp=$("newsScrollPane");
+  if(np)np.hidden=scroll;
+  if(sp)sp.hidden=!scroll;
+  const bn=$("bottomNews");
+  if(bn){const cols=bn.querySelector(".cols:not(#bottomNewsScroll)");if(cols)cols.hidden=scroll;}
+  const scols=$("bottomNewsScroll");if(scols)scols.hidden=!scroll;
+  const title=$("bottomNewsTitle");
+  if(title)title.textContent=scroll?"기본 설정 — 스크롤 속도 · 방향 · 글자 크기 · 색상":"기본 설정 — 폰트 · 색상 · 글자 크기";
+  const lb=$("newsPreviewLabel");
+  if(lb)lb.textContent=scroll?"스크롤 띠자막 미리보기 · 1920×1080":"뉴스자막 미리보기 · 1920×1080";
+  const ht=$("newsPreviewHint");
+  if(ht)ht.textContent=scroll?"실제 송출처럼 흘러갑니다":"체커무늬 = 투명 (영상 위에 얹는 CG)";
+  markScrollTplButtons(scroll?state.scrollTpl:null);
+  if(typeof markShapePreset==="function")markShapePreset();
+}
+function selectScrollTemplate(t){
+  t=t||SCROLL_TEMPLATES[0];
+  state.scrollTpl=t.id;
+  setNewsMode("scroll");
+  prodScrollFill(scrollFieldsFromTemplate(t));
+  syncProdValLabels();
+  markScrollTplButtons(t.id);
+  drawNews();
+  toast("스크롤 템플릿 '"+t.name+"' — 문구·속도·색상을 고치고 [새 페이지로 목록 추가]를 누르세요");
+}
+function markShapePreset(){
+  const cur=$("nShape")?$("nShape").value:"";
+  document.querySelectorAll("#newsShapePresets button").forEach(b=>b.classList.toggle("on",b.dataset.shape===cur));
+}
+function applyShapePreset(shape){
+  if(!$("nShape"))return;
+  if(state.newsEdit==="scroll")setNewsMode("news");
+  $("nShape").value=shape;$("nShape").dispatchEvent(new Event("input"));
+  markShapePreset();
+  const nm=(SHAPE_PRESETS.find(s=>s[0]===shape)||[,""])[1];
+  toast("자막 모양 프리셋 — "+nm);
+}
+function applyPaletteColor(hex){
+  if(!$("nAccent"))return;
+  if(state.newsEdit==="scroll")setNewsMode("news");
+  $("nAccent").value=hex;$("nAccent").dispatchEvent(new Event("input"));
+  toast("컬러 팔레트 적용 — "+hex);
+}
+function renderProdTemplates(){
+  const sb=$("newsScrollTpl");
   if(sb){sb.innerHTML="";SCROLL_TEMPLATES.forEach(t=>{
-    const b=document.createElement("button");b.type="button";b.className="scroll";b.textContent="↔ "+t.name;b.title=t.name+" — 클릭하면 흐르는 스크롤 페이지로 추가";
-    b.addEventListener("click",()=>addScrollPage(t));sb.appendChild(b);});}
-  const fb=$("bcastFunTpl");
-  if(fb){fb.innerHTML="";FUN_TEMPLATES.forEach(t=>{
-    const b=document.createElement("button");b.type="button";b.textContent=t.name;b.title=t.name+" — 클릭하면 새 예능 페이지로 추가";
-    b.addEventListener("click",()=>addFunPage(t));fb.appendChild(b);});}
-  const sp=$("bcastShapePresets");
+    const b=document.createElement("button");b.type="button";b.dataset.tpl=t.id;b.className="scroll";
+    b.textContent="↔ "+t.name;b.title=t.name+" — 누르면 스크롤 띠자막 편집기로 불러옵니다";
+    b.addEventListener("click",()=>selectScrollTemplate(t));sb.appendChild(b);});}
+  const sp=$("newsShapePresets");
   if(sp){sp.innerHTML="";SHAPE_PRESETS.forEach(([v,n])=>{
-    const b=document.createElement("button");b.type="button";b.dataset.shape=v;b.textContent=n;b.title="선택한 뉴스 페이지 모양을 '"+n+"'(으)로";
+    const b=document.createElement("button");b.type="button";b.dataset.shape=v;b.textContent=n;b.title="뉴스 자막 모양을 '"+n+"'(으)로";
     b.addEventListener("click",()=>applyShapePreset(v));sp.appendChild(b);});}
-  const pal=$("bcastPalette");
+  const pal=$("newsPalette");
   if(pal){pal.innerHTML="";PALETTE.forEach(([hex,name])=>{
     const b=document.createElement("button");b.type="button";b.style.background=hex;b.title=name+" "+hex;
     b.addEventListener("click",()=>applyPaletteColor(hex));pal.appendChild(b);});}
-  renderBcastMyTemplates();
+  renderProdMyTemplates();
 }
-function renderBcastMyTemplates(){
-  const box=$("bcastMyTpl");if(!box)return;box.innerHTML="";
-  const news=loadStore("photoshop-news-templates",[]);
-  const fun=loadStore("photoshop-fun-templates",[]);
-  const all=[...news.map((t,i)=>({kind:"news",t,i})),...fun.map((t,i)=>({kind:"fun",t,i}))];
-  if(!all.length){const s=document.createElement("span");s.style.cssText="grid-column:1/-1;color:#7f8ea3;font-size:10px";s.textContent="저장·변환한 템플릿이 여기에 표시됩니다";box.appendChild(s);return;}
-  all.slice(-30).forEach(({kind,t})=>{
-    const b=document.createElement("button");b.type="button";b.textContent=t.name||"(이름 없음)";
-    if(t.converted)b.className="conv";
-    b.title=(t.converted?"변환 템플릿 · ":"")+t.name+" — 클릭하면 새 페이지로 추가";
-    b.addEventListener("click",()=>addMyTemplatePage(kind,t));box.appendChild(b);
-  });
-}
-function pushSceneAndStandby(scene,msg){
-  if(state.scenes.length>=SCENE_MAX){toast("장면을 더 추가할 수 없습니다");return -1;}
-  state.scenes.push(scene);
-  const i=state.scenes.length-1;
-  state.editingScene=i;state.quickLoaded=i;state.cgCursor=i;state.cgPreview=i;state.sel="cg";
-  persistScenes();renderScenes();drawCgPvw(true);
-  if(msg)toast(msg);
-  return i;
-}
-function selectQuickField(id){const q=$(id);if(q){q.focus();if(q.select)q.select();}}
-function addNewsPage(t){
-  applyNewsTemplate(t);
-  const scene=snapshotScene("news");
-  pushSceneAndStandby(scene,(state.scenes.length+1)+"번 페이지 추가 — "+t.name+" · 아래 '급한 수정'에서 글자를 고치세요");
-  selectQuickField("q-nTitle");
-}
-function addFunPage(t){
-  applyFunTemplate(t);
-  const scene=snapshotScene("fun");
-  pushSceneAndStandby(scene,(state.scenes.length+1)+"번 페이지 추가 — "+t.name+" · 아래 '급한 수정'에서 글자를 고치세요");
-  selectQuickField("q-fText");
-}
-function addScrollPage(t){
-  const scene=scrollSceneFromTemplate(t);
-  state.scrollTpl=t.id;
-  const i=pushSceneAndStandby(scene,(state.scenes.length+1)+"번 페이지 추가 — "+t.name+" (문구·속도·방향·배경색을 아래 속성에서 바로 수정)");
-  if(i>=0){applyScene(scene);updateAttrPanel();renderScenes();drawCgPvw(true);}
-}
-function addMyTemplatePage(kind,t){
-  if(kind==="news"){
-    const base={nLogo:"UBC",nLabel:"",nTitle:t.name||"제목을 입력하세요",nSub:"",nName:"",nRole:"",
-      nAccent:"#0b4ea2",nSize:"64",nShape:"lower",nFont:"Pretendard",nTrans:true,nPhoto:false,nBug:true,
-      nBg:"",nPosX:"50",nPosY:"80"};
-    const fields=Object.assign(base,t.fields||{});
-    pushSceneAndStandby({type:"news",tpl:t.tpl||"ubc",fields},(state.scenes.length+1)+"번 페이지 추가 — 내 템플릿 '"+(t.name||"")+"'");
-    if(fields.nBg)loadBgImage(fields.nBg);
-    selectQuickField("q-nTitle");
-  }else{
-    const base={fText:t.name||"자막",fSize:"150",fStroke:"18",fFill:"#ffe600",fLine:"#111111",
-      fX:"50",fY:"78",fRot:"-3",fPhoto:false,fFont:"Black Han Sans",fBg:""};
-    const fields=Object.assign(base,t.fields||{});
-    pushSceneAndStandby({type:"fun",tpl:t.tpl||"runningman",fields},(state.scenes.length+1)+"번 페이지 추가 — 내 템플릿 '"+(t.name||"")+"'");
-    if(fields.fBg)loadBgImage(fields.fBg);
-    selectQuickField("q-fText");
+function renderProdMyTemplates(){
+  for(const kind of ["news","fun"]){
+    const box=$(kind==="news"?"newsMyTplBtns":"funMyTplBtns");if(!box)continue;
+    box.innerHTML="";
+    const list=loadStore("photoshop-"+kind+"-templates",[]);
+    const sub=box.previousElementSibling;
+    if(sub&&sub.classList&&sub.classList.contains("ts-sub2"))sub.style.display=list.length?"":"none";
+    box.style.display=list.length?"":"none";
+    if(!list.length){continue;}
+    list.slice(-18).forEach(t=>{
+      const b=document.createElement("button");b.type="button";
+      b.textContent=(t.converted?"⟳ ":"")+(t.name||"내 템플릿");
+      if(t.converted)b.classList.add("conv");
+      b.title=(t.converted?"변환 템플릿 · ":"내 템플릿 · ")+(t.name||"")+" — 누르면 편집기로 불러옵니다";
+      b.addEventListener("click",()=>loadMyTemplateToEditor(kind,t));box.appendChild(b);
+    });
   }
 }
-function applyShapePreset(shape){
-  const i=state.cgCursor||0,scene=state.scenes[i];
-  if(!scene||scene.type!=="news"){toast("먼저 목록에서 뉴스자막 페이지를 선택하세요");return;}
-  state.sel="cg";
-  updateSceneField(i,"nShape",shape);
-  renderScenes();
-  const nm=(SHAPE_PRESETS.find(s=>s[0]===shape)||[,""])[1];
-  toast("모양 프리셋 적용 — "+nm);
-}
-function applyPaletteColor(hex){
-  const i=state.cgCursor||0,scene=state.scenes[i];
-  if(!scene){toast("페이지를 먼저 추가하세요");return;}
-  const map={news:"nAccent",scroll:"scBg",fun:"fFill",thumb:"tAccent"};
-  const field=map[scene.type];
-  if(!field){toast("이 페이지에는 색상을 적용할 수 없습니다");return;}
-  updateSceneField(i,field,hex);
-  renderScenes();drawCgPvw(true);
-  toast("컬러 적용: "+hex);
+function loadMyTemplateToEditor(kind,t){
+  if(!t)return;
+  state.editingScene=-1;state.quickLoaded=-1;
+  if(kind==="news"){
+    setNewsMode("news");
+    state.newsTpl=t.tpl||"ubc";renderTplButtons("newsTpl",NEWS_TEMPLATES,state.newsTpl);
+    const base={nLogo:"UBC",nLabel:"",nTitle:t.name||"제목을 입력하세요",nSub:"",nName:"",nRole:"",
+      nAccent:"#0b4ea2",nSize:"64",nShape:"lower",nFont:"Pretendard",nTrans:true,nPhoto:false,nBug:true,nBg:"",nPosX:"50",nPosY:"80"};
+    const fields=Object.assign(base,t.fields||{});
+    applyFields(fields);
+    if(fields.nBg)loadBgImage(fields.nBg);
+  }else{
+    state.funTpl=t.tpl||"runningman";renderTplButtons("funTpl",FUN_TEMPLATES,state.funTpl);
+    const base={fText:t.name||"자막",fSize:"150",fStroke:"18",fFill:"#ffe600",fLine:"#111111",fX:"50",fY:"78",fRot:"-3",fPhoto:false,fFont:"Black Han Sans",fBg:""};
+    const fields=Object.assign(base,t.fields||{});
+    applyFields(fields);
+    if(fields.fBg)loadBgImage(fields.fBg);
+  }
+  syncProdValLabels();markShapePreset();drawAll();renderProdLists();
+  toast("템플릿 '"+((t.name||"").trim())+"'을 편집기로 불러왔습니다 — 고치고 [새 페이지로 목록 추가]를 누르세요");
 }
 
+/* ---------- v1.6.1 제작 탭 왼쪽: 방송송출 목록(페이지 목록) — 누르면 편집기로 불러오기 ---------- */
+function renderProdLists(){
+  for(const [id,cid] of [["newsSceneList","newsListCount"],["funSceneList","funListCount"]]){
+    const box=$(id);if(!box)continue;
+    box.innerHTML="";
+    const cnt=$(cid);if(cnt)cnt.textContent=state.scenes.length+"장";
+    if(!state.scenes.length){
+      const e=document.createElement("p");e.className="hint";
+      e.style.cssText="display:block;margin:4px 0;font-size:11.5px";
+      e.textContent="아직 페이지가 없습니다. 템플릿을 고르고 [새 페이지로 목록 추가]를 누르세요.";
+      box.appendChild(e);continue;
+    }
+    state.scenes.forEach((scene,i)=>{
+      const row=document.createElement("div");
+      const on=state.prodEditing&&state.prodEditing.index===i;
+      row.className="prow"+(on?" on":"");
+      row.dataset.i=i;row.title=(i+1)+"번 · "+sceneTitle(scene)+" — 누르면 이 편집기로 불러옵니다";
+      const num=document.createElement("b");num.textContent=String(i+1).padStart(3,"0");
+      const title=document.createElement("span");title.className="ptitle";title.textContent=sceneTitle(scene);
+      const kind=document.createElement("span");kind.className="pkind";kind.textContent=SCENE_DEFS[scene.type].label;
+      row.append(num,title,kind);
+      row.addEventListener("click",()=>loadSceneIntoProd(i));
+      box.appendChild(row);
+    });
+    const onRow=box.querySelector(".prow.on");if(onRow)onRow.scrollIntoView({block:"nearest"});
+  }
+  updateProdEditUI();
+}
+function updateProdEditUI(){
+  const pe=state.prodEditing;
+  const scene=pe?state.scenes[pe.index]:null;
+  const label=scene?((pe.index+1)+"번 항목 편집 중 · "+sceneTitle(scene)):"목록에서 편집할 페이지를 누르세요";
+  for(const [st,btn] of [["newsProdStatus","btnNewsUpdate"],["funProdStatus","btnFunUpdate"]]){
+    const s=$(st),b=$(btn);
+    if(s)s.textContent=label;
+    if(b)b.disabled=!scene;
+  }
+}
+function loadSceneIntoProd(i){
+  const scene=state.scenes[i];if(!scene){toast("불러올 페이지가 없습니다");return;}
+  state.editingScene=-1;state.quickLoaded=-1;
+  const tab=scene.type==="fun"?"fun":scene.type==="thumb"?"thumb":"news";
+  if(scene.type==="news")setNewsMode("news");
+  applyScene(scene);
+  if(scene.type==="scroll"){
+    state.scrollTpl=scene.tpl||"scroll_lower";
+    setNewsMode("scroll");
+    prodScrollFill(Object.assign(scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl)),scene.fields||{}));
+    markScrollTplButtons(state.scrollTpl);
+  }
+  state.prodEditing={index:i,type:scene.type};
+  if(!$("page-"+tab).classList.contains("on"))openPage(tab);
+  syncProdValLabels();markShapePreset();drawAll();renderProdLists();
+  toast((i+1)+"번 페이지를 편집기로 불러왔습니다 — 고친 뒤 [목록 항목 수정 저장]");
+}
+function updateProdScene(){
+  const pe=state.prodEditing;
+  if(!pe||!state.scenes[pe.index]){toast("먼저 왼쪽 목록에서 편집할 페이지를 누르세요");return;}
+  const i=pe.index,prev=state.scenes[i],type=pe.type;
+  let snap;
+  if(type==="scroll")snap={type:"scroll",tpl:state.scrollTpl||"scroll_lower",fields:collectProdScrollFields()};
+  else snap=snapshotScene(type);
+  if(prev.layout)snap.layout=prev.layout;
+  if(prev.cue)snap.cue=prev.cue;
+  state.scenes[i]=snap;persistScenes();renderScenes();drawCgPvw(true);
+  toast((i+1)+"번 목록 항목을 수정 저장했습니다 — "+sceneTitle(snap));
+}
+function addProdScrollScene(){
+  if(state.scenes.length>=SCENE_MAX){toast("장면을 더 추가할 수 없습니다");return;}
+  const scene={type:"scroll",tpl:state.scrollTpl||"scroll_lower",fields:collectProdScrollFields()};
+  state.scenes.push(scene);
+  const i=state.scenes.length-1;
+  state.editingScene=-1;state.quickLoaded=-1;
+  state.prodEditing={index:i,type:"scroll"};
+  persistScenes();renderScenes();drawCgPvw(true);
+  toast("↔ 방송송출 "+(i+1)+"번 페이지로 추가했습니다 — 계속 고치면 [목록 항목 수정 저장]으로 반영하세요");
+}
 /* ---------- 템플릿 변환 추가 (파이널컷 .moti/.zip · 다빈치 .setting/.drfx · 프리미어 .mogrt · 자막틀 PNG/JPG) ---------- */
 let tplConvertTarget="news";
 async function convertTemplateFile(file,kind){
@@ -2455,7 +2579,7 @@ async function convertTemplateFile(file,kind){
     let nm=tpl.name||baseName(file.name),n=2;
     while(list.some(x=>x.name===nm)){nm=baseName(file.name)+" ("+(n++)+")";}
     const snap={name:nm,tpl:tpl.tpl||(kind==="news"?"ubc":"runningman"),fields:tpl.fields||{},converted:true,source:tpl.source||""};
-    list.push(snap);saveStore(key,list);refreshMyTpl(kind);renderBcastMyTemplates();
+    list.push(snap);saveStore(key,list);refreshMyTpl(kind);renderProdMyTemplates();
     if(snap.fields.nBg)loadBgImage(snap.fields.nBg);
     if(snap.fields.fBg)loadBgImage(snap.fields.fBg);
     toast("내 템플릿으로 변환 완료: "+nm+(tpl.note?" · "+tpl.note:""));
@@ -2479,7 +2603,36 @@ function sendCutTo(target){
 function initTornadoUI(){
   refreshFontSelects();
   bindAttrInputs();
-  renderBcastRight();
+  renderProdTemplates();
+  if($("btnNewsUpdate"))$("btnNewsUpdate").addEventListener("click",updateProdScene);
+  if($("btnFunUpdate"))$("btnFunUpdate").addEventListener("click",updateProdScene);
+  if($("btnNewsScrollScene"))$("btnNewsScrollScene").addEventListener("click",addProdScrollScene);
+  if($("newsModeTabs"))$("newsModeTabs").addEventListener("click",e=>{
+    const b=e.target.closest("button[data-mode]");if(!b)return;
+    if(b.dataset.mode==="scroll"){setNewsMode("scroll");markScrollTplButtons(state.scrollTpl);}
+    else setNewsMode("news");
+    drawAll();
+  });
+  ["nsLabel","nsText","nsSpeed","nsDir","nsSize","nsAccent","nsBg","nsColor"].forEach(id=>{
+    const el=$(id);if(el)el.addEventListener("input",()=>{syncProdValLabels();drawNews();});
+  });
+  if($("nShape"))$("nShape").addEventListener("input",markShapePreset);
+  prodScrollFill(scrollFieldsFromTemplate(SCROLL_TEMPLATES[0]));
+  setNewsMode("news");
+  syncProdValLabels();
+  renderProdLists();
+  (function scrollProdAnim(){
+    let last=0;
+    function tick(t){
+      if(t-last>33){
+        last=t;
+        if(state.newsEdit==="scroll"&&$("page-news").classList.contains("on")&&$("cvNews"))
+          drawScrollScene($("cvNews"),performance.now(),{fields:prodScrollPreview()});
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  })();
   const vl=$("btnViewList"),vt=$("btnViewThumb");
   const setView=v=>{
     state.sceneView=v;
@@ -2506,7 +2659,7 @@ function initTornadoUI(){
     const files=[...e.target.files];e.target.value="";if(files.length)addUserFontFiles(files);
   });
   document.querySelectorAll(".btnTplConvert").forEach(b=>b.addEventListener("click",()=>{
-    tplConvertTarget=b.dataset.kind||($("tplConvertKind")?$("tplConvertKind").value:"news");
+    tplConvertTarget=b.dataset.kind||"news";
     $("tplConvertFile").click();
   }));
   if($("tplConvertFile"))$("tplConvertFile").addEventListener("change",async e=>{
