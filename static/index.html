@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhotoShop — 방송용 이미지 편집기</title>
+<style>
+:root{--bg:#eef2f7;--card:#fff;--ink:#14213d;--muted:#5b6b82;--line:#d7e0ec;--blue:#1769d6;--blue2:#0d4fa8;--red:#d92d20;--green:#12805c;--yellow:#f5b301;--radius:14px}
+*{box-sizing:border-box}body{margin:0;font-family:"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px}
+header{display:flex;align-items:center;gap:14px;padding:12px 18px 0;flex-wrap:wrap}
+.logo{font-size:26px;font-weight:900;letter-spacing:-.5px}.logo b{color:var(--blue)}
+.sub{color:var(--muted);font-size:14px}.maker{margin-left:auto;color:var(--muted);font-size:13px}
+nav{display:flex;gap:8px;padding:12px 18px 0;flex-wrap:wrap}
+nav button{font:inherit;font-weight:800;font-size:17px;padding:12px 22px;border:2px solid var(--line);border-bottom:none;border-radius:12px 12px 0 0;background:#dde6f2;color:var(--muted);cursor:pointer;min-height:48px}
+nav button.on{background:var(--card);color:var(--ink);border-color:var(--line)}
+nav button:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9ec5ff;outline-offset:2px}
+main{margin:0 18px 18px;background:var(--card);border:2px solid var(--line);border-radius:0 var(--radius) var(--radius) var(--radius);padding:16px}
+.page{display:none}.page.on{display:block}
+.layout{display:grid;grid-template-columns:360px 1fr;gap:16px;align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.panel{border:1.5px solid var(--line);border-radius:var(--radius);padding:14px;background:#fbfcfe}
+.panel h3{margin:2px 0 10px;font-size:17px}.panel h3:not(:first-child){margin-top:18px}
+label{display:block;font-size:14px;font-weight:700;color:var(--muted);margin:10px 0 4px}
+input[type=text],textarea,select{width:100%;font:inherit;padding:10px;border:1.5px solid var(--line);border-radius:10px;background:#fff}
+textarea{resize:vertical;min-height:64px}
+input[type=range]{width:100%;height:32px}
+input[type=color]{width:64px;height:40px;border:1.5px solid var(--line);border-radius:10px;background:#fff;padding:2px;vertical-align:middle}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.row>.fix{flex:0 0 auto}
+button.act{font:inherit;font-weight:800;padding:12px 16px;border-radius:11px;border:2px solid var(--blue);background:var(--blue);color:#fff;cursor:pointer;min-height:48px}
+button.act:hover{background:var(--blue2)}button.ghost{background:#fff;color:var(--blue)}
+button.warn{background:#fff;color:var(--red);border-color:#f0b8b3}
+button.big{width:100%;font-size:18px;padding:15px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.drop{border:2.5px dashed #a9c2e2;border-radius:var(--radius);padding:22px 12px;text-align:center;color:var(--muted);font-weight:700;background:#f4f8ff;cursor:pointer}
+.drop.over{border-color:var(--blue);background:#e3efff;color:var(--blue2)}
+.stage{border:1.5px solid var(--line);border-radius:var(--radius);padding:12px;background:#fff;min-height:420px;display:flex;flex-direction:column;gap:10px}
+.stage .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:14px;font-weight:700}
+canvas.view{max-width:100%;height:auto;margin:auto;border-radius:8px;box-shadow:0 2px 14px rgba(20,33,61,.16);
+ background:repeating-conic-gradient(#d9dee7 0% 25%,#f4f6fa 0% 50%) 0 0/22px 22px;touch-action:none}
+canvas.darkbg{background:#222}
+.hint{font-size:13.5px;color:var(--muted);line-height:1.55}
+.val{font-weight:900;color:var(--blue2);min-width:52px;text-align:right}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.presets button{font:inherit;font-weight:800;padding:12px 8px;border-radius:11px;border:2px solid var(--line);background:#fff;cursor:pointer;min-height:48px}
+.presets button.on{border-color:var(--blue);background:#e8f1fe;color:var(--blue2)}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches button{width:44px;height:44px;border-radius:11px;border:2.5px solid var(--line);cursor:pointer;padding:0}
+.swatches button.on{border-color:var(--ink);transform:scale(1.07)}
+.chk{display:flex;align-items:center;gap:9px;font-weight:700;color:var(--ink);font-size:15px;margin:12px 0}
+.chk input{width:22px;height:22px}
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:#14213d;color:#fff;font-weight:800;padding:13px 22px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;z-index:9;max-width:92vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Photo<b>Shop</b></div>
+  <div class="sub">누끼 · 변환 · 여권사진 · 방송 자막</div>
+  <div class="maker">제작: Jang Juyoung · v1.0.0</div>
+</header>
+<nav id="tabs">
+  <button data-page="cut" class="on">✂ 누끼 · 변환</button>
+  <button data-page="passport">🪪 여권사진</button>
+  <button data-page="news">📰 뉴스자막</button>
+  <button data-page="fun">🎉 예능자막</button>
+  <button data-page="thumb">🖼 썸네일</button>
+</nav>
+<main>
+
+<!-- ============ 누끼 · 변환 ============ -->
+<section class="page on" id="page-cut">
+ <div class="layout">
+  <div class="panel">
+    <h3>1. 사진 열기</h3>
+    <div class="drop" id="dropCut">여기에 사진을 끌어다 놓거나<br>눌러서 파일 고르기<br><span class="hint">PNG · JPG · WEBP · BMP · TGA</span></div>
+    <input type="file" id="fileCut" accept="image/*,.tga" hidden>
+    <h3>2. 누끼 따기 (배경 지우기)</h3>
+    <p class="hint">미리보기에서 <b>지울 배경을 클릭</b>하세요. 그 색과 비슷한 부분이 투명해집니다.</p>
+    <label>허용 범위 <span class="val" id="tolVal">32</span></label>
+    <input type="range" id="tol" min="0" max="100" value="32">
+    <label>가장자리 부드럽게 <span class="val" id="feaVal">12</span></label>
+    <input type="range" id="fea" min="0" max="60" value="12">
+    <label class="chk"><input type="checkbox" id="contig" checked> 클릭한 곳과 이어진 배경만 지우기</label>
+    <div class="row">
+      <button class="act ghost" id="btnUndo">↩ 되돌리기</button>
+      <button class="act ghost" id="btnReset">원본으로</button>
+    </div>
+    <h3>3. 배경 채우기 (선택)</h3>
+    <div class="swatches" id="bgSwatches">
+      <button data-bg="transparent" title="투명" style="background:repeating-conic-gradient(#c9d2df 0% 25%,#fff 0% 50%) 0 0/14px 14px"></button>
+      <button data-bg="#ffffff" title="흰색" style="background:#fff"></button>
+      <button data-bg="#000000" title="검정" style="background:#000"></button>
+      <button data-bg="#2456c8" title="파랑" style="background:#2456c8"></button>
+      <button data-bg="#00b140" title="크로마 그린" style="background:#00b140"></button>
+      <button data-bg="#0047bb" title="크로마 블루" style="background:#0047bb"></button>
+    </div>
+    <h3>4. 저장 · 변환</h3>
+    <label>크기 (가로 px, 비우면 원본)</label>
+    <div class="row"><input type="text" id="outW" inputmode="numeric" placeholder="예: 1920"><span class="fix hint" id="sizeInfo"></span></div>
+    <label>파일 형식</label>
+    <select id="fmt"><option value="png">PNG (투명 유지)</option><option value="tga">TGA (투명 유지 · 방송 CG용)</option><option value="jpeg">JPG</option><option value="webp">WEBP</option></select>
+    <button class="act big" id="btnSaveCut" style="margin-top:12px">💾 저장하기</button>
+    <h3>여러 장 한꺼번에 변환</h3>
+    <p class="hint">고른 파일들을 위 형식으로 바꿔 차례로 내려받습니다.</p>
+    <button class="act ghost big" id="btnBatch">파일 여러 개 골라 변환</button>
+    <input type="file" id="fileBatch" accept="image/*,.tga" multiple hidden>
+  </div>
+  <div class="stage">
+    <div class="bar"><span id="cutInfo">사진을 열어 주세요</span><span style="margin-left:auto" class="hint">체커무늬 = 투명</span></div>
+    <canvas class="view" id="cvCut" width="960" height="540"></canvas>
+  </div>
+ </div>
+</section>
+
+<!-- ============ 여권사진 ============ -->
+<section class="page" id="page-passport">
+ <div class="layout">
+  <div class="panel">
+    <h3>1. 사진 열기</h3>
+    <div class="drop" id="dropPass">사진 끌어다 놓기 / 눌러서 고르기</div>
+    <input type="file" id="filePass" accept="image/*,.tga" hidden>
+    <p class="hint">누끼 탭에서 연 사진이 있으면 그대로 씁니다. 사진을 <b>끌어서</b> 위치를 맞추고, 얼굴이 안내선 안에 오게 하세요.</p>
+    <label>확대 <span class="val" id="zoomVal">100%</span></label>
+    <input type="range" id="zoom" min="30" max="300" value="100">
+    <label>기울기 <span class="val" id="rotVal">0°</span></label>
+    <input type="range" id="rot" min="-15" max="15" step="0.5" value="0">
+    <h3>2. 배경색</h3>
+    <div class="swatches" id="passBg">
+      <button data-bg="#ffffff" title="흰색" style="background:#fff"></button>
+      <button data-bg="#eaf2fb" title="연한 파랑" style="background:#eaf2fb"></button>
+      <button data-bg="#cfe0f4" title="파랑" style="background:#cfe0f4"></button>
+      <button data-bg="#f2f2f2" title="연회색" style="background:#f2f2f2"></button>
+    </div>
+    <p class="hint">배경이 복잡하면 먼저 누끼 탭에서 배경을 지운 뒤 오세요. 투명 부분에 이 색이 깔립니다.</p>
+    <h3>3. 저장</h3>
+    <button class="act big" id="btnPassOne">🪪 여권사진 1장 저장 (35×45mm)</button>
+    <button class="act ghost big" id="btnPassSheet" style="margin-top:8px">🖨 인화용 4×6인치 8장 배열 저장</button>
+    <p class="hint">413×531px (300dpi). 실제 제출 규정은 발급 기관 안내를 꼭 확인하세요.</p>
+  </div>
+  <div class="stage">
+    <div class="bar"><span>여권사진 미리보기 (35×45mm)</span></div>
+    <canvas class="view" id="cvPass" width="413" height="531" style="width:min(413px,90%)"></canvas>
+  </div>
+ </div>
+</section>
+
+<!-- ============ 뉴스자막 ============ -->
+<section class="page" id="page-news">
+ <div class="layout">
+  <div class="panel">
+    <h3>템플릿</h3>
+    <div class="presets" id="newsTpl">
+      <button data-tpl="ubc" class="on">UBC 방송자막</button>
+      <button data-tpl="lower">기본 하단바</button>
+      <button data-tpl="breaking">속보</button>
+      <button data-tpl="name">이름자막</button>
+      <button data-tpl="interview">인터뷰</button>
+      <button data-tpl="info">정보 박스</button>
+    </div>
+    <label>방송사 / 로고 글자</label><input type="text" id="nLogo" value="UBC">
+    <label>라벨 (예: 속보, 단독, 현장)</label><input type="text" id="nLabel" value="단독">
+    <label>제목</label><textarea id="nTitle">제목을 입력하세요</textarea>
+    <label>부제</label><input type="text" id="nSub" value="부제를 입력하세요">
+    <div class="row"><div><label>이름</label><input type="text" id="nName" value="홍길동"></div>
+    <div><label>직함</label><input type="text" id="nRole" value="기자"></div></div>
+    <label>강조 색</label>
+    <div class="row"><input type="color" id="nAccent" value="#0b4ea2" class="fix">
+      <div class="swatches" id="nSwatches">
+        <button data-c="#0b4ea2" style="background:#0b4ea2" title="UBC 파랑"></button>
+        <button data-c="#d92d20" style="background:#d92d20" title="빨강"></button>
+        <button data-c="#12805c" style="background:#12805c" title="초록"></button>
+        <button data-c="#f5b301" style="background:#f5b301" title="노랑"></button>
+        <button data-c="#14213d" style="background:#14213d" title="남색"></button>
+      </div></div>
+    <label>제목 크기 <span class="val" id="nSizeVal">64</span></label>
+    <input type="range" id="nSize" min="36" max="110" value="64">
+    <label class="chk"><input type="checkbox" id="nTrans" checked> 배경 투명하게 저장 (CG용)</label>
+    <label class="chk"><input type="checkbox" id="nPhoto"> 연 사진을 배경으로 깔기 (미리보기·저장)</label>
+    <h3>저장 (1920×1080)</h3>
+    <div class="row">
+      <button class="act" id="btnNewsPng">PNG 저장</button>
+      <button class="act ghost" id="btnNewsTga">TGA 저장</button>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="bar"><span>뉴스자막 미리보기 · 1920×1080</span><span class="hint" style="margin-left:auto">체커무늬 = 투명 (영상 위에 얹는 CG)</span></div>
+    <canvas class="view" id="cvNews" width="1920" height="1080"></canvas>
+  </div>
+ </div>
+</section>
+
+<!-- ============ 예능자막 ============ -->
+<section class="page" id="page-fun">
+ <div class="layout">
+  <div class="panel">
+    <h3>스타일</h3>
+    <div class="presets" id="funTpl">
+      <button data-tpl="pop" class="on">노랑 팝</button>
+      <button data-tpl="bubble">말풍선</button>
+      <button data-tpl="shock">충격 빨강</button>
+      <button data-tpl="cute">분홍 귀염</button>
+      <button data-tpl="clean">흰색 깔끔</button>
+      <button data-tpl="neon">네온</button>
+    </div>
+    <label>자막 글자 (줄바꿈 가능)</label><textarea id="fText">대박!
+이게 된다고?</textarea>
+    <label>글자 크기 <span class="val" id="fSizeVal">150</span></label>
+    <input type="range" id="fSize" min="60" max="280" value="150">
+    <label>테두리 두께 <span class="val" id="fStrokeVal">18</span></label>
+    <input type="range" id="fStroke" min="0" max="40" value="18">
+    <div class="row"><div><label>글자색</label><input type="color" id="fFill" value="#ffe600"></div>
+    <div><label>테두리색</label><input type="color" id="fLine" value="#111111"></div></div>
+    <label>가로 위치 <span class="val" id="fXVal">50%</span></label>
+    <input type="range" id="fX" min="5" max="95" value="50">
+    <label>세로 위치 <span class="val" id="fYVal">78%</span></label>
+    <input type="range" id="fY" min="5" max="95" value="78">
+    <label>기울기 <span class="val" id="fRotVal">-3°</span></label>
+    <input type="range" id="fRot" min="-20" max="20" value="-3">
+    <label class="chk"><input type="checkbox" id="fPhoto"> 연 사진을 배경으로 깔기</label>
+    <h3>저장 (1920×1080 투명)</h3>
+    <div class="row">
+      <button class="act" id="btnFunPng">PNG 저장</button>
+      <button class="act ghost" id="btnFunTga">TGA 저장</button>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="bar"><span>예능자막 미리보기 · 1920×1080</span><span class="hint" style="margin-left:auto">저장은 투명 배경</span></div>
+    <canvas class="view darkbg" id="cvFun" width="1920" height="1080"></canvas>
+  </div>
+ </div>
+</section>
+
+<!-- ============ 썸네일 ============ -->
+<section class="page" id="page-thumb">
+ <div class="layout">
+  <div class="panel">
+    <h3>1. 배경 사진</h3>
+    <div class="drop" id="dropThumb">사진 끌어다 놓기 / 눌러서 고르기</div>
+    <input type="file" id="fileThumb" accept="image/*,.tga" hidden>
+    <p class="hint">누끼 탭에서 연 사진도 씁니다. 사진은 <b>끌어서</b> 위치 조정, 아래 슬라이더로 확대.</p>
+    <label>사진 확대 <span class="val" id="tZoomVal">100%</span></label>
+    <input type="range" id="tZoom" min="40" max="300" value="100">
+    <label>어둡게 (글자 잘 보이게) <span class="val" id="tDimVal">35%</span></label>
+    <input type="range" id="tDim" min="0" max="80" value="35">
+    <h3>2. 글자</h3>
+    <label>큰 제목 (줄바꿈 가능)</label><textarea id="tTitle">이것만 알면
+끝납니다</textarea>
+    <label>작은 글자 / 배지</label><input type="text" id="tBadge" value="UBC">
+    <label>제목 크기 <span class="val" id="tSizeVal">150</span></label>
+    <input type="range" id="tSize" min="70" max="240" value="150">
+    <div class="row"><div><label>글자색</label><input type="color" id="tFill" value="#ffffff"></div>
+    <div><label>강조색 (배지)</label><input type="color" id="tAccent" value="#f5b301"></div></div>
+    <label>글자 위치</label>
+    <div class="presets" id="tPos">
+      <button data-pos="left" class="on">왼쪽</button><button data-pos="center">가운데</button>
+      <button data-pos="bottom">아래</button><button data-pos="right">오른쪽</button>
+    </div>
+    <h3>3. 저장</h3>
+    <button class="act big" id="btnThumb">🖼 썸네일 저장 (1280×720 JPG)</button>
+    <button class="act ghost big" id="btnThumbPng" style="margin-top:8px">PNG로 저장</button>
+  </div>
+  <div class="stage">
+    <div class="bar"><span>썸네일 미리보기 · 1280×720 (유튜브)</span></div>
+    <canvas class="view" id="cvThumb" width="1280" height="720"></canvas>
+  </div>
+ </div>
+</section>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let toastTimer=null;
+function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2600);}
+function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
+function baseName(name){return (name||"image").replace(/\.[^.]+$/,"")||"image";}
+
+/* CORE START - 순수 함수 (테스트 대상) */
+function encodeTGA(data,w,h){
+  const out=new Uint8Array(18+w*h*4);
+  out[2]=2; // uncompressed true-color
+  out[12]=w&255;out[13]=(w>>8)&255;out[14]=h&255;out[15]=(h>>8)&255;
+  out[16]=32;out[17]=0x28; // 32bpp, top-left origin + 8 alpha bits
+  for(let i=0;i<w*h;i++){const s=i*4,d=18+i*4;
+    out[d]=data[s+2];out[d+1]=data[s+1];out[d+2]=data[s];out[d+3]=data[s+3];}
+  return out;
+}
+function decodeTGA(bytes){
+  if(bytes.length<18)throw new Error("TGA 파일이 아닙니다");
+  const idLen=bytes[0],type=bytes[2];
+  const w=bytes[12]|(bytes[13]<<8),h=bytes[14]|(bytes[15]<<8),bpp=bytes[16];
+  const desc=bytes[17],topOrigin=(desc&0x20)!==0;
+  if(!w||!h||(bpp!==24&&bpp!==32&&bpp!==8))throw new Error("지원하지 않는 TGA 형식입니다");
+  let off=18+idLen;
+  if(bytes[1]===1){const cmapLen=bytes[5]|(bytes[6]<<8),cmapBits=bytes[7];off+=cmapLen*Math.ceil(cmapBits/8);}
+  const px=bpp/8,out=new Uint8ClampedArray(w*h*4);
+  const put=(idx,p)=>{let r,g,b,a=255;
+    if(bpp===8){r=g=b=p[0];}else{b=p[0];g=p[1];r=p[2];if(bpp===32)a=p[3];}
+    out[idx*4]=r;out[idx*4+1]=g;out[idx*4+2]=b;out[idx*4+3]=a;};
+  const rowOf=i=>{const y=Math.floor(i/w);return topOrigin?y:(h-1-y);};
+  if(type===2||type===3){
+    for(let i=0;i<w*h;i++){const y=rowOf(i),x=i%w;put(y*w+x,bytes.subarray(off+i*px,off+i*px+px));}
+  }else if(type===10||type===11){
+    let i=0;
+    while(i<w*h&&off<bytes.length){
+      const head=bytes[off++],count=(head&0x7f)+1;
+      if(head&0x80){const p=bytes.subarray(off,off+px);off+=px;
+        for(let k=0;k<count&&i<w*h;k++,i++){const y=rowOf(i);put(y*w+(i%w),p);}}
+      else{for(let k=0;k<count&&i<w*h;k++,i++){const y=rowOf(i);put(y*w+(i%w),bytes.subarray(off,off+px));off+=px;}}
+    }
+  }else throw new Error("지원하지 않는 TGA 형식입니다");
+  return {data:out,width:w,height:h};
+}
+function colorDist(data,i,t){
+  const dr=data[i]-t[0],dg=data[i+1]-t[1],db=data[i+2]-t[2];
+  return Math.sqrt(dr*dr+dg*dg+db*db);
+}
+/* target 색과 비슷한 픽셀을 투명하게. tol/feather: 0~255 거리 기준.
+   contiguous면 seed에서 이어진 영역만, 아니면 전체. */
+function removeColor(data,w,h,target,tol,feather,contiguous,seedX,seedY){
+  const limit=tol+feather;
+  const apply=i=>{
+    const d=colorDist(data,i*4,target);
+    if(d>=limit)return false;
+    const keep=feather>0?Math.max(0,(d-tol)/feather):0;
+    data[i*4+3]=Math.round(data[i*4+3]*keep);
+    return d<=limit;
+  };
+  if(!contiguous){for(let i=0;i<w*h;i++)apply(i);return data;}
+  const seen=new Uint8Array(w*h),stack=[seedY*w+seedX];
+  seen[stack[0]]=1;
+  while(stack.length){
+    const i=stack.pop();
+    if(!apply(i))continue;
+    const x=i%w,y=(i/w)|0;
+    const nb=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]];
+    for(const [nx,ny] of nb){
+      if(nx<0||ny<0||nx>=w||ny>=h)continue;
+      const j=ny*w+nx;
+      if(!seen[j]){seen[j]=1;stack.push(j);}
+    }
+  }
+  return data;
+}
+/* CORE END */
+</script>
+<script src="app.js"></script>
+</body>
+</html>
