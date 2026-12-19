@@ -430,7 +430,7 @@ body[data-monitor="small"] .tb-keys{display:none}
 .t-center .monitor .mbar .mname{color:#93a2b5;font-weight:700;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .t-center .monitor.pvw .mbar{color:#4bd69b}
 .t-center .monitor.pgm .mbar{color:#ff6b6b}
-.t-center .monitor canvas.view{display:block;width:100%;height:auto;aspect-ratio:16/9;max-width:100%;max-height:calc(100% - 2px);object-fit:contain;border-radius:8px;border:2px solid #3a4553;background:#0b0f15;box-shadow:0 6px 22px rgba(0,0,0,.45);cursor:grab;touch-action:none}
+.t-center .monitor canvas.view{display:block;width:100%;height:auto;aspect-ratio:16/9;max-width:100%;max-height:calc(100% - 2px);object-fit:contain;margin:0 auto;box-sizing:border-box;border-radius:8px;border:2px solid #3a4553;background:#0b0f15;box-shadow:0 6px 22px rgba(0,0,0,.45);cursor:grab;touch-action:none}
 .t-center .monitor.pvw canvas.view{border-color:#2f9e68}
 .t-center .monitor.pgm canvas.view{border-color:#d64242}
 .t-center .monitor.pgm canvas.view{cursor:default}
@@ -463,7 +463,7 @@ body[data-monitor="small"] .tb-keys{display:none}
 .rp-tools select{font:inherit;font-size:10px;font-weight:700;height:24px;padding:0 3px;border-radius:5px;background:#111820;color:#dfe8f3;border:1px solid #3b4757}
 
 /* ---------- 아래쪽: 급한 수정 · Attributes · 설정 탭 ---------- */
-.t-bottom .tb-block{min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column;border:1px solid #333e4b;border-radius:8px;padding:4px 7px 5px;background:#1a2027}
+.t-bottom .tb-block{min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;border:1px solid #333e4b;border-radius:8px;padding:4px 7px 5px;background:#1a2027}
 .tb-head{font-size:10.5px;font-weight:900;color:#7fd0ff;letter-spacing:.02em;display:flex;gap:6px;align-items:center;white-space:nowrap;flex:0 0 auto}
 .tb-head .aname,.qhead .qname{color:#fff;font-size:10.5px;font-weight:800;background:#2a3646;padding:1px 6px;border-radius:99px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
 .t-bottom .qhead{font-size:11.5px;font-weight:900;color:#ffd166;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;flex:0 0 auto}
@@ -1221,12 +1221,145 @@ body[data-monitor="small"] .attr-palette button{width:20px;height:20px;border-ra
 body[data-monitor="small"] .tb-mini-hint{display:none}
 body[data-monitor="small"] .color-target{flex:0 0 auto}
 
+/* =====================================================================
+   v1.6.3: 낮은 창(Windows DPI 125~200% 축소 뷰포트 등) 보정 · 목록 불러오기 확인창
+   ===================================================================== */
+.list-load-mask{position:fixed;inset:0;z-index:70;background:rgba(8,13,22,.62);display:flex;align-items:center;justify-content:center;padding:18px}
+.list-load-mask[hidden]{display:none}
+.list-load-card{background:#1d242e;color:#e8eef5;border:1px solid #48576b;border-radius:14px;padding:18px 22px;max-width:min(560px,92vw);width:100%;box-shadow:0 18px 54px rgba(0,0,0,.55)}
+.list-load-card h3{margin:0 0 10px;font-size:19px;color:#fff}
+.list-load-card p{margin:0 0 16px;font-size:14px;line-height:1.65;color:#c6d3e3}
+.list-load-card p b{color:#8fd0ff}
+.list-load-btns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.list-load-btns .act{min-height:42px;padding:8px 16px;font-size:15px;border-radius:10px;cursor:pointer}
+.list-load-btns .act.warn{background:#5a1f1a;border-color:#e0524a;color:#fff}
+.list-load-btns .act.ghost{background:#26303c;border-color:#4a5b72;color:#dbe8f7}
+/* 낮은 창에서 머리글·탭·툴바를 줄여 방송송출 PVW/PGM 영역을 확보 */
+@media(max-height:980px){
+  header{min-height:40px!important;padding:4px 22px 2px!important}
+  .logo{font-size:26px!important}
+  .maker{font-size:13px!important}
+  .maker button{min-height:32px!important;padding:4px 12px!important;font-size:13px!important}
+  nav{padding:4px 22px 0!important;gap:8px!important}
+  nav button{font-size:16px!important;padding:7px 18px!important;min-height:40px!important}
+  main{margin:0 16px 8px!important;padding:8px!important}
+  .t-toolbar{gap:6px!important;padding:0 8px!important}
+  .tbtn{height:34px!important;font-size:13px!important;padding:0 10px!important}
+  .tbtn.take{font-size:14px!important;padding:0 14px!important}
+  .tbtn.layer.bigfn{height:38px!important;min-width:100px!important;font-size:15px!important;padding:0 10px!important}
+  .tbtn.layer.bigfn kbd{font-size:12px!important;padding:2px 6px!important}
+  .t-toolbar select{height:34px!important;font-size:12px!important;max-width:126px!important}
+  .dlpill{font-size:11px!important;padding:5px 8px!important}
+  .tb-brand{font-size:14px!important}
+  .tb-brand .tb-sub{display:none!important}
+  .tb-keys{font-size:10.5px!important}
+  .layout.tornado{--tbarh:46px!important}
+  body[data-monitor="small"] .layout.tornado{--tbarh:42px!important}
+  .t-left .lp-head{flex-wrap:wrap!important;row-gap:2px!important}
+  .wbtn{font-size:9.5px!important;height:22px!important;padding:0 5px!important}
+  .viewtoggle button{font-size:10px!important;padding:2px 6px!important}
+  .layout.tornado>.bottombar{padding:5px 7px!important;gap:5px!important}
+  .t-bottom .tb-block{padding:3px 7px 4px!important}
+  .tb-head,.t-bottom .qhead{font-size:11px!important}
+  .tb-head .aname,.qhead .qname{font-size:10.5px!important;padding:1px 7px!important;max-width:170px!important}
+  .tb-mini-hint,.t-bottom .qhead .qhint{font-size:9.5px!important}
+  .t-bottom .qfields{gap:2px!important}
+  .t-bottom .qfield label{font-size:8.5px!important;margin-bottom:0!important}
+  .t-bottom .qfield input,.t-bottom .qfield textarea{height:24px!important;font-size:11px!important;padding:1px 6px!important}
+  .t-bottom .qfield textarea{height:26px!important}
+  .tb-block .tgl{height:24px!important;font-size:11px!important;padding:0 6px!important;gap:3px!important}
+  .tb-block .tgl b,.tb-block .tgl i{font-size:12px!important}
+  .tb-block .mini{height:24px!important;font-size:10.5px!important;padding:1px 7px!important}
+  .ctgt{height:22px!important;font-size:10px!important;padding:0 5px!important}
+  .tb-block .af{font-size:9px!important;gap:1px!important}
+  .tb-block .af input,.tb-block .af select{height:24px!important;font-size:11px!important;width:48px!important;padding:1px 4px!important}
+  .tb-block .af select{width:82px!important}
+  .tb-block .af select#attrFont{width:96px!important}
+  .tb-block .af.col input[type=color]{width:30px!important;height:24px!important}
+  .tb-block .af.pick input[type=color]{width:30px!important;height:24px!important}
+  .attr-palette{gap:2px!important}
+  .attr-palette button{width:18px!important;height:18px!important;border-width:1px!important}
+  .tb-block.attrs .attr-grid{gap:2px 4px!important;margin-top:2px!important}
+  .tb-block.settings .tb-head{margin-bottom:1px!important}
+  .stab-grid2,.tb-block.settings .stab-grid2{gap:1px 10px!important}
+  .stab .chk{font-size:11px!important;margin:1px 0 2px!important;gap:5px!important}
+  .stab .chk input{width:14px!important;height:14px!important}
+  .stab label{font-size:10px!important;margin:2px 0 1px!important}
+  .stab select,.stab input[type=text]{height:24px!important;font-size:11px!important;padding:2px 4px!important}
+  .stab .act{height:24px!important;font-size:10.5px!important;padding:1px 8px!important}
+  .stab .hint{font-size:9.5px!important;margin-top:1px!important;line-height:1.3!important}
+  .t-bottom .tb-block.settings .hint{display:none!important}
+  .stab .insel{font-size:10px!important}
+  .stab .insel select{height:24px!important;font-size:11px!important}
+  .stab input[type=range]{height:18px!important;width:110px!important}
+  .stab .val{font-size:10px!important;min-width:36px!important}
+  .keytag{font-size:9px!important;padding:0 5px!important}
+}
+@media(max-height:800px){
+  body[data-monitor="small"] .layout.tornado{--bcast-bottomh:250px!important}
+}
+@media(max-height:620px){
+  header{min-height:32px!important;padding:2px 16px 1px!important}
+  .logo{font-size:21px!important}
+  .maker{font-size:11.5px!important;gap:5px!important}
+  .maker button{min-height:26px!important;padding:2px 9px!important;font-size:11.5px!important}
+  nav{padding:2px 16px 0!important;gap:6px!important}
+  nav button{font-size:14px!important;padding:5px 12px!important;min-height:34px!important;border-radius:9px 9px 0 0!important}
+  main{margin:0 10px 5px!important;padding:6px!important;border-radius:0 10px 10px 10px!important}
+  .layout.tornado{--tbarh:40px!important;gap:5px!important;font-size:11px!important}
+  body[data-monitor="small"] .layout.tornado{--tbarh:38px!important;--bcast-bottomh:180px!important}
+  .t-toolbar{gap:4px!important;padding:0 6px!important}
+  .tbtn{height:28px!important;font-size:11px!important;padding:0 7px!important}
+  .tbtn.take{font-size:12px!important;padding:0 10px!important}
+  .tbtn.layer.bigfn{height:30px!important;min-width:74px!important;font-size:12px!important;padding:0 6px!important}
+  .tbtn.layer.bigfn kbd{font-size:10px!important;padding:1px 4px!important}
+  .tbtn.layer.bigfn .airchip{display:none!important}
+  .t-toolbar select{height:28px!important;font-size:10.5px!important;max-width:104px!important}
+  .dlpill{font-size:10px!important;padding:4px 6px!important}
+  .tb-brand{font-size:12px!important}
+  .tb-keys{display:none!important}
+  .t-bottom{padding:4px 5px!important;gap:5px!important}
+  .t-bottom .tb-block{padding:3px 5px!important}
+  .tb-head,.t-bottom .qhead{font-size:10px!important}
+  .t-bottom .qfield label{font-size:8.5px!important}
+  .t-bottom .qfield input,.t-bottom .qfield textarea{height:24px!important;font-size:11px!important}
+  .tb-block .af{font-size:8.5px!important}
+  .tb-block .af input,.tb-block .af select{height:24px!important;width:44px!important;font-size:10px!important}
+  .tb-block .af select{width:70px!important}
+  .tb-block .af select#attrFont{width:84px!important}
+  .tb-block .af.col input[type=color]{width:26px!important;height:24px!important}
+  .tb-block .tgl{height:24px!important;font-size:9.5px!important;padding:0 5px!important}
+  .tb-block .mini,.ctgt{height:24px!important;font-size:9.5px!important;padding:0 5px!important}
+  .attr-palette button{width:18px!important;height:18px!important}
+  .center-strip{font-size:9px!important;padding-top:2px!important}
+  .t-center .monitor .mbar{font-size:10.5px!important;min-height:16px!important}
+  .t-center .monitor .mbar .mname{font-size:10px!important}
+  .t-left{padding:5px 6px!important}
+  .t-left h3{font-size:11.5px!important}
+  .lp-hint{font-size:9px!important;margin:1px 0 2px!important}
+  .lp-tools select,.lp-tools button{height:22px!important;font-size:9.5px!important;padding:1px 4px!important}
+  .lp-tools .list-io .act{font-size:9px!important;height:22px!important}
+  .t-left .lp-foot button{height:22px!important;font-size:9.5px!important}
+}
+/* v1.6.3: 중간 폭(FHD 1440~1750px)에서 Attributes 컨트롤이 잘리지 않게 줄바꿈·축소 허용 */
+.tb-block.attrs .attr-row{flex-wrap:wrap!important}
+.attr-palette{flex-wrap:wrap!important}
+.attr-row.color-row{flex-wrap:wrap!important}
+@media(min-width:1451px) and (max-width:1750px){
+  .tb-block .af input,.tb-block .af select{width:50px}
+  .tb-block .af select{width:84px}
+  .tb-block .af select#attrFont{width:98px}
+  .tb-block .af.col input[type=color]{width:32px}
+  .tb-block .tgl{padding:0 7px;font-size:12px}
+  .attr-palette button{width:24px;height:24px}
+}
+
 </style>
 </head>
 <body class="bcast-mode">
 <header>
   <div class="logo">Photo<b>Shop</b></div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.2</span><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.3</span><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
@@ -1856,7 +1989,7 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
         <div class="row"><input type="text" id="saveDir" placeholder="저장 폴더 경로"><button type="button" class="act ghost fix" id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button></div>
         <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 PhotoShop 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.6.2</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.6.3</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>

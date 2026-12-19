@@ -1,9 +1,14 @@
+import base64
+import contextlib
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
+import time
 import unittest
 import urllib.parse
 import urllib.request
@@ -262,8 +267,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.6.2", html)
-        self.assertEqual(server.VERSION, "1.6.2")
+        self.assertIn("v1.6.3", html)
+        self.assertEqual(server.VERSION, "1.6.3")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -926,8 +931,9 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.2")
+        self.assertEqual(server.VERSION, "1.6.3")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("### v1.6.3", readme)
         self.assertIn("### v1.6.2", readme)
         self.assertIn("### v1.6.1", readme)
 
@@ -1080,7 +1086,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.2")
+            self.assertEqual(h["version"], "1.6.3")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -1416,6 +1422,1388 @@ class TestV162UhdAndLayout(unittest.TestCase):
                     os.environ.pop("PHOTOSHOP_DATA", None)
                 else:
                     os.environ["PHOTOSHOP_DATA"] = old
+
+
+# =====================================================================
+# v1.6.3 안정화 테스트
+# =====================================================================
+
+class _FakeStdin:
+    def __init__(self, proc):
+        self.proc = proc
+        self.writes = 0
+        self.closed = False
+
+    def write(self, data):
+        if self.closed:
+            raise ValueError("write to closed file")
+        if len(data) != self.proc.frame_len:
+            raise ValueError("bad frame length %d" % len(data))
+        if self.proc.fail_after is not None and self.writes >= self.proc.fail_after:
+            raise BrokenPipeError(32, "Broken pipe")
+        self.writes += 1
+        if self.proc.exit_after is not None and self.writes >= self.proc.exit_after:
+            self.proc.returncode = self.proc.exit_code
+
+    def flush(self):
+        if self.closed:
+            raise ValueError("flush of closed file")
+
+    def close(self):
+        self.closed = True
+        self.proc.stdin_closed = True
+
+
+class _FakeProc:
+    frame_len = server.CG_W * server.CG_H * 4
+
+    def __init__(self, exit_after=None, exit_code=1, errors=(), fail_after=None,
+                 ignore_terminate=False):
+        self.pid = 4242
+        self.exit_after = exit_after
+        self.exit_code = exit_code
+        self.returncode = None
+        self.fail_after = fail_after
+        self.ignore_terminate = ignore_terminate
+        self.stdin = _FakeStdin(self)
+        self.stderr = iter(list(errors))
+        self.terminate_calls = 0
+        self.kill_calls = 0
+        self.wait_calls = 0
+        self.stdin_closed = False
+
+    def poll(self):
+        return self.returncode
+
+    def terminate(self):
+        self.terminate_calls += 1
+        if not self.ignore_terminate and self.returncode is None:
+            self.returncode = -15
+
+    def kill(self):
+        self.kill_calls += 1
+        self.returncode = -9
+
+    def wait(self, timeout=None):
+        self.wait_calls += 1
+        if self.ignore_terminate and self.kill_calls == 0:
+            raise subprocess.TimeoutExpired("ffmpeg", timeout or 2)
+        return self.returncode
+
+
+def _byte_frame(rgba=(10, 20, 30, 255)):
+    return bytes(rgba) * (server.CG_W * server.CG_H)
+
+
+class TestV163CgOutputStability(unittest.TestCase):
+    """B. DeckLink / FFmpeg 송출 안정성 — 모의 프로세스 주입(실제 DeckLink 하드웨어 불필요)."""
+
+    def _make(self, procs):
+        seq = iter(list(procs))
+        calls = {"n": 0}
+
+        def factory(cmd, **kw):
+            calls["n"] += 1
+            return next(seq)
+
+        cg = server.CgOutput(popen=factory)
+        cg.start_settle = 0.01
+        return cg, calls
+
+    def _wait_for(self, cond, timeout=3.0):
+        end = time.time() + timeout
+        while time.time() < end:
+            if cond():
+                return True
+            time.sleep(0.02)
+        return False
+
+    def test_ffmpeg_exit_detected_in_feed_and_stderr_error(self):
+        proc = _FakeProc(exit_after=4, exit_code=2,
+                         errors=[b"[decklink @ 0x1] Device busy\n"])
+        cg, calls = self._make([proc])
+        ok, msg = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertTrue(ok, msg)
+        try:
+            self.assertTrue(self._wait_for(lambda: not cg.status()["running"]), "프로세스 종료 감지 실패")
+            st = cg.status()
+            self.assertFalse(st["running"])
+            self.assertFalse(st["alive"])
+            self.assertEqual(st["exit_code"], 2)
+            self.assertIn("Device busy", st["last_error"])
+            self.assertIn("종료 코드 2", st["last_error"])
+            self.assertGreaterEqual(st["frames"], 1)
+        finally:
+            cg.stop()
+
+    def test_status_detects_poll_exit_immediately(self):
+        proc = _FakeProc()
+        cg, _ = self._make([proc])
+        ok, msg = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertTrue(ok, msg)
+        try:
+            self.assertTrue(self._wait_for(lambda: cg.status()["frames"] > 0))
+            proc.returncode = 7          # ffmpeg가 갑자기 죽은 상황
+            st = cg.status()
+            self.assertFalse(st["running"])
+            self.assertFalse(st["alive"])
+            self.assertEqual(st["exit_code"], 7)
+            self.assertIn("종료 코드 7", st["last_error"])
+        finally:
+            cg.stop()
+            st = cg.status()
+            self.assertFalse(st["running"])
+            self.assertFalse(st["alive"])
+
+    def test_start_failure_reports_stderr_and_does_not_leave_running(self):
+        proc = _FakeProc(exit_after=1, exit_code=1,
+                         errors=[b"DeckLink Duo (1): could not open\n"])
+        cg, _ = self._make([proc])
+        ok, msg = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertFalse(ok)
+        self.assertIn("could not open", msg)
+        st = cg.status()
+        self.assertFalse(st["running"])
+        self.assertFalse(st["alive"])
+        self.assertTrue(proc.stdin_closed)
+
+    def test_write_failure_records_error_and_allows_restart(self):
+        bad = _FakeProc(fail_after=4)
+        good = _FakeProc()
+        cg, calls = self._make([bad, good])
+        ok, msg = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertTrue(ok, msg)
+        try:
+            self.assertTrue(self._wait_for(lambda: not cg.status()["running"]), "쓰기 실패 감지 실패")
+            st = cg.status()
+            self.assertFalse(st["alive"])
+            self.assertIn("프레임 전송 실패", st["last_error"])
+            self.assertIn("BrokenPipeError", st["last_error"])
+            # 복구 가능 상태: 다시 start하면 정상 동작하고 오류가 초기화된다
+            ok2, msg2 = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+            self.assertTrue(ok2, msg2)
+            self.assertEqual(calls["n"], 2)
+            self.assertTrue(self._wait_for(lambda: cg.status()["frames"] > 0))
+            st2 = cg.status()
+            self.assertTrue(st2["running"])
+            self.assertTrue(st2["alive"])
+            self.assertEqual(st2["last_error"], "")
+        finally:
+            cg.stop()
+
+    def test_stop_fully_cleans_and_resets_frame_buffer(self):
+        proc = _FakeProc()
+        cg, _ = self._make([proc])
+        ok, msg = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertTrue(ok, msg)
+        cg.set_frame(_byte_frame((1, 2, 3, 200)), 0)
+        self.assertEqual(cg.frame[3], 200)
+        self.assertTrue(self._wait_for(lambda: cg.status()["frames"] > 0))
+        cg.stop()
+        self.assertTrue(proc.stdin_closed)
+        self.assertGreaterEqual(proc.terminate_calls, 1)
+        self.assertGreaterEqual(proc.wait_calls, 1)
+        self.assertIsNone(cg.proc)
+        self.assertIsNone(cg.thread)
+        self.assertEqual(cg.frame, bytes(server.CG_W * server.CG_H * 4))
+        self.assertIsNone(cg.pending)
+        self.assertEqual(cg.fade_total, 0.0)
+        st = cg.status()
+        self.assertFalse(st["running"])
+        self.assertEqual(st["last_error"], "")       # 의도적 중지는 오류 아님
+
+    def test_stop_kills_when_terminate_hangs(self):
+        proc = _FakeProc(ignore_terminate=True)
+        cg, _ = self._make([proc])
+        ok, msg = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertTrue(ok, msg)
+        cg.stop()
+        self.assertGreaterEqual(proc.terminate_calls, 1)
+        self.assertGreaterEqual(proc.kill_calls, 1)
+        self.assertGreaterEqual(proc.wait_calls, 2)
+        self.assertTrue(proc.stdin_closed)
+        self.assertFalse(cg.status()["running"])
+
+    def test_new_session_starts_from_blank_frame(self):
+        p1, p2 = _FakeProc(), _FakeProc()
+        cg, _ = self._make([p1, p2])
+        ok, msg = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertTrue(ok, msg)
+        cg.set_frame(_byte_frame((9, 9, 9, 255)), 0)
+        self._wait_for(lambda: cg.status()["frames"] > 0)
+        cg.stop()
+        ok, msg = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertTrue(ok, msg)
+        try:
+            self.assertEqual(cg.frame[3], 0)          # 이전 세션 화면이 남지 않는다
+            self.assertEqual(cg._current_frame(time.monotonic())[3], 0)
+        finally:
+            cg.stop()
+
+    def test_fade_new_target_mid_transition_is_smooth(self):
+        proc = _FakeProc()
+        cg, _ = self._make([proc])
+        ok, msg = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertTrue(ok, msg)
+        try:
+            A = _byte_frame((10, 20, 30, 255))
+            B = _byte_frame((10, 20, 30, 100))
+            C = _byte_frame((10, 20, 30, 200))
+            cg.set_frame(A, 0)
+            cg.set_frame(B, 1000)
+            with cg.lock:
+                cg.fade_start = time.monotonic() - 0.40     # 40% 진행(앞 절반 페이드아웃)
+            mid = cg._current_frame(time.monotonic())
+            self.assertAlmostEqual(mid[3], 51, delta=3)    # 255 * (1 - 0.8) = 51
+            # 페이드 도중 새 목표 C 도착 → 지금 중간 프레임에서 이어 시작해야 한다 (A로 점프 X)
+            # (8MB 프레임 처리에 수십 ms가 걸리므로 진행 시간을 직접 맞춰 확인한다)
+            with cg.lock:
+                cg.fade_start = time.monotonic() - 0.40
+            cg.set_frame(C, 1000)
+            base_alpha = cg.frame[3]                        # 새 출발점이 된 중간 프레임
+            self.assertGreaterEqual(base_alpha, 20)
+            self.assertLessEqual(base_alpha, 60)            # A(255)나 B(100)로 점프하지 않았다
+            with cg.lock:
+                cg.fade_start = time.monotonic() - 0.001
+            start_eff = cg._current_frame(time.monotonic())
+            self.assertAlmostEqual(start_eff[3], base_alpha, delta=6)
+            with cg.lock:
+                cg.fade_start = time.monotonic() - 0.75     # 새 전환 75% → C alpha 200의 절반 = 100
+            late = cg._current_frame(time.monotonic())
+            self.assertAlmostEqual(late[3], 100, delta=8)
+            with cg.lock:
+                cg.fade_start = time.monotonic() - 1.01
+            self.assertEqual(cg._current_frame(time.monotonic()), C)
+            # 전환 완료 후 최신 목표가 frame에 남는다
+            self.assertEqual(cg.frame, C)
+            self.assertIsNone(cg.pending)
+        finally:
+            cg.stop()
+
+    def test_set_frame_rejects_wrong_size(self):
+        cg = server.CgOutput()
+        ok, msg = cg.set_frame(b"abc", 0)
+        self.assertFalse(ok)
+        self.assertIn("크기", msg)
+
+    def test_concurrent_start_stop_no_race(self):
+        def make():
+            return _FakeProc()
+        cg = server.CgOutput(popen=lambda cmd, **kw: make())
+        cg.start_settle = 0.01
+        errors = []
+
+        def worker(k):
+            try:
+                for _ in range(4):
+                    if k % 2 == 0:
+                        cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+                    else:
+                        cg.stop()
+                    cg.status()
+            except Exception as exc:                     # pragma: no cover
+                errors.append(repr(exc))
+
+        ts = [threading.Thread(target=worker, args=(k,)) for k in range(6)]
+        for t in ts: t.start()
+        for t in ts: t.join(timeout=10)
+        self.assertFalse([t for t in ts if t.is_alive()], "start/stop 교착")
+        self.assertEqual(errors, [])
+        cg.stop()
+        self.assertFalse(cg.status()["running"])
+
+    def test_fill_key_command_sync(self):
+        cg = server.CgOutput()
+        for shaped in (True, False):
+            cmd = cg.build_cmd("ffmpeg", "DeckLink Duo (1)", "DeckLink Duo (2)",
+                               "1080i59.94", invert=False, shaped=shaped)
+            self.assertEqual(cmd.count("decklink"), 2)
+            self.assertEqual(cmd.count("pipe:0"), 1)      # 프레임 입력 파이프 하나를 Fill/Key가 함께 쓴다
+            self.assertEqual(sum(1 for x in cmd if "anullsrc" in x), 1)
+            maps = [cmd[i + 1] for i, x in enumerate(cmd) if x == "-map"]
+            self.assertEqual(maps.count("[fill]"), 1)
+            self.assertEqual(maps.count("[key]"), 1)
+            self.assertEqual(maps.count("1:a"), 2)         # 두 출력에 같은 오디오 소스
+            # 두 decklink 출력 각각의 앞 구간에 같은 fps·해상도·픽셀포맷이 들어간다
+            idxs = [i for i, x in enumerate(cmd) if x == "decklink"]
+            for i in idxs:
+                window = cmd[max(0, i - 16):i]
+                self.assertIn("30000/1001", window)
+                self.assertIn("uyvy422", window)
+                self.assertIn("1920x1080", window)
+                self.assertIn("pcm_s16le", window)
+            # 알파 → Key, shaped면 검정 위 오버레이 Fill
+            joined = " ".join(cmd)
+            self.assertIn("alphaextract", joined)
+            self.assertIn("overlay=0:0" if shaped else "split=2[f0][k0]", joined)
+            if not shaped:
+                self.assertNotIn("overlay=0:0", joined)
+
+    def test_status_api_exposes_alive_and_last_error(self):
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/cg/status") as r:
+                d = json.loads(r.read())
+            for key in ("ok", "running", "alive", "last_error", "error", "exit_code", "frames"):
+                self.assertIn(key, d)
+            self.assertFalse(d["running"])
+            self.assertFalse(d["alive"])
+        finally:
+            srv.shutdown()
+
+    def test_real_ffmpeg_restart_and_buffer_reset(self):
+        import shutil as _sh, time as _t
+        if not _sh.which("ffmpeg"):
+            self.skipTest("ffmpeg 없음")
+        cg = server.CgOutput()
+        cg.start_settle = 0.5
+        ok, msg = cg.start("ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertTrue(ok, msg)
+        try:
+            frame = bytearray(server.CG_W * server.CG_H * 4)
+            frame[3::4] = bytes([128]) * (server.CG_W * server.CG_H)
+            self.assertTrue(cg.set_frame(bytes(frame), fade_ms=100)[0])
+            _t.sleep(0.5)
+            st = cg.status()
+            self.assertTrue(st["running"])
+            self.assertTrue(st["alive"])
+            self.assertGreater(st["frames"], 3)
+            cg.stop()
+            st = cg.status()
+            self.assertFalse(st["running"])
+            self.assertEqual(cg.frame, bytes(server.CG_W * server.CG_H * 4))
+            # 같은 객체로 다시 시작 (재시작)
+            ok, msg = cg.start("ffmpeg", "__test__", "__test__", "1080p59.94")
+            self.assertTrue(ok, msg)
+            _t.sleep(0.5)
+            self.assertTrue(cg.status()["running"])
+            self.assertGreater(cg.status()["frames"], 3)
+        finally:
+            cg.stop()
+
+
+# ---------- Playwright helpers ----------
+def _pw_libdirs():
+    for libdir in ("/workspace/.libs/usr/lib/x86_64-linux-gnu",
+                   "/workspace/.pwlibs/root/usr/lib/x86_64-linux-gnu"):
+        if os.path.isdir(libdir):
+            cur = os.environ.get("LD_LIBRARY_PATH", "")
+            if libdir not in cur:
+                os.environ["LD_LIBRARY_PATH"] = libdir + (":" + cur if cur else "")
+
+
+@contextlib.contextmanager
+def _pw_page(viewport=(1920, 1080), dpr=1.0, wait=900):
+    try:
+        _pw_libdirs()
+        from playwright.sync_api import sync_playwright
+    except Exception:
+        raise unittest.SkipTest("playwright 없음")
+    old_data, old_port = os.environ.get("PHOTOSHOP_DATA"), server.PORT
+    td = tempfile.mkdtemp(prefix="ps163_")
+    os.environ["PHOTOSHOP_DATA"] = td
+    srv = server.make_server(0)
+    port = srv.server_address[1]
+    server.PORT = port
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    pw = browser = None
+    try:
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1)
+                break
+            except Exception:
+                time.sleep(0.2)
+        try:
+            pw = sync_playwright().start()
+            browser = pw.chromium.launch(headless=True)
+        except Exception as exc:
+            try:
+                if pw: pw.stop()
+            except Exception:
+                pass
+            pw = browser = None
+            raise unittest.SkipTest("chromium 실행 불가: %s" % exc)
+        ctx = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]},
+                                  device_scale_factor=dpr)
+        page = ctx.new_page()
+        errs = []
+        page.on("pageerror", lambda e: errs.append(str(e)))
+        page.goto(f"http://127.0.0.1:{port}/", wait_until="load")
+        page.wait_for_timeout(wait)
+        yield page, errs
+    finally:
+        try:
+            if browser: browser.close()
+        except Exception:
+            pass
+        try:
+            if pw: pw.stop()
+        except Exception:
+            pass
+        srv.shutdown()
+        if old_data is None:
+            os.environ.pop("PHOTOSHOP_DATA", None)
+        else:
+            os.environ["PHOTOSHOP_DATA"] = old_data
+        server.PORT = old_port
+        shutil.rmtree(td, ignore_errors=True)
+
+
+def _anim_gif_url(size=(12, 8), colors=((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)),
+                  duration=100):
+    from PIL import Image
+    imgs = [Image.new("RGB", size, c) for c in colors]
+    buf = io.BytesIO()
+    imgs[0].save(buf, "GIF", save_all=True, append_images=imgs[1:], duration=duration, loop=0)
+    return "data:image/gif;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+class TestV163TakeLockAndIds(unittest.TestCase):
+    """A. 방송송출 TAKE 안정성 · 장면 id 기반 PGM/PVW 추적."""
+
+    def test_take_lock_blocks_duplicate_and_recovers_after_errors(self):
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""async () => {
+              window.__frameCalls = 0;
+              const realFetch = window.fetch.bind(window);
+              window.fetch = (u, o) => {
+                if (String(u).startsWith('/api/cg/frame')) {
+                  window.__frameCalls++;
+                  return new Promise(res => setTimeout(() => res({ ok:true, json: async () => ({
+                    ok:true, running:true, alive:true, frames:window.__frameCalls, fill:'F', key:'K',
+                    format:'1080i59.94', error:'', last_error:'' }) }), 120));
+                }
+                return realFetch(u, o);
+              };
+              openPage('broadcast');
+              state.cgRunning = true; state.cgBusy = false;
+              setCgPgm(-1); setCgPreview(0); setCgCursor(0);
+              document.getElementById('cgFade').value = '0';
+              const id0 = state.scenes[0].id, id1 = state.scenes[1].id;
+              const p1 = cgTake();
+              const busyDuring = state.cgBusy;
+              const r2 = await cgTake();                    // 진행 중 중복 TAKE → 차단
+              document.getElementById('autoTakeSec').value = '3';
+              state.lastTakeAt = Date.now() - 10000;
+              const autoDuring = autoTakeTick();           // 자동 TAKE도 같은 잠금 → 차단
+              state.cgBusy = true;
+              const autoBusy = autoTakeTick();
+              state.cgBusy = false;
+              const r1 = await p1;
+              const afterFirst = { pgmId: state.cgPgmId, pgm: state.cgPgm, preview: state.cgPreview,
+                                   previewId: state.cgPreviewId, busy: state.cgBusy, calls: window.__frameCalls };
+              // 전송 실패(네트워크 예외) → 잠금 해제·PGM 유지
+              window.fetch = (u, o) => String(u).startsWith('/api/cg/frame')
+                ? Promise.reject(new Error('net down')) : realFetch(u, o);
+              const r3 = await cgTake();
+              const afterNetErr = { ok: r3, busy: state.cgBusy, pgmId: state.cgPgmId,
+                                    lastError: state.cgLastError };
+              // 합성 예외 → 잠금 해제·PGM 유지
+              const origCompose = composeBroadcast;
+              composeBroadcast = () => { throw new Error('compose boom'); };
+              const r4 = await cgTake();
+              composeBroadcast = origCompose;
+              const afterComposeErr = { ok: r4, busy: state.cgBusy, pgmId: state.cgPgmId,
+                                        lastError: state.cgLastError };
+              // 복구 후 정상 TAKE
+              window.fetch = realFetch;
+              const r5 = await cgTake();
+              const afterRecover = { ok: r5, busy: state.cgBusy, pgmId: state.cgPgmId,
+                                     previewId: state.cgPreviewId, calls: window.__frameCalls };
+              state.cgRunning = false; state.lastTakeAt = Date.now();
+              document.getElementById('autoTakeSec').value = '0';
+              return { busyDuring, r2, autoDuring, autoBusy, r1, afterFirst, afterNetErr,
+                       afterComposeErr, r5, afterRecover, id0, id1 };
+            }""")
+            self.assertTrue(r["busyDuring"])
+            self.assertFalse(r["r2"])
+            self.assertFalse(r["autoDuring"])
+            self.assertFalse(r["autoBusy"])
+            self.assertTrue(r["r1"])
+            self.assertEqual(r["afterFirst"]["pgmId"], r["id0"])
+            self.assertEqual(r["afterFirst"]["previewId"], r["id1"])
+            self.assertFalse(r["afterFirst"]["busy"])
+            self.assertEqual(r["afterFirst"]["calls"], 1)     # 중복 TAKE가 프레임을 또 보내지 않았다
+            self.assertFalse(r["afterNetErr"]["ok"])
+            self.assertFalse(r["afterNetErr"]["busy"])
+            self.assertEqual(r["afterNetErr"]["pgmId"], r["id0"])
+            self.assertIn("net down", r["afterNetErr"]["lastError"])
+            self.assertFalse(r["afterComposeErr"]["ok"])
+            self.assertFalse(r["afterComposeErr"]["busy"])
+            self.assertEqual(r["afterComposeErr"]["pgmId"], r["id0"])
+            self.assertIn("compose boom", r["afterComposeErr"]["lastError"])
+            self.assertTrue(r["r5"])
+            self.assertEqual(r["afterRecover"]["pgmId"], r["id1"])
+            self.assertEqual(errs, [])
+
+    def test_scene_id_tracking_on_move_dup_delete_edit(self):
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""() => {
+              openPage('broadcast');
+              const ids0 = state.scenes.map(s => s.id);
+              const unique0 = new Set(ids0).size === ids0.length;
+              state.cgRunning = false;
+              standbyScene(1, false);
+              const takeRes = cgTake();          // running=false → 즉시
+              const id1 = ids0[1], id2 = ids0[2];
+              const r = { unique0 };
+              r.afterTake = { pgmId: state.cgPgmId, pgm: state.cgPgm, previewId: state.cgPreviewId, preview: state.cgPreview };
+              const rowIdx = cls => [...document.querySelectorAll('#sceneList .scene')].findIndex(e => e.classList.contains(cls));
+              r.badgesBefore = { pgm: rowIdx('pgmrow'), pvw: rowIdx('on') };
+              // 순서 변경: 아래로 이동
+              moveScene(2, -1);                 // [scene0, scene2(preview), scene1(pgm)]
+              r.afterMove = { pgmId: state.cgPgmId, pgm: state.cgPgm, previewId: state.cgPreviewId,
+                              preview: state.cgPreview, order: state.scenes.map(s => s.id),
+                              badges: { pgm: rowIdx('pgmrow'), pvw: rowIdx('on') } };
+              // 다른 장면 삭제 → 인덱스만 이동, id 유지
+              delScene(0);
+              r.afterDelOther = { pgmId: state.cgPgmId, pgm: state.cgPgm, previewId: state.cgPreviewId,
+                                  preview: state.cgPreview, n: state.scenes.length,
+                                  badges: { pgm: rowIdx('pgmrow'), pvw: rowIdx('on') } };
+              // 복제 → 새 id, PGM/PVW id 그대로
+              const beforeDupPreviewId = state.cgPreviewId, beforeDupPgmId = state.cgPgmId;
+              dupScene(0);
+              r.afterDup = { pgmId: state.cgPgmId, pgm: state.cgPgm, previewId: state.cgPreviewId, preview: state.cgPreview,
+                             dupId: state.scenes[1].id, origId: state.scenes[0].id,
+                             unique: new Set(state.scenes.map(s => s.id)).size === state.scenes.length,
+                             keptIds: state.cgPreviewId === beforeDupPreviewId && state.cgPgmId === beforeDupPgmId };
+              // 제작 탭에서 수정 저장해도 id 유지
+              const editId = state.scenes[0].id;
+              const editType = state.scenes[0].type;
+              const editField = editType === 'news' ? 'nTitle' : editType === 'fun' ? 'fText' : editType === 'scroll' ? 'ovTickerText' : 'tTitle';
+              applyScene(state.scenes[0]);
+              state.prodEditing = { index: 0, type: editType };
+              document.getElementById(editField).value = '고친 제목';
+              updateProdScene();
+              r.afterEdit = { idKept: state.scenes[0].id === editId, title: state.scenes[0].fields[editField] };
+              // 자동 저장 입력 리스너도 id 유지
+              state.editingScene = 0;
+              const el = document.getElementById(editField); el.value = '또 고침';
+              el.dispatchEvent(new Event('input', { bubbles: true }));
+              r.afterInput = { idKept: state.scenes[0].id === editId }; 
+              // 저장된 localStorage의 id 고유
+              const stored = JSON.parse(localStorage.getItem('photoshop-scenes'));
+              r.storedUnique = new Set(stored.map(s => s.id)).size === stored.length && stored.every(s => typeof s.id === 'string' && s.id);
+              // PGM 장면 삭제 (송출 꺼짐) → PGM 비움, PVW 유지/재계산
+              const pgmIdx = state.cgPgm;
+              const pgmIdBefore = state.cgPgmId;
+              delScene(pgmIdx);
+              r.afterDelPgmOff = { pgm: state.cgPgm, pgmId: state.cgPgmId, held: !!state.cgPgmHeld,
+                                   previewId: state.cgPreviewId, previewOk: state.cgPreviewId === state.scenes[state.cgPreview].id,
+                                   badgesPgm: rowIdx('pgmrow') };
+              // 송출 중 PGM 장면 삭제 → held로 유지
+              setCgPgm(0); setCgPreview(0);
+              state.cgRunning = true;
+              const heldId = state.scenes[0].id;
+              delScene(0);
+              r.whileRunning = { pgm: state.cgPgm, pgmId: state.cgPgmId, held: !!state.cgPgmHeld,
+                                heldId: state.cgPgmHeld && state.cgPgmHeld.id,
+                                pgmName: document.getElementById('cgPgmName').textContent,
+                                sameId: state.cgPgmId === heldId };
+              drawCgPgm();
+              r.pgmLastExists = !!state.cgPgmLast;
+              state.cgRunning = false;
+              return r;
+            }""")
+            self.assertTrue(r["unique0"])
+            self.assertEqual(r["afterTake"]["pgmId"], r["afterMove"]["order"][2])
+            self.assertEqual(r["afterMove"]["pgmId"], r["afterTake"]["pgmId"])
+            self.assertEqual(r["badgesBefore"], {"pgm": 1, "pvw": 2})
+            self.assertEqual(r["afterMove"]["pgm"], 2)
+            self.assertEqual(r["afterMove"]["preview"], 1)
+            self.assertEqual(r["afterMove"]["badges"], {"pgm": 2, "pvw": 1})
+            self.assertEqual(r["afterDelOther"]["pgm"], 1)
+            self.assertEqual(r["afterDelOther"]["preview"], 0)
+            self.assertEqual(r["afterDelOther"]["badges"], {"pgm": 1, "pvw": 0})
+            self.assertTrue(r["afterDup"]["keptIds"])
+            self.assertTrue(r["afterDup"]["unique"])
+            self.assertNotEqual(r["afterDup"]["dupId"], r["afterDup"]["origId"])
+            self.assertTrue(r["afterEdit"]["idKept"])
+            self.assertEqual(r["afterEdit"]["title"], "고친 제목")
+            self.assertTrue(r["afterInput"]["idKept"])
+            self.assertTrue(r["storedUnique"])
+            self.assertFalse(r["afterDelPgmOff"]["held"])
+            self.assertEqual(r["afterDelPgmOff"]["pgm"], -1)
+            self.assertEqual(r["afterDelPgmOff"]["badgesPgm"], -1)
+            self.assertTrue(r["afterDelPgmOff"]["previewOk"])
+            self.assertTrue(r["whileRunning"]["held"])
+            self.assertEqual(r["whileRunning"]["pgm"], -1)
+            self.assertTrue(r["whileRunning"]["sameId"])
+            self.assertEqual(r["whileRunning"]["heldId"], r["whileRunning"]["pgmId"])
+            self.assertIn("송출 유지", r["whileRunning"]["pgmName"])
+            self.assertTrue(r["pgmLastExists"])
+            self.assertEqual(errs, [])
+
+    def test_pgm_screen_stays_on_last_good_frame_on_exception(self):
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""() => {
+              openPage('broadcast');
+              state.cgRunning = false;
+              setCgPgm(0);
+              drawCgPgm();
+              const cv = document.getElementById('cvCgPgm');
+              const x = cv.getContext('2d');
+              const sig = () => { const d = x.getImageData(300, 300, 60, 40).data; let s = 0; for (let i = 0; i < d.length; i += 7) s = (s + d[i] * (i % 13 + 1)) % 1000000007; return s; };
+              const before = sig();
+              const hasLast = !!state.cgPgmLast;
+              const orig = composeBroadcast;
+              composeBroadcast = () => { throw new Error('boom'); };
+              let threw = false;
+              try { drawCgPgm(); } catch (e) { threw = true; }
+              composeBroadcast = orig;
+              const after = sig();
+              const errText = state.cgLastError;
+              // PVW도 합성 예외 시 이전 정상 화면 유지 + 예외 전파 안 함
+              drawCgPvw(true);
+              const hasPvwLast = !!state.cgPvwLast;
+              composeBroadcast = () => { throw new Error('boom2'); };
+              let pvwThrew = false;
+              try { drawCgPvw(true); } catch (e) { pvwThrew = true; }
+              composeBroadcast = orig;
+              drawCgPgm();
+              const recovered = !!state.cgPgmLast && sig() === before;
+              return { hasLast, threw, sameFrame: before === after, errText, hasPvwLast, pvwThrew, recovered };
+            }""")
+            self.assertTrue(r["hasLast"])
+            self.assertFalse(r["threw"])
+            self.assertTrue(r["sameFrame"])
+            self.assertIn("boom", r["errText"])
+            self.assertTrue(r["hasPvwLast"])
+            self.assertFalse(r["pvwThrew"])
+            self.assertTrue(r["recovered"])
+            self.assertEqual(errs, [])
+
+class TestV163GifMemory(unittest.TestCase):
+    """C. GIF 애니메이션 캐시·메모리 관리·디코딩 실패 폴백·렌더링 최소화."""
+
+    def test_gif_cache_limits_vitmap_close_and_timing(self):
+        try:
+            import PIL  # noqa: F401
+        except Exception:
+            self.skipTest("Pillow 없음")
+        url0 = _anim_gif_url()
+        with _pw_page() as (page, errs):
+            # --- 실제 실행: GIF data URL 목록을 Python에서 만들어 넘긴다 ---
+            pool = [url0]
+            for i in range(11):
+                pool.append(_anim_gif_url(size=(20 + i, 8), colors=((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0))))
+            mem_pool = [_anim_gif_url(size=(40, 30), colors=((10, 20, 30), (40, 50, 60), (70, 80, 90), (100, 110, 120))) for _ in range(3)]
+            trunc_url = _anim_gif_url(size=(14, 9), colors=((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)))
+            big_url = _anim_gif_url(size=(16, 9), colors=((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0)))
+            r = page.evaluate("""async ([url0, pool, memPool, truncUrl, bigUrl]) => {
+              const wait = async (g, ms=6000) => { const t0 = performance.now();
+                while (performance.now() - t0 < ms) { if (g.ready || g.error || g.err) break; await new Promise(r => setTimeout(r, 25)); }
+                return g; };
+              window.__closedBm = 0;
+              const origClose = ImageBitmap.prototype.close;
+              ImageBitmap.prototype.close = function () { window.__closedBm++; return origClose.call(this); };
+              const g = await wait(gifState(url0));
+              const first = { ready:g.ready, isGif:g.isGif, frames:g.bitmaps ? g.bitmaps.length : 0,
+                              w:g.w, h:g.h, bytes:g.bytes, total:g.total, durs:g.durs,
+                              idx0:gifFrameIndexAt(url0, 10), idx150:gifFrameIndexAt(url0, 150),
+                              idx250:gifFrameIndexAt(url0, 250), idx399:gifFrameIndexAt(url0, 399),
+                              same:gifFrameIndexAt(url0, 150) === gifCurrentIndex(g, 150) };
+              // 12개 GIF를 순서대로 디코드 → 캐시 상한(8개)과 LRU 방출·비트맵 close 확인
+              for (const u of pool.slice(1)) await wait(gifState(u));
+              const st1 = gifCacheStats();
+              const firstEvicted = !GIF_STATES.has(url0);
+              const aKey = [...GIF_STATES.keys()][0];
+              const before = GIF_STATES.size;
+              releaseGifState(aKey);
+              const st2 = gifCacheStats();
+              // 메모리 상한 테스트
+              const oldMax = GIF_LIMITS.maxBytes;
+              GIF_LIMITS.maxBytes = 40000;
+              clearGifCache();
+              for (const u of memPool) await wait(gifState(u));
+              const bytesUnderCap = gifCacheBytes();
+              const entriesUnderCap = GIF_STATES.size;
+              GIF_LIMITS.maxBytes = oldMax;
+              clearGifCache();
+              // 프레임 수 제한
+              const oldFrames = GIF_LIMITS.maxFrames;
+              GIF_LIMITS.maxFrames = 2;
+              const gTrunc = await wait(gifState(truncUrl));
+              const trunc = { frames: gTrunc.bitmaps.length, truncated: !!gTrunc.truncated };
+              GIF_LIMITS.maxFrames = oldFrames;
+              clearGifCache();
+              // 파일 크기 제한(매우 작게) → 디코드 없이 폴백
+              const oldSrc = GIF_LIMITS.maxSrcBytes;
+              GIF_LIMITS.maxSrcBytes = 40;
+              const gBig = gifState(bigUrl);
+              const bigFallback = { isGif: gBig.isGif, error: gBig.error, fallbackShown: !!gBig.fallbackShown };
+              GIF_LIMITS.maxSrcBytes = oldSrc;
+              clearGifCache();
+              // 손상 GIF → try/catch 폴백 + 안내 토스트, 예외 없음
+              gifFallbackToastAt = 0;          // 앞선 대용량 폴백 토스트의 2초 제한을 건너뛰고 이번 토스트 확인
+              const toasts = [];
+              const origToast = toast;
+              toast = function (m) { toasts.push(String(m)); return origToast.apply(this, arguments); };
+              const bad = 'data:image/gif;base64,' + btoa('GIF89a' + '\u0000\u0001\u0002brokenbrokenbroken');
+              const gBad = gifState(bad);
+              await wait(gBad, 5000);
+              await new Promise(r => setTimeout(r, 100));
+              const badRes = { ready: gBad.ready, isGif: gBad.isGif, err: gBad.err, fallbackShown: !!gBad.fallbackShown };
+              let drawOk = true; try { drawBitmapOrImage(document.getElementById('cvCgPvw').getContext('2d'), bad, 0, 0, 10, 10); } catch (e) { drawOk = false; }
+              toast = origToast;
+              const toastText = toasts.join(' | ') || document.getElementById('toast').textContent;
+              const statsEnd = gifCacheStats();
+              const uT = memPool[0];
+              clearGifCache();
+              const gT = await wait(gifState(uT));
+              const t = performance.now();
+              const idxA = gifFrameIndexAt(uT, t), idxB = gifCurrentIndex(gT, t);
+              ImageBitmap.prototype.close = origClose;
+              return { first, st1, firstEvicted, manual: { before, after: st2.entries, closedDelta: st2.closed - st1.closed },
+                       bytesUnderCap, entriesUnderCap, trunc, bigFallback, badRes, drawOk, toastText,
+                       closedBm: window.__closedBm, statsEnd, idxSame: idxA === idxB };
+            }""", [url0, pool, mem_pool, trunc_url, big_url])
+            f = r["first"]
+            self.assertTrue(f["ready"], f)
+            self.assertEqual(f["frames"], 4)
+            self.assertEqual((f["w"], f["h"]), (12, 8))
+            self.assertEqual(f["bytes"], 12 * 8 * 4 * 4)
+            self.assertEqual(f["durs"], [100, 100, 100, 100])
+            self.assertEqual([f["idx0"], f["idx150"], f["idx250"], f["idx399"]], [0, 1, 2, 3])
+            self.assertTrue(f["same"])
+            self.assertLessEqual(r["st1"]["entries"], 8)
+            self.assertGreater(r["st1"]["evicted"], 0)
+            self.assertGreater(r["st1"]["closed"], 0)
+            self.assertTrue(r["firstEvicted"])
+            self.assertEqual(r["manual"]["after"], r["manual"]["before"] - 1)
+            self.assertGreaterEqual(r["closedBm"], 4 * 4)       # 방출·수동 해제된 프레임 비트맵이 close 됐다
+            self.assertLessEqual(r["bytesUnderCap"], 40000)
+            self.assertLessEqual(r["entriesUnderCap"], 2)
+            self.assertEqual(r["trunc"], {"frames": 2, "truncated": True})
+            self.assertFalse(r["bigFallback"]["isGif"])
+            self.assertIn("너무 큽니다", r["bigFallback"]["error"])
+            self.assertTrue(r["bigFallback"]["fallbackShown"])
+            self.assertFalse(r["badRes"]["ready"])
+            self.assertFalse(r["badRes"]["isGif"])
+            self.assertTrue(r["badRes"]["fallbackShown"])
+            self.assertTrue(r["drawOk"])
+            self.assertGreaterEqual(r["statsEnd"]["decodeErrors"], 1)
+            self.assertIn("GIF", r["toastText"])
+            self.assertGreaterEqual(r["statsEnd"]["fallbacks"], 2)
+            self.assertTrue(r["idxSame"])
+            self.assertEqual(errs, [])
+
+    def test_hidden_screen_gif_rendering_minimized(self):
+        try:
+            from PIL import Image  # noqa: F401
+        except Exception:
+            self.skipTest("Pillow 없음")
+        url = _anim_gif_url(size=(20, 12))
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""async (url) => {
+              document.getElementById('nLogoImg').value = url;
+              updateNewsLogoPreview();
+              gifState(url);
+              openPage('broadcast');
+              standbyScene(1, false);          // 스크롤 장면 = 애니메이션 있음
+              window.__news = 0; window.__cg = 0; window.__scroll = 0;
+              const oNews = drawNews, oCg = drawCgPvw, oScroll = drawScrollPreview;
+              drawNews = function () { window.__news++; return oNews.apply(this, arguments); };
+              drawCgPvw = function () { window.__cg++; return oCg.apply(this, arguments); };
+              drawScrollPreview = function () { window.__scroll++; return oScroll.apply(this, arguments); };
+              await new Promise(r => setTimeout(r, 100));
+              window.__news = 0; window.__cg = 0; window.__scroll = 0;
+              await new Promise(r => setTimeout(r, 500));
+              const onBroadcast = { news: window.__news, cg: window.__cg, scroll: window.__scroll };
+              openPage('news');
+              await new Promise(r => setTimeout(r, 100));
+              window.__news = 0; window.__cg = 0; window.__scroll = 0;
+              await new Promise(r => setTimeout(r, 500));
+              const onNews = { news: window.__news, cg: window.__cg, scroll: window.__scroll };
+              openPage('scroll');
+              await new Promise(r => setTimeout(r, 100));
+              window.__news = 0; window.__cg = 0; window.__scroll = 0;
+              await new Promise(r => setTimeout(r, 450));
+              const onScroll = { news: window.__news, cg: window.__cg, scroll: window.__scroll };
+              drawNews = oNews; drawCgPvw = oCg; drawScrollPreview = oScroll;
+              return { onBroadcast, onNews, onScroll };
+            }""", url)
+            # 방송송출 화면에서는 PVW가 움직이고, 보이지 않는 뉴스자막 GIF는 그리지 않는다
+            self.assertGreater(r["onBroadcast"]["cg"], 0)
+            self.assertEqual(r["onBroadcast"]["news"], 0)
+            self.assertEqual(r["onBroadcast"]["scroll"], 0)
+            # 뉴스자막 화면에서는 뉴스 GIF만, 숨은 방송송출은 그리지 않는다
+            self.assertGreater(r["onNews"]["news"], 0)
+            self.assertEqual(r["onNews"]["cg"], 0)
+            self.assertEqual(r["onNews"]["scroll"], 0)
+            # 스크롤 화면에서는 스크롤 미리보기만
+            self.assertGreater(r["onScroll"]["scroll"], 0)
+            self.assertEqual(r["onScroll"]["news"], 0)
+            self.assertEqual(r["onScroll"]["cg"], 0)
+            self.assertEqual(errs, [])
+
+
+class TestV163SceneListLoad(unittest.TestCase):
+    """D. 장면 목록 JSON 검증 · 덮어쓰기 확인창 · 대량(100건 이상) · 송출 상태 보존."""
+
+    def test_validation_rejects_corrupt_and_fills_defaults(self):
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""async () => {
+              const out = {};
+              const n0 = state.scenes.length;
+              const toastText = () => document.getElementById('toast').textContent;
+              // 1) JSON 손상
+              await loadSceneListFile(new File(['{not json'], 'bad.json', {type:'application/json'}));
+              out.corrupt = { msg: toastText(), n: state.scenes.length, modal: !document.getElementById('listLoadModal') || document.getElementById('listLoadModal').hidden };
+              // 2) 스키마 아님
+              await loadSceneListFile(new File([JSON.stringify({foo:1})], 'schema.json', {type:'application/json'}));
+              out.schema = { msg: toastText(), n: state.scenes.length };
+              // 3) 장면이 전부 잘못됨
+              await loadSceneListFile(new File([JSON.stringify({scenes:[{type:'nope'}, {}, null]})], 'invalid.json', {type:'application/json'}));
+              out.invalidAll = { msg: toastText(), n: state.scenes.length };
+              // 4) 빈 파일
+              await loadSceneListFile(new File(['   '], 'empty.json', {type:'application/json'}));
+              out.empty = { msg: toastText(), n: state.scenes.length };
+              // 5) validateSceneData 직접 검증: 누락 필드 기본값·잘못된 tpl 보정·id 생성
+              const v = validateSceneData([{type:'news', tpl:'old', fields:{nTitle:'제목', bogus:1}}, {type:'fun'}, {type:'scroll'}, {type:'thumb', tpl:'zzz'}, {type:'x'}], 500);
+              out.validate = { ok:v.ok, n:v.scenes.length, skipped:v.skipped,
+                tpls:v.scenes.map(s=>s.tpl), hasDefaults:v.scenes.every(s=>s.fields && typeof s.fields==='object' && Object.keys(s.fields).length>0),
+                uniqueIds: new Set(v.scenes.map(s=>s.id)).size === v.scenes.length,
+                newsLabel: v.scenes[0].fields.nLabel, newsTitle: v.scenes[0].fields.nTitle, bogus: 'bogus' in v.scenes[0].fields };
+              // 6) 600개 → 상한 500개 + truncated
+              const big = Array.from({length:600}, (_,i)=>({type: i%2? 'news':'fun', fields:{[i%2?'nTitle':'fText']:'x'+i}}));
+              const v2 = validateSceneData(big, 500);
+              out.trunc = { n:v2.scenes.length, truncated:v2.truncated, ok:v2.ok };
+              out.n0 = n0; out.nAfter = state.scenes.length;
+              return out;
+            }""")
+            self.assertIn("JSON", r["corrupt"]["msg"])
+            self.assertIn("실패", r["corrupt"]["msg"])
+            self.assertEqual(r["corrupt"]["n"], r["n0"])
+            self.assertTrue(r["corrupt"]["modal"])
+            self.assertIn("형식", r["schema"]["msg"])
+            self.assertEqual(r["schema"]["n"], r["n0"])
+            self.assertIn("불러올 수 있는 장면이 없습니다", r["invalidAll"]["msg"])
+            self.assertEqual(r["invalidAll"]["n"], r["n0"])
+            self.assertIn("빈 파일", r["empty"]["msg"])
+            self.assertEqual(r["empty"]["n"], r["n0"])
+            v = r["validate"]
+            self.assertTrue(v["ok"])
+            self.assertEqual(v["n"], 4)
+            self.assertEqual(v["skipped"], 1)
+            self.assertEqual(v["tpls"][0], "lower")
+            self.assertEqual(v["tpls"][3], "left")
+            self.assertTrue(v["hasDefaults"])
+            self.assertTrue(v["uniqueIds"])
+            self.assertEqual(v["newsLabel"], "프라임뉴스")
+            self.assertEqual(v["newsTitle"], "제목")
+            self.assertFalse(v["bogus"])
+            self.assertEqual(r["trunc"], {"n": 500, "truncated": True, "ok": True})
+            self.assertEqual(errs, [])
+
+    def test_load_confirm_modal_append_overwrite_cancel_and_compat(self):
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""async () => {
+              const modal = () => document.getElementById('listLoadModal');
+              const visible = () => !!modal() && !modal().hidden;
+              const info = () => document.getElementById('listLoadInfo').textContent;
+              const old = [
+                {type:'news', tpl:'old', fields:{nTitle:'옛 제목', unknownField:'x'}},
+                {type:'fun', fields:{fText:'옛 예능'}},
+                {type:'scroll', fields:{ovTickerText:'옛 스크롤'}},
+                null, {type:'unknown', fields:{}}
+              ];
+              const file = () => new File([JSON.stringify(old)], 'old_v162.json', {type:'application/json'});  // 배열 형식(이전 버전 아님 구형)
+              const objFile = () => new File([JSON.stringify({app:'PhotoShop', version:'1.6.2', scenes:old})], 'old_obj.json', {type:'application/json'});
+              const n0 = state.scenes.length;
+              const ids0 = state.scenes.map(s=>s.id);
+              const out = { n0 };
+              // 1) 불러오기 → 확인창 표시
+              await loadSceneListFile(file());
+              out.modalShown = visible();
+              out.infoText = info();
+              out.buttons = ['btnListAppend','btnListOverwrite','btnListCancel'].map(id => document.getElementById(id) && document.getElementById(id).textContent);
+              out.focusCancel = document.activeElement === document.getElementById('btnListCancel');
+              // 2) 취소 → 아무 변화 없음
+              document.getElementById('btnListCancel').click();
+              out.afterCancel = { modal: visible(), n: state.scenes.length, sameIds: JSON.stringify(state.scenes.map(s=>s.id)) === JSON.stringify(ids0) };
+              // 3) Esc → 아무 변화 없음
+              await loadSceneListFile(objFile());
+              const shown2 = visible();
+              document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+              out.afterEsc = { shown: shown2, modal: visible(), n: state.scenes.length, sameIds: JSON.stringify(state.scenes.map(s=>s.id)) === JSON.stringify(ids0) };
+              // 4) 이어 붙이기 → +3장, id 고유, 누락 기본값 보완, 잘못된 2개 제외
+              await loadSceneListFile(file());
+              document.getElementById('btnListAppend').click();
+              const appended = state.scenes.slice(n0);
+              out.afterAppend = { modal: visible(), n: state.scenes.length,
+                appended: appended.length, tpls: appended.map(s=>s.tpl),
+                idsUnique: new Set(state.scenes.map(s=>s.id)).size === state.scenes.length,
+                idsNew: appended.every(s=>typeof s.id==='string' && s.id && !ids0.includes(s.id)),
+                defaults: appended.every(s=>s.fields && Object.keys(s.fields).length>0),
+                newsLabel: appended[0].fields.nLabel, newsTitle: appended[0].fields.nTitle, funText: appended[1].fields.fText,
+                toast: document.getElementById('toast').textContent };
+              // 5) 덮어쓰기 → 3장으로 교체, 저장소 반영
+              await loadSceneListFile(objFile());
+              document.getElementById('btnListOverwrite').click();
+              const stored = JSON.parse(localStorage.getItem('photoshop-scenes'));
+              out.afterOverwrite = { modal: visible(), n: state.scenes.length, storedN: stored.length,
+                allIds: stored.every(s=>typeof s.id==='string' && s.id),
+                toast: document.getElementById('toast').textContent };
+              return out;
+            }""")
+            self.assertEqual(r["n0"], 3)
+            self.assertTrue(r["modalShown"])
+            self.assertIn("올바른 페이지 3장", r["infoText"])
+            self.assertIn("잘못된 항목 2개", r["infoText"])
+            self.assertTrue(any("이어 붙이기" in (b or "") for b in r["buttons"]))
+            self.assertTrue(any("덮어쓰기" in (b or "") for b in r["buttons"]))
+            self.assertTrue(any("취소" in (b or "") for b in r["buttons"]))
+            self.assertTrue(r["focusCancel"])
+            self.assertEqual(r["afterCancel"]["n"], 3)
+            self.assertFalse(r["afterCancel"]["modal"])
+            self.assertTrue(r["afterCancel"]["sameIds"])
+            self.assertTrue(r["afterEsc"]["shown"])
+            self.assertFalse(r["afterEsc"]["modal"])
+            self.assertEqual(r["afterEsc"]["n"], 3)
+            self.assertTrue(r["afterEsc"]["sameIds"])
+            a = r["afterAppend"]
+            self.assertFalse(a["modal"])
+            self.assertEqual(a["n"], 6)
+            self.assertEqual(a["appended"], 3)
+            self.assertEqual(a["tpls"], ["lower", "runningman", "scroll_lower"])
+            self.assertTrue(a["idsUnique"])
+            self.assertTrue(a["idsNew"])
+            self.assertTrue(a["defaults"])
+            self.assertEqual(a["newsLabel"], "프라임뉴스")
+            self.assertEqual(a["newsTitle"], "옛 제목")
+            self.assertEqual(a["funText"], "옛 예능")
+            self.assertIn("이어 붙이기", a["toast"])
+            self.assertIn("잘못된 항목 2개", a["toast"])
+            o = r["afterOverwrite"]
+            self.assertFalse(o["modal"])
+            self.assertEqual(o["n"], 3)
+            self.assertEqual(o["storedN"], 3)
+            self.assertTrue(o["allIds"])
+            self.assertIn("덮어쓰기", o["toast"])
+            self.assertEqual(errs, [])
+
+    def test_large_list_load_and_broadcast_state_preserved(self):
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""async () => {
+              const modal = () => document.getElementById('listLoadModal');
+              const waitModal = async (on=true) => { for (let i=0;i<200;i++){ if ((!!modal() && !modal().hidden) === on) return true; await new Promise(r=>setTimeout(r,20)); } return false; };
+              // 테스트 동안 3초마다 도는 /api/cg/status 갱신이 송출 중 상태를 꺼버리지 않게 한다
+              const realFetch = window.fetch.bind(window);
+              // 송출 중 상태를 흉내내는 동안 /api/cg/status · /api/cg/frame(애니메이션 스크롤 프레임)이
+              // 서버의 '꺼짐' 상태로 cgRunning을 내리지 않게 running:true로 응답한다
+              window.fetch = (u, o) => {
+                const us = String(u);
+                if (us.startsWith('/api/cg/status') || us.startsWith('/api/cg/frame'))
+                  return Promise.resolve({ ok: true, json: async () => ({ ok:true, running:true, alive:true, frames:1, fill:'F', key:'K', format:'1080i59.94', error:'', last_error:'' }) });
+                return realFetch(u, o);
+              };
+              const big = [];
+              for (let i=0;i<150;i++) {
+                const type = ['news','fun','scroll','thumb'][i % 4];
+                const fields = type==='news' ? {nTitle:'대량 '+i} : type==='fun' ? {fText:'예능 '+i} : type==='scroll' ? {ovTickerText:'스크롤 '+i} : {tTitle:'썸네일 '+i};
+                if (i % 3 === 0) big.push({type, fields});                 // id 없는 이전 형식
+                else big.push({id:'old-'+i, type, fields});
+              }
+              // 미리 PGM/PVW를 포괄하는 장면 id로 설정하고 송출 중 상태로 둔다
+              state.scenes = [
+                {id:'old-10', type:'news', tpl:'lower', fields:{nTitle:'송출 중 장면'}},
+                {id:'old-11', type:'fun', tpl:'runningman', fields:{fText:'대기 장면'}}
+              ];
+              ensureSceneIds(state.scenes);
+              state.cgRunning = true;
+              setCgPgm(0); setCgPreview(1); setCgCursor(1);
+              persistScenes(); renderScenes();
+              const t0 = performance.now();
+              await loadSceneListFile(new File([JSON.stringify({app:'PhotoShop', version:'1.6.2', scenes:big})], 'big150.json', {type:'application/json'}));
+              const modalOk = await waitModal(true);
+              const infoText = document.getElementById('listLoadInfo').textContent;
+              const t1 = performance.now();
+              document.getElementById('btnListOverwrite').click();
+              const closed = await waitModal(false);
+              const loadMs = performance.now() - t0;
+              const ids = state.scenes.map(s=>s.id);
+              const pgmIdx = state.scenes.findIndex(s=>s.id==='old-10');
+              const pvwIdx = state.scenes.findIndex(s=>s.id==='old-11');
+              const out = { modalOk, closed, infoText, loadMs,
+                n: state.scenes.length, uniqueIds: new Set(ids).size === ids.length,
+                old10: ids[10] === 'old-10', old11: ids[11] === 'old-11',
+                nullIdsFixed: ids.every(id=>typeof id==='string' && id),
+                fieldsKept: state.scenes[10].fields.ovTickerText === '스크롤 10',
+                running: state.cgRunning, pgm: state.cgPgm, pgmId: state.cgPgmId, pgmIdx,
+                preview: state.cgPreview, previewId: state.cgPreviewId, pvwIdx,
+                rows: document.querySelectorAll('#sceneList .scene').length,
+                pgmRow: [...document.querySelectorAll('#sceneList .scene')].findIndex(e=>e.classList.contains('pgmrow')),
+                pvwRow: [...document.querySelectorAll('#sceneList .scene')].findIndex(e=>e.classList.contains('on')),
+                storedN: JSON.parse(localStorage.getItem('photoshop-scenes')).length };
+              // 이어 붙이기는 송출 중 PGM/PVW를 그대로 둔다
+              await loadSceneListFile(new File([JSON.stringify([{type:'fun', fields:{fText:'추가'}}])], 'one.json', {type:'application/json'}));
+              await waitModal(true);
+              document.getElementById('btnListAppend').click();
+              await waitModal(false);
+              out.append = { n: state.scenes.length, pgmId: state.cgPgmId, pgm: state.cgPgm, previewId: state.cgPreviewId, preview: state.cgPreview, running: state.cgRunning };
+              // 송출 중인 PGM 장면이 없는 목록으로 덮어쓰기 → held로 화면 유지
+              await loadSceneListFile(new File([JSON.stringify([{type:'fun', fields:{fText:'새 장면'}}])], 'new.json', {type:'application/json'}));
+              await waitModal(true);
+              document.getElementById('btnListOverwrite').click();
+              await waitModal(false);
+              let composeErr = '';
+              try { if (pgmScene()) composeBroadcast(pgmScene()); } catch (e) { composeErr = String(e && e.stack || e); }
+              drawCgPgm();
+              out.replaceWhileRunning = { n: state.scenes.length, pgm: state.cgPgm, pgmId: state.cgPgmId,
+                held: !!state.cgPgmHeld, running: state.cgRunning,
+                pgmName: document.getElementById('cgPgmName').textContent, lastExists: !!state.cgPgmLast,
+                lastError: state.cgLastError, composeErr, heldType: state.cgPgmHeld && state.cgPgmHeld.type,
+                heldTpl: state.cgPgmHeld && state.cgPgmHeld.tpl }; 
+              state.cgRunning = false; syncCgState(null);
+              window.fetch = realFetch;
+              return out;
+            }""")
+            self.assertTrue(r["modalOk"])
+            self.assertTrue(r["closed"])
+            self.assertIn("올바른 페이지 150장", r["infoText"])
+            self.assertEqual(r["n"], 150)
+            self.assertTrue(r["uniqueIds"])
+            self.assertTrue(r["old10"])
+            self.assertTrue(r["old11"])
+            self.assertTrue(r["nullIdsFixed"])
+            self.assertTrue(r["fieldsKept"])
+            self.assertLess(r["loadMs"], 8000, "150장 불러오기가 너무 느립니다")
+            # 송출 중 상태 보존: 같은 id가 새 목록에 있으면 그 장면을 계속 PGM/PVW로
+            self.assertTrue(r["running"])
+            self.assertEqual(r["pgmId"], "old-10")
+            self.assertEqual(r["pgm"], r["pgmIdx"])
+            self.assertEqual(r["previewId"], "old-11")
+            self.assertEqual(r["preview"], r["pvwIdx"])
+            self.assertEqual(r["rows"], 150)
+            self.assertEqual(r["pgmRow"], 10)
+            self.assertEqual(r["pvwRow"], 11)
+            self.assertEqual(r["storedN"], 150)
+            ap = r["append"]
+            self.assertEqual(ap["n"], 151)
+            self.assertEqual(ap["pgmId"], "old-10")
+            self.assertEqual(ap["previewId"], "old-11")
+            self.assertTrue(ap["running"])
+            rw = r["replaceWhileRunning"]
+            self.assertEqual(rw["n"], 1)
+            self.assertEqual(rw["pgm"], -1)
+            self.assertTrue(rw["held"], rw)
+            self.assertTrue(rw["running"])
+            self.assertIn("송출 유지", rw["pgmName"])
+            self.assertTrue(rw["lastExists"], rw)
+            self.assertEqual(errs, [])
+
+    def test_save_payload_version_and_ids(self):
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""async () => {
+              const realFetch = window.fetch.bind(window);
+              let saved = null;
+              window.fetch = (u, o) => {
+                if (String(u).startsWith('/api/save?')) {
+                  return o.body.text().then(t => { saved = t;
+                    return { ok:true, json: async () => ({ok:true, path:'C:/테스트/목록.json'}) }; });
+                }
+                return realFetch(u, o);
+              };
+              await saveSceneListFile();
+              await new Promise(r => setTimeout(r, 50));
+              window.fetch = realFetch;
+              const p = JSON.parse(saved || '{}');
+              return { version: p.version, app: p.app, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
+            }""")
+            self.assertEqual(r["version"], "1.6.3")
+            self.assertEqual(r["app"], "PhotoShop")
+            self.assertEqual(r["n"], 3)
+            self.assertTrue(r["ids"])
+            self.assertEqual(errs, [])
+
+
+class TestV163LayoutAndShortcuts(unittest.TestCase):
+    """E. 4K/QHD/FHD + DPI 배율 레이아웃 · 스플리터/리사이즈 · 입력칸 단축키 간섭."""
+
+    def _metrics(self, page):
+        return page.evaluate("""() => {
+          const q = s => document.querySelector(s);
+          const r = el => { if (!el) return null; const b = el.getBoundingClientRect();
+            return {x:Math.round(b.x), y:Math.round(b.y), w:Math.round(b.width), h:Math.round(b.height),
+                    right:Math.round(b.right), bottom:Math.round(b.bottom)}; };
+          const de = document.documentElement;
+          const pv = r(q('#cvCgPvw')), pg = r(q('#cvCgPgm')), c = r(q('#bcastCenter'));
+          const left = r(q('#bcastLeft')), bt = r(q('#bottomBroadcast')), tb = q('#tornadoToolbar'), cs = q('#bcastCenter');
+          const inRect = (a, b) => a && b && a.x >= b.x - 1 && a.y >= b.y - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1;
+          return {
+            mode: document.body.dataset.monitor, vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio,
+            docW: de.scrollWidth, docH: de.scrollHeight, docScroll: de.scrollHeight <= innerHeight && de.scrollWidth <= innerWidth,
+            pv, pg, center: c, left, bottom: bt,
+            pvInView: pv.x >= 0 && pv.y >= 0 && pv.right <= innerWidth && pv.bottom <= innerHeight,
+            pgInView: pg.x >= 0 && pg.y >= 0 && pg.right <= innerWidth && pg.bottom <= innerHeight,
+            pvInCenter: inRect(pv, c), pgInCenter: inRect(pg, c),
+            aspect: +(pv.w / pv.h).toFixed(3), aspectSame: Math.abs(pv.w / pv.h - pg.w / pg.h) < 0.03,
+            leftW: left.w, bottomH: bt.h,
+            tbClip: tb.scrollWidth > tb.clientWidth + 2 || tb.scrollHeight > tb.clientHeight + 2,
+            centerClip: cs.scrollWidth > cs.clientWidth + 2 || cs.scrollHeight > cs.clientHeight + 2,
+            gapOk: left.right <= c.x + 1 && c.bottom <= bt.y + 1,
+            canvasStyleW: getComputedStyle(q('#cvCgPvw')).width,
+          };
+        }""")
+
+    def test_layout_all_resolutions_and_dpi(self):
+        try:
+            _pw_libdirs()
+            from playwright.sync_api import sync_playwright
+        except Exception:
+            self.skipTest("playwright 없음")
+        cases = [
+            ("4K", 3840, 2160, 1.0),
+            ("QHD", 2560, 1440, 1.0),
+            ("FHD", 1920, 1080, 1.0),
+            ("4K@125%", 3072, 1728, 1.0),
+            ("4K@150%", 2560, 1440, 1.0),
+            ("4K@200%", 1920, 1080, 1.0),
+            ("QHD@125%", 2048, 1152, 1.0),
+            ("QHD@150%", 1707, 960, 1.0),
+            ("QHD@200%", 1280, 720, 1.0),
+            ("FHD@125%", 1536, 864, 1.0),
+            ("FHD@150%", 1280, 720, 1.0),
+            ("FHD@200%", 960, 540, 1.0),
+            ("FHD-dpr125", 1920, 1080, 1.25),
+            ("FHD-dpr150", 1920, 1080, 1.5),
+            ("FHD-dpr200", 1920, 1080, 2.0),
+            ("1440x900", 1440, 900, 1.0),
+        ]
+        old_data = os.environ.get("PHOTOSHOP_DATA")
+        td = tempfile.mkdtemp(prefix="ps163l_")
+        os.environ["PHOTOSHOP_DATA"] = td
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        pw = browser = None
+        failures = []
+        try:
+            pw = sync_playwright().start()
+            browser = pw.chromium.launch(headless=True)
+            for name, w, h, dpr in cases:
+                ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=dpr)
+                pg = ctx.new_page()
+                errs = []
+                pg.on("pageerror", lambda e: errs.append(str(e)))
+                pg.goto(f"http://127.0.0.1:{port}/", wait_until="load")
+                pg.wait_for_timeout(650)
+                m = self._metrics(pg)
+                bad = []
+                if not m["docScroll"]: bad.append("doc-scroll %sx%s" % (m["docW"], m["docH"]))
+                if not (m["pvInView"] and m["pgInView"]): bad.append("monitor-out-of-view")
+                if not (m["pvInCenter"] and m["pgInCenter"]): bad.append("monitor-clipped-in-center")
+                if not (1.72 <= m["aspect"] <= 1.84): bad.append("aspect " + str(m["aspect"]))
+                if not m["aspectSame"]: bad.append("aspect-mismatch")
+                if m["leftW"] < 278: bad.append("left<min %d" % m["leftW"])
+                if m["bottomH"] < 115: bad.append("bottom<min %d" % m["bottomH"])
+                if m["tbClip"]: bad.append("toolbar-clip")
+                if m["centerClip"]: bad.append("center-clip")
+                if not m["gapOk"]: bad.append("gap-overlap")
+                if m["pv"]["w"] < 200 or m["pv"]["h"] < 110: bad.append("monitor-too-small %sx%s" % (m["pv"]["w"], m["pv"]["h"]))
+                if errs: bad.append("pageerror " + errs[0])
+                if name == "4K" and m["mode"] != "uhd": bad.append("mode " + m["mode"])
+                if name == "QHD" and m["mode"] != "qhd": bad.append("mode " + m["mode"])
+                if name == "FHD" and m["mode"] != "fhd": bad.append("mode " + m["mode"])
+                if bad:
+                    failures.append(f"{name} {w}x{h}@{dpr}: " + ", ".join(bad) + " | pv=%s center=%s left=%s bottom=%s" % (m["pv"], m["center"], m["left"], m["bottom"]))
+                ctx.close()
+        finally:
+            try:
+                if browser: browser.close()
+            except Exception:
+                pass
+            try:
+                if pw: pw.stop()
+            except Exception:
+                pass
+            srv.shutdown()
+            if old_data is None: os.environ.pop("PHOTOSHOP_DATA", None)
+            else: os.environ["PHOTOSHOP_DATA"] = old_data
+            shutil.rmtree(td, ignore_errors=True)
+        self.assertEqual(failures, [])
+
+    def test_splitter_drag_resize_clamp_and_persist(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            ms = lambda: self._metrics(page)
+            m0 = ms()
+            self.assertGreaterEqual(m0["pv"]["w"], 600)
+            # 스플리터 드래그: 목록 넓게
+            box = page.locator("#tornadoLayout .split-v").bounding_box()
+            x = box["x"] + box["width"] / 2; y = box["y"] + 120
+            page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + 200, y, steps=6); page.mouse.up()
+            page.wait_for_timeout(250)
+            m1 = ms()
+            saved1 = page.evaluate("JSON.parse(localStorage.getItem('photoshop-layout-size')||'{}')")
+            self.assertAlmostEqual(saved1.get("playlistw", 0), 680, delta=3)
+            self.assertAlmostEqual(m1["left"]["w"], 680, delta=3)
+            self.assertTrue(m1["pvInCenter"] and m1["pgInCenter"])
+            # 아래 패널 높이 드래그 (위로 120) → 허용 상한으로 제한되며 PVW 잘림 없음
+            hbox = page.locator("#tornadoLayout .split-h").bounding_box()
+            hx = hbox["x"] + 300; hy = hbox["y"] + hbox["height"] / 2
+            page.mouse.move(hx, hy); page.mouse.down(); page.mouse.move(hx, hy - 120, steps=6); page.mouse.up()
+            page.wait_for_timeout(250)
+            m2 = ms()
+            self.assertGreater(m2["bottom"]["h"], m0["bottom"]["h"] + 20)
+            self.assertTrue(m2["pvInCenter"] and m2["pgInCenter"])
+            self.assertTrue(m2["centerClip"] is False)
+            # 끌어서 최대한 → 목록은 상한, 가운데는 최소 폭 유지
+            box2 = page.locator("#tornadoLayout .split-v").bounding_box()
+            x2 = box2["x"] + box2["width"] / 2; y2 = box2["y"] + 120
+            page.mouse.move(x2, y2); page.mouse.down(); page.mouse.move(x2 + 1500, y2, steps=5); page.mouse.up()
+            page.wait_for_timeout(200)
+            m3 = ms()
+            self.assertLessEqual(m3["left"]["w"], 1240)
+            self.assertTrue(m3["pvInCenter"] and m3["pgInCenter"])
+            self.assertGreaterEqual(m3["pv"]["w"], 200)
+            # 아주 좁게 → 최소 폭 유지
+            # 먼저 목록 폭을 680으로 되돌린 뒤 왼쪽으로 크게
+            page.evaluate("window.listWidthAPI.tornado._psSetListWidth(680, true)")
+            page.wait_for_timeout(120)
+            box3 = page.locator("#tornadoLayout .split-v").bounding_box()
+            x3 = box3["x"] + box3["width"] / 2; y3 = box3["y"] + 120
+            page.mouse.move(x3, y3); page.mouse.down(); page.mouse.move(x3 - 700, y3, steps=5); page.mouse.up()
+            page.wait_for_timeout(200)
+            m4 = ms()
+            self.assertGreaterEqual(m4["left"]["w"], 278)
+            self.assertTrue(m4["pvInCenter"] and m4["pgInCenter"])
+            # 저장된 값을 그대로 두고 창을 1280×720 으로 줄임 → 자동 제한, 잘림 0
+            page.evaluate("window.listWidthAPI.tornado._psSetListWidth(680, true)")
+            page.wait_for_timeout(100)
+            page.set_viewport_size({"width": 1280, "height": 720})
+            page.wait_for_timeout(500)
+            m5 = ms()
+            self.assertTrue(m5["docScroll"])
+            self.assertTrue(m5["pvInView"] and m5["pgInView"] and m5["pvInCenter"] and m5["pgInCenter"], m5)
+            self.assertLessEqual(m5["left"]["w"], 625)
+            self.assertGreaterEqual(m5["left"]["w"], 278)
+            self.assertGreaterEqual(m5["pv"]["w"], 200)
+            self.assertTrue(m5["center"] is not None and not m5["centerClip"])
+            self.assertFalse(m5["tbClip"])
+            # 다시 1920×1080 → 저장해 둔 원래 배치(680) 복원
+            page.set_viewport_size({"width": 1920, "height": 1080})
+            page.wait_for_timeout(500)
+            m6 = ms()
+            self.assertAlmostEqual(m6["left"]["w"], 680, delta=3)
+            self.assertTrue(m6["pvInCenter"] and m6["pgInCenter"] and m6["docScroll"])
+            # 새로고침 후에도 저장된 배치 유지
+            page.reload(wait_until="load"); page.wait_for_timeout(800)
+            m7 = ms()
+            self.assertAlmostEqual(m7["left"]["w"], 680, delta=3)
+            self.assertTrue(m7["pvInCenter"] and m7["pgInCenter"])
+            # 스플리터 두 번 누르면 기본값 복원
+            box4 = page.locator("#tornadoLayout .split-v").bounding_box()
+            page.mouse.dblclick(box4["x"] + box4["width"] / 2, box4["y"] + 120)
+            page.wait_for_timeout(250)
+            m8 = ms()
+            self.assertAlmostEqual(m8["left"]["w"], 480, delta=4)
+            saved8 = page.evaluate("JSON.parse(localStorage.getItem('photoshop-layout-size')||'{}')")
+            self.assertNotIn("playlistw", saved8)
+            self.assertEqual(errs, [])
+
+    def test_shortcuts_do_not_interfere_with_text_inputs(self):
+        with _pw_page() as (page, errs):
+            # 초기 상태 정리: cursor 0, preview 1
+            page.evaluate("openPage('broadcast'); state.cgRunning=false; setCgCursor(0); setCgPreview(1); renderScenes(); drawCgPvw();")
+            ids = page.evaluate("({id0: state.scenes[0].id, id1: state.scenes[1].id})")
+            # 1) 급한 수정 textarea: 공백·Enter·Esc가 타이핑을 방해하지 않고 TAKE/스탠바이/비우기를 하지 않는다
+            ta = page.locator("#quickFields textarea").first
+            ta.click()
+            ta.fill("")
+            page.keyboard.type("제목 A")
+            page.keyboard.press("Space")
+            page.keyboard.type("B")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(150)
+            val = ta.input_value()
+            st = page.evaluate("({pgmId: state.cgPgmId, previewId: state.cgPreviewId, busy: state.cgBusy})")
+            self.assertIn("제목 A B", val)
+            self.assertIn("\n", val)
+            self.assertIsNone(st["pgmId"])
+            self.assertEqual(st["previewId"], ids["id1"])
+            # textarea에서 Esc → 비우기 동작 없음, 포커스 유지
+            page.keyboard.press("Escape")
+            self.assertTrue(page.evaluate("document.activeElement && document.activeElement.tagName === 'TEXTAREA'"))
+            self.assertIsNone(page.evaluate("state.cgPgmId"))
+            # 2) textarea에서 F7(펑션키)은 전역 토글로 동작
+            clock0 = page.evaluate("document.getElementById('ovClockOn').checked")
+            page.keyboard.press("F7")
+            page.wait_for_timeout(120)
+            clock1 = page.evaluate("document.getElementById('ovClockOn').checked")
+            self.assertNotEqual(clock0, clock1)
+            self.assertTrue(page.evaluate("document.activeElement && document.activeElement.tagName === 'TEXTAREA'"))
+            page.keyboard.press("F7")
+            page.wait_for_timeout(80)
+            # 3) 숫자 input에서도 Enter/Space/Esc가 TAKE를 하지 않는다
+            page.evaluate("state.cgPgmId=null; state.cgPgm=-1; setCgPreview(1); renderScenes();")
+            num = page.locator("#attrSize")
+            num.click(); page.keyboard.press("Space"); page.keyboard.press("Enter"); page.keyboard.press("Escape")
+            page.wait_for_timeout(120)
+            st = page.evaluate("({pgmId: state.cgPgmId, previewId: state.cgPreviewId, tag: document.activeElement && document.activeElement.id})")
+            self.assertIsNone(st["pgmId"])
+            self.assertEqual(st["previewId"], ids["id1"])
+            self.assertEqual(st["tag"], "attrSize")
+            # 4) select(자동 TAKE 초)에서 Enter/Space/화살표가 TAKE·스탠바이로 새지 않는다
+            sel = page.locator("#autoTakeSec")
+            sel.focus()
+            cursor_before = page.evaluate("state.cgCursor")
+            page.keyboard.press("ArrowDown"); page.keyboard.press("Escape"); page.keyboard.press("Enter")
+            page.wait_for_timeout(120)
+            st = page.evaluate("({pgmId: state.cgPgmId, previewId: state.cgPreviewId, cursor: state.cgCursor, tag: document.activeElement && document.activeElement.id, val: document.getElementById('autoTakeSec').value})")
+            self.assertIsNone(st["pgmId"])
+            self.assertEqual(st["previewId"], ids["id1"])
+            self.assertEqual(st["cursor"], cursor_before)
+            self.assertEqual(st["tag"], "autoTakeSec")
+            page.evaluate("document.getElementById('autoTakeSec').value='0'; document.getElementById('autoTakeSec').blur();")
+            # 5) contentEditable에서도 일반 키를 가로채지 않는다
+            page.evaluate("""() => {
+              const d = document.createElement('div'); d.id='tmpCE'; d.contentEditable='true';
+              d.textContent=''; d.style.cssText='position:fixed;left:10px;top:120px;width:200px;height:40px;z-index:99;background:#fff;color:#000';
+              document.body.appendChild(d);
+            }""")
+            ce = page.locator("#tmpCE")
+            ce.click()
+            page.keyboard.type("a b")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(120)
+            ce_text = page.evaluate("document.getElementById('tmpCE').innerText")
+            st = page.evaluate("({pgmId: state.cgPgmId, previewId: state.cgPreviewId})")
+            self.assertIn("a b", ce_text)
+            self.assertIsNone(st["pgmId"])
+            self.assertEqual(st["previewId"], ids["id1"])
+            page.evaluate("document.getElementById('tmpCE').remove();")
+            # 6) 입력칸 밖에서는 Enter 스탠바이 · Space TAKE · Esc 비우기가 정상 동작
+            page.evaluate("setCgCursor(0); document.getElementById('sceneList').focus();")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(120)
+            self.assertEqual(page.evaluate("state.cgPreviewId"), ids["id0"])
+            page.keyboard.press("Space")
+            page.wait_for_timeout(200)
+            st = page.evaluate("({pgmId: state.cgPgmId, previewId: state.cgPreviewId, pgm: state.cgPgm})")
+            self.assertEqual(st["pgmId"], ids["id0"])
+            self.assertEqual(st["previewId"], ids["id1"])
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(300)
+            st = page.evaluate("({pgmId: state.cgPgmId, pgm: state.cgPgm})")
+            self.assertIsNone(st["pgmId"])
+            self.assertEqual(st["pgm"], -1)
+            # 7) 사용자 지정한 일반 문자 단축키는 입력칸 밖에서만 동작하고, 입력칸에서는 글자로 들어간다
+            page.evaluate("SHORTCUTS.take='s'; saveShortcuts(); setCgCursor(0); document.getElementById('sceneList').focus();")
+            page.keyboard.press("s")
+            page.wait_for_timeout(150)
+            self.assertEqual(page.evaluate("state.cgPgmId"), ids["id1"])
+            page.evaluate("""() => { const ta=document.querySelector('#quickFields textarea'); ta.focus(); ta.value=''; }
+            """)
+            page.keyboard.press("s")
+            page.wait_for_timeout(120)
+            self.assertEqual(page.evaluate("document.querySelector('#quickFields textarea').value"), "s")
+            self.assertEqual(page.evaluate("state.cgPgmId"), ids["id1"])
+            page.evaluate("document.getElementById('btnShortcutReset').click();")
+            self.assertEqual(errs, [])
 
 
 if __name__ == "__main__":

@@ -41,7 +41,7 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.2"
+VERSION = "1.6.3"
 PORT = 8791
 
 UPDATE_API_URL = os.environ.get(
@@ -342,24 +342,48 @@ def scale_alpha(frame: bytes, scale: float) -> bytes:
 
 
 class CgOutput:
-    """투명 CG 프레임을 덱링크 Fill/Key 두 포트로 계속 내보낸다."""
+    """투명 CG 프레임을 덱링크 Fill/Key 두 포트로 계속 내보낸다.
 
-    def __init__(self):
+    v1.6.3 안정화:
+      - op_lock: start/stop 직렬화, lock: 프레임·상태 보호 (짧게만 잡는다)
+      - _feed/status가 ffmpeg 종료(poll) · stderr 오류 · stdin 쓰기 실패를 감지해 last_error/alive 기록
+      - stop()은 stdin 닫기 → terminate → wait → kill → 스레드 join 후 프레임 버퍼 초기화
+      - 페이드 도중 새 프레임이 오면 지금 보이는 중간 프레임에서 이어 새 목표로 전환
+    """
+
+    def __init__(self, popen=None):
         self.proc = None
         self.thread = None
+        self.watch_thread = None
         self.lock = threading.Lock()
+        self.op_lock = threading.RLock()
         self.frame = bytes(CG_W * CG_H * 4)   # 투명
         self.pending = None                    # 페이드 뒤 바꿀 프레임
         self.fade_total = 0.0
         self.fade_start = 0.0
         self.frames = 0
         self.error = ""
+        self.last_error = ""
         self.fill = ""
         self.key = ""
         self.fmt = "1080i59.94"
         self.ffmpeg = ""
         self.hwaccels = []
         self._run = False
+        self.alive = False
+        self.exit_code = None
+        self.started_at = 0.0
+        self.start_settle = 0.9              # 시작 직후 ffmpeg 초기 오류를 기다리는 시간(초)
+        self._popen = popen                  # 테스트용 모의 프로세스 주입 (기본 subprocess.Popen)
+
+    @staticmethod
+    def _blank():
+        return bytes(CG_W * CG_H * 4)
+
+    def _set_error(self, msg):
+        with self.lock:
+            self.error = msg
+            self.last_error = msg
 
     def build_cmd(self, ffmpeg, fill, key, fmt_name, invert=False, shaped=True):
         fmt = CG_FORMATS[fmt_name]
@@ -394,52 +418,128 @@ class CgOutput:
 
     def start(self, ffmpeg, fill, key, fmt_name="1080i59.94",
               invert=False, shaped=True):
-        self.stop()
-        if fmt_name not in CG_FORMATS:
-            return False, "지원하지 않는 방송 포맷입니다"
-        if not fill or not key:
-            return False, "Fill 포트와 Key 포트를 모두 고르세요"
-        if fill == key and fill != "__test__":
-            return False, "Fill과 Key는 서로 다른 덱링크 포트여야 합니다"
-        try:
-            self.hwaccels = ffmpeg_hwaccels(ffmpeg)
-        except Exception:
-            self.hwaccels = []
-        cmd = self.build_cmd(ffmpeg, fill, key, fmt_name, invert, shaped)
-        try:
-            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE,
-                                    stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.PIPE)
-        except Exception as exc:
-            return False, f"ffmpeg 실행 실패: {exc}"
-        with self.lock:
-            self.proc = proc
-            self.fill, self.key, self.fmt, self.ffmpeg = fill, key, fmt_name, ffmpeg
-            self.error = ""
-            self.frames = 0
-            self._run = True
-        threading.Thread(target=self._watch, args=(proc,), daemon=True).start()
-        self.thread = threading.Thread(target=self._feed, daemon=True,
-                                       name="cg-feed")
-        self.thread.start()
-        end = time.time() + 0.9
-        while time.time() < end and proc.poll() is None:
-            time.sleep(0.05)
-        if proc.poll() is not None:
-            reason = (self.error or "").strip().splitlines()
+        with self.op_lock:
             self.stop()
-            return False, ("덱링크 출력 시작 실패: "
-                           + (reason[-1] if reason else "장치·포맷을 확인하세요"))
-        return True, f"방송송출 시작: Fill={fill} / Key={key} / {fmt_name}"
+            if fmt_name not in CG_FORMATS:
+                return False, "지원하지 않는 방송 포맷입니다"
+            if not fill or not key:
+                return False, "Fill 포트와 Key 포트를 모두 고르세요"
+            if fill == key and fill != "__test__":
+                return False, "Fill과 Key는 서로 다른 덱링크 포트여야 합니다"
+            try:
+                self.hwaccels = ffmpeg_hwaccels(ffmpeg)
+            except Exception:
+                self.hwaccels = []
+            cmd = self.build_cmd(ffmpeg, fill, key, fmt_name, invert, shaped)
+            factory = self._popen or subprocess.Popen
+            try:
+                proc = factory(cmd, stdin=subprocess.PIPE,
+                               stdout=subprocess.DEVNULL,
+                               stderr=subprocess.PIPE)
+            except Exception as exc:
+                msg = f"ffmpeg 실행 실패: {exc}"
+                self._set_error(msg)
+                return False, msg
+            with self.lock:
+                self.proc = proc
+                self.fill, self.key, self.fmt, self.ffmpeg = fill, key, fmt_name, ffmpeg
+                self.error = ""
+                self.last_error = ""
+                self.exit_code = None
+                self.frames = 0
+                self.frame = self._blank()       # 새 세션은 항상 투명에서 시작
+                self.pending = None
+                self.fade_total = 0.0
+                self.fade_start = 0.0
+                self._run = True
+                self.alive = True
+                self.started_at = time.time()
+            self.watch_thread = threading.Thread(target=self._watch, args=(proc,),
+                                                 daemon=True, name="cg-watch")
+            self.watch_thread.start()
+            self.thread = threading.Thread(target=self._feed, args=(proc,), daemon=True,
+                                           name="cg-feed")
+            self.thread.start()
+            end = time.time() + float(getattr(self, "start_settle", 0.9) or 0.9)
+            while time.time() < end and proc.poll() is None:
+                time.sleep(min(0.05, max(0.005, end - time.time())))
+            if proc.poll() is not None:
+                with self.lock:
+                    reason = (self.last_error or self.error or "").strip().splitlines()
+                    rc = proc.poll()
+                    if not reason and rc not in (None, 0):
+                        reason = [f"ffmpeg가 종료되었습니다 (종료 코드 {rc})"]
+                self.stop()
+                return False, ("덱링크 출력 시작 실패: "
+                               + (reason[-1] if reason else "장치·포맷을 확인하세요"))
+            return True, f"방송송출 시작: Fill={fill} / Key={key} / {fmt_name}"
+
+    def _is_current(self, proc):
+        return self.proc is proc
 
     def _watch(self, proc):
+        """ffmpeg stderr를 읽어 마지막 오류 줄을 error/last_error에 기록한다."""
         try:
-            for line in proc.stderr:
-                text = line.decode("utf-8", "replace").strip()
+            stream = proc.stderr
+            if stream is None:
+                return
+            for line in stream:
+                if isinstance(line, (bytes, bytearray)):
+                    text = line.decode("utf-8", "replace").strip()
+                else:
+                    text = str(line).strip()
                 if text:
-                    self.error = text
+                    with self.lock:
+                        if self.proc is not None and not self._is_current(proc):
+                            break
+                        self.error = text
+                        self.last_error = text
         except Exception:
             pass
+
+    def _record_exit(self, proc, write_exc=None):
+        """프로세스 종료 또는 프레임 전송 실패를 상태에 반영한다."""
+        with self.lock:
+            if not self._is_current(proc) and not self._run:
+                return
+            rc = None
+            try:
+                rc = proc.poll()
+            except Exception:
+                pass
+            self._run = False
+            self.alive = False
+            if rc is not None:
+                self.exit_code = rc
+            prev = (self.last_error or self.error or "").strip()
+            if write_exc is not None:
+                msg = f"프레임 전송 실패: {type(write_exc).__name__}: {write_exc}"
+            elif rc is not None:
+                msg = f"ffmpeg 프로세스가 종료되었습니다 (종료 코드 {rc})"
+            else:
+                msg = "ffmpeg 출력이 끊어졌습니다"
+            if prev and write_exc is not None:
+                msg = prev + " / " + msg
+            elif prev and rc is not None and prev != msg:
+                msg = prev + " / " + msg
+            self.error = msg
+            self.last_error = msg
+
+    def _effective_frame_locked(self, now):
+        """lock을 잡은 상태에서 지금 시점에 화면에 나가는 프레임을 계산한다(상태 변경 없음)."""
+        if self.fade_total > 0:
+            t = (now - self.fade_start) / self.fade_total
+            if t <= 0:
+                t = 0.0
+            if t >= 1:
+                return self.pending if self.pending is not None else self.frame
+            if self.pending is not None:
+                # 앞 절반: 지금 화면 페이드아웃, 뒤 절반: 새 화면 페이드인
+                if t < 0.5:
+                    return scale_alpha(self.frame, 1 - t * 2)
+                return scale_alpha(self.pending, (t - 0.5) * 2)
+            return scale_alpha(self.frame, 1 - t)
+        return self.frame
 
     def _current_frame(self, now):
         with self.lock:
@@ -451,32 +551,66 @@ class CgOutput:
                         self.pending = None
                     self.fade_total = 0.0
                     return self.frame
+                if t < 0:
+                    t = 0.0
                 if self.pending is not None:
-                    # 앞 절반: 지금 화면 페이드아웃, 뒤 절반: 새 화면 페이드인
                     if t < 0.5:
                         return scale_alpha(self.frame, 1 - t * 2)
                     return scale_alpha(self.pending, (t - 0.5) * 2)
                 return scale_alpha(self.frame, 1 - t)
             return self.frame
 
-    def _feed(self):
+    def _feed(self, proc=None):
+        proc = proc or self.proc
+        if proc is None:
+            return
         fmt = CG_FORMATS[self.fmt]
         num, den = (int(x) for x in fmt["fps"].split("/"))
         interval = den / num
         next_t = time.monotonic()
-        proc = self.proc
-        while self._run and proc and proc.poll() is None:
+        while True:
+            with self.lock:
+                if not self._run or not self._is_current(proc):
+                    return
+            try:
+                dead = proc.poll() is not None
+            except Exception:
+                dead = True
+            if dead:
+                self._record_exit(proc)         # ffmpeg가 스스로 종료됨
+                return
             frame = self._current_frame(time.monotonic())
             try:
-                proc.stdin.write(frame)
-                proc.stdin.flush()
-            except (BrokenPipeError, OSError, ValueError, AttributeError):
-                break
-            self.frames += 1
+                stdin = proc.stdin
+                if stdin is None:
+                    raise BrokenPipeError("stdin이 없습니다")
+                stdin.write(frame)
+                stdin.flush()
+            except (BrokenPipeError, OSError, ValueError, AttributeError) as exc:
+                self._record_exit(proc, write_exc=exc)   # 전송 실패 → 오류 기록·복구 가능 상태
+                try:
+                    if proc.stdin:
+                        proc.stdin.close()
+                except Exception:
+                    pass
+                try:
+                    if proc.poll() is None:
+                        proc.terminate()
+                except Exception:
+                    pass
+                return
+            with self.lock:
+                if self._is_current(proc) and self._run:
+                    self.frames += 1
             next_t += interval
             delay = next_t - time.monotonic()
             if delay > 0:
-                time.sleep(delay)
+                time.sleep(min(delay, 0.05))
+                while time.monotonic() < next_t:
+                    with self.lock:
+                        if not self._run or not self._is_current(proc):
+                            return
+                    time.sleep(min(next_t - time.monotonic(), 0.02))
             elif delay < -0.5:
                 next_t = time.monotonic()
 
@@ -485,9 +619,16 @@ class CgOutput:
             return False, f"프레임 크기가 다릅니다 ({len(frame)}바이트)"
         with self.lock:
             if fade_ms and fade_ms > 0:
-                self.pending = bytes(frame)
+                # v1.6.3: 페이드 도중 새 프레임이 들어오면 지금 보이는 중간 프레임을
+                #          새 출발점으로 삼아 최신 목표로 매끄럽게 이어 전환한다.
+                if self.fade_total > 0:
+                    self.frame = self._effective_frame_locked(time.monotonic())
+                    self.pending = None
+                    self.fade_total = 0.0
+                data = bytes(frame)
+                self.pending = data
                 self.fade_total = fade_ms / 1000.0
-                self.fade_start = time.monotonic()
+                self.fade_start = time.monotonic()      # 전처리 뒤부터 페이드 시간을 센다
             else:
                 self.frame = bytes(frame)
                 self.pending = None
@@ -495,31 +636,88 @@ class CgOutput:
         return True, "송출 화면을 바꿨습니다"
 
     def clear(self, fade_ms: int = 0):
-        return self.set_frame(bytes(CG_W * CG_H * 4), fade_ms)
+        return self.set_frame(self._blank(), fade_ms)
 
     def stop(self):
-        self._run = False
-        proc, self.proc = self.proc, None
-        if proc:
-            try:
-                if proc.stdin:
-                    proc.stdin.close()
-            except Exception:
-                pass
-            try:
-                proc.terminate()
-                proc.wait(timeout=2)
-            except Exception:
-                proc.kill()
-        if self.thread and self.thread.is_alive():
-            self.thread.join(timeout=2)
-        self.thread = None
+        """완전 정리: stdin 닫기 → terminate → wait → (필요 시) kill → 스레드 join → 버퍼 초기화."""
+        with self.op_lock:
+            with self.lock:
+                self._run = False
+                self.alive = False
+                proc, self.proc = self.proc, None
+                watch, self.watch_thread = self.watch_thread, None
+                thread, self.thread = self.thread, None
+            if proc:
+                try:
+                    if proc.stdin:
+                        proc.stdin.close()
+                except Exception:
+                    pass
+                try:
+                    if proc.poll() is None:
+                        proc.terminate()
+                except Exception:
+                    pass
+                try:
+                    proc.wait(timeout=2)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                    try:
+                        proc.wait(timeout=2)
+                    except Exception:
+                        pass
+            if thread and thread.is_alive() and thread is not threading.current_thread():
+                thread.join(timeout=2)
+            if watch and watch.is_alive() and watch is not threading.current_thread():
+                watch.join(timeout=1)
+            # 이전 세션의 프레임 버퍼가 새 송출 세션에 남지 않게 초기화
+            with self.lock:
+                self.frame = self._blank()
+                self.pending = None
+                self.fade_total = 0.0
+                self.fade_start = 0.0
+                self.alive = False
 
     def status(self):
-        running = bool(self.proc and self.proc.poll() is None)
-        return {"running": running, "fill": self.fill, "key": self.key,
-                "format": self.fmt, "frames": self.frames,
-                "error": self.error, "ffmpeg": self.ffmpeg}
+        with self.lock:
+            proc = self.proc
+            alive = False
+            if self._run and proc is not None:
+                try:
+                    alive = proc.poll() is None
+                except Exception:
+                    alive = False
+                if not alive:
+                    # 상태 조회 중에도 프로세스가 죽은 것을 감지해 오류를 확정한다
+                    rc = None
+                    try:
+                        rc = proc.poll()
+                    except Exception:
+                        pass
+                    self._run = False
+                    self.alive = False
+                    if rc is not None:
+                        self.exit_code = rc
+                    prev = (self.last_error or self.error or "").strip()
+                    msg = f"ffmpeg 프로세스가 종료되었습니다 (종료 코드 {rc})" if rc is not None else "ffmpeg 출력이 끊어졌습니다"
+                    if prev and prev not in msg:
+                        msg = prev + " / " + msg
+                    self.error = msg
+                    self.last_error = msg
+            running = bool(alive and self._run)
+            pid = None
+            try:
+                pid = getattr(proc, "pid", None) if proc is not None else None
+            except Exception:
+                pid = None
+            return {"running": running, "alive": running, "fill": self.fill, "key": self.key,
+                    "format": self.fmt, "frames": self.frames,
+                    "error": self.error, "last_error": self.last_error,
+                    "ffmpeg": self.ffmpeg, "exit_code": self.exit_code, "pid": pid,
+                    "started_at": self.started_at}
 
 
 CG = CgOutput()
