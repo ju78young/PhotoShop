@@ -10,13 +10,101 @@ const state={
   bg:"transparent",
   pass:{x:0,y:0,bg:"#ffffff"},
   thumb:{x:0,y:0,pos:"left"},
-  newsTpl:"ubc", funTpl:"runningman", scrollTpl:"scroll_lower", cutQueue:[], scenes:[], editingScene:-1,
+  newsTpl:"lower", funTpl:"runningman", scrollTpl:"scroll_lower", cutQueue:[], scenes:[], editingScene:-1,
   sel:"cg", sceneView:"list", quickLoaded:-1, applyingScene:false,
   newsEdit:"news",      // 뉴스자막 탭 제작 종류: "news" | "scroll"(하단 스크롤 띠자막)
   prodEditing:null,     // 제작 탭 왼쪽 목록에서 불러온 항목 {index,type}
 };
 function mkCanvas(w,h){const c=document.createElement("canvas");c.width=w;c.height=h;return c;}
 function cloneCanvas(src){const c=mkCanvas(src.width,src.height);c.getContext("2d").drawImage(src,0,0);return c;}
+
+/* ---------- v1.6.2 PNG / GIF(움짤) 그리기: ImageDecoder + 숨김 img 폴백 ----------
+   Chromium 계열(Edge WebView2 포함)의 ImageDecoder로 GIF 모든 프레임을 디코드해
+   지연시간에 맞춰 캔버스에 순환 재생한다. 지원하지 않는 브라우저는 <img> 애니메이션과
+   rAF/인터벌 재그리기로 계속 움직이게 한다. */
+const GIF_STATES=new Map();
+function isGifSrc(src){return !!src&&(/^data:image\/gif/i.test(src)||/\.gif(\?|#|$)/i.test(String(src)));}
+function nudgeGifRedraw(){
+  if(document.getElementById("page-news")&&document.getElementById("page-news").classList.contains("on")){
+    const src=$("nLogoImg")?$("nLogoImg").value:"";
+    if(src&&isGifSrc(src)&&typeof drawNews==="function")drawNews();
+  }
+  if(typeof drawCgPvw==="function"&&$("page-broadcast")&&$("page-broadcast").classList.contains("on")){
+    drawCgPvw(true);
+  }
+}
+function gifState(src){
+  if(!src)return null;
+  let g=GIF_STATES.get(src);if(g)return g;
+  const isGif=isGifSrc(src);
+  g={src,isGif,ready:false,frames:null,durs:null,total:0,bitmaps:null,img:null,w:0,h:0,err:false,decoder:null,error:null};
+  GIF_STATES.set(src,g);
+  // 정적 이미지(및 ImageDecoder 실패 시 폴백): 숨김 <img>
+  const img=new Image();
+  img.onload=()=>{g.img=img;if(!g.w||!g.h){g.w=img.naturalWidth||img.width;g.h=img.naturalHeight||img.height;}};
+  img.onerror=()=>{if(!g.bitmaps||!g.bitmaps.length)g.err=true;};
+  img.src=src;
+  g.img=img;
+  if(isGif&&typeof ImageDecoder!=="undefined"){
+    (async()=>{
+      try{
+        const buf=src.startsWith("data:")?await (await fetch(src)).arrayBuffer():await (await fetch(src)).arrayBuffer();
+        const dec=new ImageDecoder({data:buf,type:"image/gif"});
+        await dec.tracks.ready;
+        await dec.completed;
+        const track=dec.tracks.selectedTrack;
+        const n=Math.max(1,Math.min(600,track.frameCount||1));
+        const durs=[],bms=[];let total=0;
+        for(let i=0;i<n;i++){
+          const r=await dec.decode({frameIndex:i});
+          const d=Math.max(20,(r.image.duration&&r.image.duration>0?r.image.duration/1000:100));
+          durs.push(d);total+=d;
+          try{const bm=await createImageBitmap(r.image);bms.push(bm);g.w=g.w||bm.width;g.h=g.h||bm.height;}
+          catch(e){bms.push(null);}
+          r.image.close();
+        }
+        g.bitmaps=bms;g.durs=durs;g.total=total||durs.length*100;g.decoder=dec;g.ready=true;
+      }catch(e){g.error=String(e&&e.message||e);g.isGif=false;}
+      nudgeGifRedraw();
+    })();
+  }else if(isGif){
+    // ImageDecoder 미지원: 숨김 DOM <img>를 만들어 브라우저 애니메이션을 그대로 drawImage
+    let hold=document.getElementById("gifHold");
+    if(hold&&!hold.querySelector('img[data-gif-src="'+CSS.escape(src)+'"]')){
+      const clone=new Image();clone.dataset.gifSrc=src;clone.src=src;hold.appendChild(clone);
+    }
+  }
+  return g;
+}
+function gifCurrentIndex(g,now){
+  if(!g||!g.durs||!g.durs.length)return 0;
+  const t=(now==null?performance.now():now)%(g.total||1);
+  let acc=0;for(let i=0;i<g.durs.length;i++){acc+=g.durs[i];if(t<acc)return i;}
+  return g.durs.length-1;
+}
+function drawBitmapOrImage(ctx,src,x,y,w,h){
+  if(!src)return false;
+  const g=gifState(src);
+  if(!g)return false;
+  if(g.isGif&&g.ready&&g.bitmaps&&g.bitmaps.length){
+    const idx=gifCurrentIndex(g);
+    const bm=g.bitmaps[idx]||g.bitmaps.find(Boolean);
+    if(bm){ctx.drawImage(bm,x,y,w,h);return true;}
+  }
+  if(g.img&&g.img.complete&&g.img.naturalWidth>0){ctx.drawImage(g.img,x,y,w,h);return true;}
+  return false;
+}
+/* CSS background-image용으로 GIF(움짤)의 현재 프레임을 dataURL로 만들 수 있게 도우미 */
+function gifDataUrlAt(src,now){
+  const g=gifState(src);if(!g)return "";
+  if(g.isGif&&g.ready&&g.bitmaps&&g.bitmaps.length){
+    const bm=g.bitmaps[gifCurrentIndex(g,now)]||g.bitmaps.find(Boolean);
+    if(bm){const c=mkCanvas(bm.width,bm.height);c.getContext("2d").drawImage(bm,0,0);return c.toDataURL("image/png");}
+  }
+  if(g.img&&g.img.complete&&g.img.naturalWidth>0)return g.src;
+  return "";
+}
+
 
 /* ---------- 저장 경로 (보이게) ---------- */
 (function savePath(){
@@ -49,7 +137,12 @@ function openPage(name){
   document.body.classList.toggle("bcast-mode",name==="broadcast");
   drawAll();
   if(name==="broadcast"&&typeof drawCgPvw==="function"){renderScenes();drawCgPvw();refreshCgStatus();updateAttrPanel();}
-  if((name==="news"||name==="fun")&&typeof renderProdLists==="function"){renderProdLists();}
+  if((name==="news"||name==="fun"||name==="scroll")&&typeof renderProdLists==="function"){renderProdLists();}
+  if(name==="scroll"&&typeof drawScrollPreview==="function"){drawScrollPreview();drawCgPvw(true);}
+  if(name==="news"&&typeof updateNewsLogoPreview==="function"){updateNewsLogoPreview();}
+  if(name==="news"||name==="fun"||name==="scroll"){if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();}
+  if(name==="settings"&&typeof renderShortcutList==="function"){renderShortcutList();updateFontInfo();}
+  setTimeout(()=>{if(typeof window.repositionSplitters==="function")window.repositionSplitters();},0);
 }
 $("tabs").addEventListener("click",e=>{
   const b=e.target.closest("button[data-page]");if(!b)return;
@@ -59,93 +152,161 @@ function showPage(name){openPage(name);}
 $("btnGoPassport").addEventListener("click",()=>showPage("passport"));
 $("btnBackCut").addEventListener("click",()=>showPage("cut"));
 
-/* ---------- 모니터 크기 설정 (1920x1080 / QHD) ---------- */
+/* ---------- 모니터 크기 설정 (1920x1080 / QHD / 4K UHD) ---------- */
+function monitorModeForWidth(w){
+  return w>=3200?"uhd":w>=2300?"qhd":w<=1450?"small":"fhd";
+}
 (function monitorPreset(){
   const sel=$("monitorPreset");
+  if(!sel)return;
   function apply(v){
     let mode=v;
-    if(v==="auto")mode=window.innerWidth>=2300?"qhd":window.innerWidth<=1450?"small":"fhd";
+    if(v==="auto")mode=monitorModeForWidth(window.innerWidth);
     document.body.dataset.monitor=mode;
     try{localStorage.setItem("photoshop-monitor",v);}catch(e){}
+    const info=$("settingsMonitorInfo");
+    if(info)info.textContent="현재 적용: "+({uhd:"4K UHD 3840×2160",qhd:"QHD 2560×1440",fhd:"1920×1080",small:"1366×768"}[mode]||mode)+
+      (v==="auto"?" (자동 맞춤 · 창 "+window.innerWidth+"px)":"");
+    setTimeout(()=>{if(typeof window.repositionSplitters==="function")window.repositionSplitters();
+      if(typeof fitSceneRows==="function")fitSceneRows();},0);
   }
   let saved="auto";try{saved=localStorage.getItem("photoshop-monitor")||"auto";}catch(e){}
+  if(![...sel.options].some(o=>o.value===saved))saved="auto";
   sel.value=saved;apply(saved);
-  sel.addEventListener("change",()=>{apply(sel.value);drawAll();
-    toast(sel.value==="qhd"?"QHD(2560×1440)에 맞췄습니다":sel.value==="fhd"?"1920×1080에 맞췄습니다":"화면에 자동으로 맞췄습니다");});
-  window.addEventListener("resize",()=>{if(sel.value==="auto")apply("auto");});
+  sel.addEventListener("change",()=>{
+    apply(sel.value);drawAll();
+    if(typeof drawCgPvw==="function"&&$("page-broadcast").classList.contains("on"))drawCgPvw(true);
+    toast(sel.value==="uhd"?"4K UHD(3840×2160)에 맞췄습니다":
+      sel.value==="qhd"?"QHD(2560×1440)에 맞췄습니다":
+      sel.value==="fhd"?"1920×1080에 맞췄습니다":
+      sel.value==="small"?"1366×768에 맞췄습니다":"화면에 자동으로 맞췄습니다");
+  });
+  window.addEventListener("resize",()=>{
+    if(sel.value==="auto")apply("auto");
+    setTimeout(()=>{if(typeof window.repositionSplitters==="function")window.repositionSplitters();},0);
+  });
 })();
 
-/* ---------- 간격 조절: 좌측 패널/플레이리스트 폭 · 3단(아래) 기본 설정 높이 ----------
-   경계를 마우스로 끌면 조절되고, 두 번 누르면 기본값으로 돌아간다. 조절값은 저장된다. */
+/* ---------- 간격 조절: 페이지 목록 폭 · 아래 패널 높이 (스플리터 + ◀ ▶ 버튼) ----------
+   v1.6.2: CSS 클래스가 아니라 각 레이아웃 요소의 인라인 변수로 적용해
+   토네이도(.layout.tornado) · 제작(.layout.prod3)에서도 실제로 조절된다. */
 (function layoutSplitters(){
   const KEY="photoshop-layout-size";
   let saved={};
   try{saved=JSON.parse(localStorage.getItem(KEY)||"{}");}catch(e){}
-  const VARS={panelw:"--panelw",playlistw:"--playlistw",
-              bottomh:"--bottomh",bcastBottomh:"--bcast-bottomh"};
-  for(const k in VARS)if(saved[k])document.body.style.setProperty(VARS[k],saved[k]+"px");
   function save(){try{localStorage.setItem(KEY,JSON.stringify(saved));}catch(e){}}
-  function place(layout,sv,sh){
-    const panel=layout.querySelector(":scope>.panel");
-    const bottom=layout.querySelector(":scope>.bottombar");
-    const lr=layout.getBoundingClientRect();
-    if(panel&&sv){
-      const pr=panel.getBoundingClientRect();
-      sv.style.left=(pr.right-lr.left+5)+"px";
-      sv.style.height=pr.height+"px";sv.style.bottom="auto";
-    }
-    if(bottom&&sh){
-      const br=bottom.getBoundingClientRect();
-      sh.style.top=(br.top-lr.top-5)+"px";
-      sh.style.left=(br.left-lr.left)+"px";
-      sh.style.width=br.width+"px";sh.style.right="auto";
-    }
-  }
-  document.querySelectorAll(".layout:not(.prod3)").forEach(layout=>{
-    const isBcast=layout.classList.contains("broadcast");
-    const sv=document.createElement("div");sv.className="split-v";
-    sv.title="끌어서 좌측 폭 조절 (두 번 누르면 기본값)";
-    const sh=document.createElement("div");sh.className="split-h";
-    sh.title="끌어서 아래 기본 설정 높이 조절 (두 번 누르면 기본값)";
-    layout.append(sv,sh);
-    const reposition=()=>place(layout,sv,sh);
-    if(window.ResizeObserver)new ResizeObserver(reposition).observe(layout);
-    window.addEventListener("resize",reposition);
-    function drag(handle,axis){
-      handle.addEventListener("pointerdown",e=>{
-        e.preventDefault();handle.setPointerCapture(e.pointerId);
-        handle.classList.add("drag");
+  const SPECS=[
+    {sel:"#tornadoLayout", name:"tornado", wVar:"--playlistw", wKey:"playlistw",
+     hVar:"--bcast-bottomh", hKey:"bcastBottomh",
+     wMin:300,wMax:1300,wReserve:620,hMin:150,hMax:1100,
+     panelSel:".t-left", bottomSel:".bottombar"},
+    {sel:".layout.prod3", name:"prod3", wVar:"--prodlistw", wKey:"prodlistw",
+     hVar:"--prodbottomh", hKey:"prodbottomh",
+     wMin:260,wMax:1000,wReserve:520,hMin:140,hMax:900,
+     panelSel:".plist-panel", bottomSel:".bottombar"},
+    {sel:".layout:not(.prod3):not(.tornado):not(.settings-layout)", name:"basic", wVar:"--panelw", wKey:"panelw",
+     hVar:"--bottomh", hKey:"bottomh",
+     wMin:220,wMax:820,wReserve:380,hMin:120,hMax:700,
+     panelSel:":scope>.panel", bottomSel:":scope>.bottombar"},
+  ];
+  const items=[];
+  window.listWidthAPI={};
+  for(const spec of SPECS){
+    document.querySelectorAll(spec.sel).forEach(layout=>{
+      if(saved[spec.wKey]&&isFinite(+saved[spec.wKey]))layout.style.setProperty(spec.wVar,+saved[spec.wKey]+"px");
+      if(saved[spec.hKey]&&isFinite(+saved[spec.hKey]))layout.style.setProperty(spec.hVar,+saved[spec.hKey]+"px");
+      const sv=document.createElement("div");sv.className="split-v";
+      sv.title="끌어서 목록 폭 조절 · 두 번 누르면 기본값";
+      const sh=document.createElement("div");sh.className="split-h";
+      sh.title="끌어서 아래 패널 높이 조절 · 두 번 누르면 기본값";
+      layout.append(sv,sh);
+      const panel=layout.querySelector(spec.panelSel);
+      const bottom=layout.querySelector(spec.bottomSel);
+      const item={layout,spec,sv,sh,panel,bottom};
+      items.push(item);
+      const reposition=()=>{
         const lr=layout.getBoundingClientRect();
-        const move=ev=>{
-          if(axis==="v"){
-            const key=isBcast?"playlistw":"panelw";
-            const w=Math.max(260,Math.min(780,Math.round(ev.clientX-lr.left)));
-            saved[key]=w;document.body.style.setProperty(VARS[key],w+"px");
-          }else{
-            const key=isBcast?"bcastBottomh":"bottomh";
-            const h=Math.max(120,Math.min(560,Math.round(lr.bottom-ev.clientY)));
-            saved[key]=h;document.body.style.setProperty(VARS[key],h+"px");
-          }
-          reposition();
-        };
-        const up=()=>{
-          handle.classList.remove("drag");save();reposition();
-          handle.removeEventListener("pointermove",move);
-          handle.removeEventListener("pointerup",up);
-        };
-        handle.addEventListener("pointermove",move);
-        handle.addEventListener("pointerup",up);
-      });
-      handle.addEventListener("dblclick",()=>{
-        const key=axis==="v"?(isBcast?"playlistw":"panelw")
-                           :(isBcast?"bcastBottomh":"bottomh");
-        delete saved[key];document.body.style.removeProperty(VARS[key]);
-        save();reposition();toast("기본 간격으로 되돌렸습니다");
-      });
-    }
-    drag(sv,"v");drag(sh,"h");
-    reposition();
+        if(lr.width<2||lr.height<2)return;   // 숨겨진 탭은 건너뜀
+        if(panel&&sv){const pr=panel.getBoundingClientRect();
+          sv.style.left=(pr.right-lr.left)+"px";sv.style.top=(pr.top-lr.top)+"px";
+          sv.style.height=pr.height+"px";sv.style.bottom="auto";}
+        if(bottom&&sh){const br=bottom.getBoundingClientRect();
+          sh.style.top=(br.top-lr.top)+"px";sh.style.left=(br.left-lr.left)+"px";
+          sh.style.width=br.width+"px";sh.style.right="auto";}
+      };
+      item.reposition=reposition;
+      function setW(px,commit){
+        const lr=layout.getBoundingClientRect();
+        const max=Math.max(spec.wMin,Math.min(spec.wMax,Math.round(lr.width-spec.wReserve)));
+        const w=Math.max(spec.wMin,Math.min(max,Math.round(px)));
+        layout.style.setProperty(spec.wVar,w+"px");saved[spec.wKey]=w;if(commit)save();
+        reposition();
+        if(typeof fitSceneRows==="function")fitSceneRows();
+        return w;
+      }
+      function setH(px,commit){
+        const lr=layout.getBoundingClientRect();
+        const max=Math.max(spec.hMin,Math.min(spec.hMax,Math.round(lr.height-180)));
+        const h=Math.max(spec.hMin,Math.min(max,Math.round(px)));
+        layout.style.setProperty(spec.hVar,h+"px");saved[spec.hKey]=h;if(commit)save();
+        reposition();
+        return h;
+      }
+      layout._psSetListWidth=setW;layout._psSetBottomH=setH;
+      layout._psListWidth=()=>Math.round(panel?panel.getBoundingClientRect().width:0);
+      if(window.ResizeObserver)new ResizeObserver(reposition).observe(layout);
+      function drag(handle,axis){
+        handle.addEventListener("pointerdown",e=>{
+          if(e.button!==undefined&&e.button!==0)return;
+          e.preventDefault();
+          try{handle.setPointerCapture(e.pointerId);}catch(err){}
+          handle.classList.add("drag");
+          const startX=e.clientX,startY=e.clientY;
+          const startW=panel?panel.getBoundingClientRect().width:0;
+          const startH=bottom?bottom.getBoundingClientRect().height:0;
+          const move=ev=>{
+            if(axis==="v")setW(startW+(ev.clientX-startX),false);
+            else setH(startH+(startY-ev.clientY),false);
+          };
+          const up=()=>{
+            handle.classList.remove("drag");save();reposition();
+            handle.removeEventListener("pointermove",move);
+            handle.removeEventListener("pointerup",up);
+            handle.removeEventListener("pointercancel",up);
+          };
+          handle.addEventListener("pointermove",move);
+          handle.addEventListener("pointerup",up);
+          handle.addEventListener("pointercancel",up);
+        });
+        handle.addEventListener("dblclick",()=>{
+          const key=axis==="v"?spec.wKey:spec.hKey;
+          const v=axis==="v"?spec.wVar:spec.hVar;
+          delete saved[key];layout.style.removeProperty(v);save();reposition();
+          if(typeof fitSceneRows==="function")fitSceneRows();
+          toast("기본 간격으로 되돌렸습니다");
+        });
+      }
+      drag(sv,"v");drag(sh,"h");
+      reposition();
+      if(spec.name==="tornado")window.listWidthAPI.tornado=layout;
+      if(spec.name==="prod3"&&!window.listWidthAPI.prod3)window.listWidthAPI.prod3=layout;
+    });
+  }
+  window.repositionSplitters=()=>{items.forEach(it=>it.reposition());};
+  window.addEventListener("resize",()=>window.repositionSplitters());
+  document.querySelectorAll("#tabs button[data-page]").forEach(b=>{
+    b.addEventListener("click",()=>setTimeout(()=>window.repositionSplitters(),30));
   });
+  // 페이지 목록 상단 ◀ 좁게 / 넓게 ▶ 빠른 폭 조절
+  function nudgeList(delta){
+    const layout=window.listWidthAPI.tornado;if(!layout||!layout._psListWidth)return;
+    const w=layout._psSetListWidth(layout._psListWidth()+delta,true);
+    if(typeof fitSceneRows==="function")fitSceneRows();
+    toast("페이지 목록 폭 "+w+"px");
+  }
+  const nb=$("btnListNarrow"),wb=$("btnListWide");
+  if(nb)nb.addEventListener("click",()=>nudgeList(-60));
+  if(wb)wb.addEventListener("click",()=>nudgeList(60));
 })();
 
 /* ---------- 아래 기본 설정메뉴로 색상·폰트·크기 이동 ---------- */
@@ -174,7 +335,6 @@ $("btnBackCut").addEventListener("click",()=>showPage("cut"));
   // 뉴스: 폰트·강조색·제목크기
   group("bottomNews",$("nShape"));group("bottomNews",$("nFont"));
   group("bottomNews",$("nAccent").closest(".row"));group("bottomNews",$("nSize"));
-  group("bottomNews",$("nBug").closest("label"));
   // v1.6.1 내 템플릿 저장·불러오기(변환 템플릿 포함)는 편집 패널에 둔다 (아래 설정칸에는 기본 설정만)
   group("bottomNews",$("btnNewsPng").closest(".row"));group("bottomNews",$("btnNewsScene"));
   // 예능: 폰트·크기·테두리·색상·위치·기울기
@@ -464,120 +624,253 @@ function loadBgImage(url){
   });
 }
 
-/* ---------- 뉴스자막 ---------- */
+/* ---------- 뉴스자막 (v1.6.2: 하단 제목바 · 싱크자막 · 로고/움짤 · 글자 스타일) ---------- */
+const MULTIWEIGHT_FONTS=new Set(["Pretendard","Noto Sans KR","Nanum Gothic","SUIT","Spoqa Han Sans Neo","LINE Seed KR","Nanum Square Neo"]);
+function textStyleFromIds(k){
+  const g=id=>$(id);
+  const val=id=>{const e=g(id);return e?e.value:"";};
+  const chk=id=>{const e=g(id);return !!(e&&e.checked);};
+  return {
+    bold:chk(k+"Bold"),italic:chk(k+"Italic"),shadow:chk(k+"Shadow"),
+    line:val(k+"Line")||"#101c30",stroke:+val(k+"Stroke")||0,
+    spacing:+val(k+"Spacing")||0,align:val(k+"Align")||"left",
+  };
+}
+/* 글자 스타일을 캔버스에 적용해 그린다: 굵게(굵기 900 + 단일 굵기 폰트는 미세 외곽선), 기울임, 테두리, 그림자, 자간 */
+function paintStyledText(x,text,px,py,st,opts){
+  const size=opts.size||32,fill=opts.fill||"#fff",single=!!opts.single;
+  x.lineJoin="round";
+  if(st.shadow){x.shadowColor="rgba(0,0,0,.55)";x.shadowBlur=Math.max(3,size*0.12);x.shadowOffsetX=0;x.shadowOffsetY=Math.max(3,size*0.06);}
+  else{x.shadowColor="transparent";x.shadowBlur=0;x.shadowOffsetX=0;x.shadowOffsetY=0;}
+  if(st.bold&&single){x.strokeStyle=fill;x.lineWidth=Math.max(1.2,size*0.034);x.strokeText(text,px,py);}
+  if(st.stroke>0){x.strokeStyle=st.line||"#101c30";x.lineWidth=st.stroke*2;x.strokeText(text,px,py);}
+  x.shadowColor="transparent";x.shadowBlur=0;x.shadowOffsetX=0;x.shadowOffsetY=0;
+  x.fillStyle=fill;x.fillText(text,px,py);
+}
+function splitTwoLines(x,text,maxW,maxLines){
+  const paras=String(text||"").split("\n").map(s=>s.trim()).filter(Boolean);
+  const out=[];
+  for(const p of paras){
+    if(out.length>=maxLines)break;
+    if(x.measureText(p).width<=maxW||out.length>=maxLines-1){out.push(p);continue;}
+    const words=p.split(/\s+/);
+    let l1="",l2="";
+    if(words.length>1){
+      for(const w of words){const trial=l1?l1+" "+w:w;if(!l1||x.measureText(trial).width<=maxW)l1=trial;else break;}
+      if(l1&&l1.length<p.length)l2=p.slice(l1.length).trim();
+      else l1="";
+    }
+    if(!l1){const i=Math.max(1,Math.ceil(p.length/2));l1=p.slice(0,i);l2=p.slice(i).trim();}
+    out.push(l1);if(l2&&out.length<maxLines)out.push(l2);
+  }
+  return out.length?out:[""];
+}
+function previewLayoutFor(type){
+  const pe=state.prodEditing;
+  if(pe&&pe.type===type&&state.scenes[pe.index])return sceneLayout(state.scenes[pe.index]);
+  return null;
+}
+function previewTransform(x,lay){
+  if(!lay)return;
+  x.save();x.translate(960+lay.dx,540+lay.dy);x.scale(lay.scale,lay.scale);x.translate(-960,-540);
+}
+function previewTransformEnd(x,lay){if(lay)x.restore();}
 function drawNews(target,forSave){
   const cv=target||$("cvNews"),x=cv.getContext("2d"),W=1920,H=1080;
-  // v1.6.1 뉴스자막 탭의 '스크롤 띠자막' 모드: 하단 스크롤 템플릿을 미리보기 캔버스에 흘려 그린다
-  if(!target && typeof state!=="undefined" && state.newsEdit==="scroll" && typeof drawScrollScene==="function"){
-    drawScrollScene(cv,performance.now(),{fields:prodScrollPreview()});
-    return;
-  }
-  cv.width=W;cv.height=H;x.clearRect(0,0,W,H);
-  FONT=fontFamily($("nFont").value);
-  const tpl=$("nShape").value,accent=$("nAccent").value;
-  const logo=$("nLogo").value.trim(),label=$("nLabel").value.trim();
-  const title=$("nTitle").value.trim(),sub=$("nSub").value.trim();
-  const name=$("nName").value.trim(),role=$("nRole").value.trim();
-  const size=+$("nSize").value;
+  if(cv.width!==W)cv.width=W;if(cv.height!==H)cv.height=H;
+  x.clearRect(0,0,W,H);
+  const famName=$("nFont").value||"Pretendard";
+  FONT=fontFamily(famName);
+  const st=textStyleFromIds("n");
+  const single=!MULTIWEIGHT_FONTS.has(famName);
+  const tpl=$("nShape").value,accent=$("nAccent").value||"#0d2658";
+  const fill=($("nFill")&&$("nFill").value)||"#0d2658";
+  const label=$("nLabel").value.trim(),title=$("nTitle").value.trim();
+  const sub=$("nSub").value.trim(),name=$("nName").value.trim(),role=$("nRole").value.trim();
+  const size=+$("nSize").value||64;
   const transparent=$("nTrans").checked;
+  const lay=(!target&&!forSave)?previewLayoutFor("news"):null;
+  previewTransform(x,lay);
   if($("nPhoto").checked&&state.img)coverDraw(x,state.img,W,H,0,0,1);
-  else if(!transparent||!forSave&&!transparent){x.fillStyle="#1b2a44";x.fillRect(0,0,W,H);}
-  else if(!forSave&&transparent&&!$("nPhoto").checked){/* 체커 미리보기 */}
+  else if(!transparent&&!forSave){x.fillStyle="#1b2a44";x.fillRect(0,0,W,H);}
   const nBgSrc=$("nBg")?$("nBg").value.trim():"";
   if(nBgSrc)drawBgImage(x,nBgSrc,W,H);
-  x.textBaseline="middle";
-  const logoBadge=(lx,ly)=>{
-    if(!logo||!$("nBug").checked)return;
-    x.font=`900 44px ${FONT}`;const w=x.measureText(logo).width+44;
-    x.fillStyle=accent;rr(x,lx,ly,w,68,10);x.fill();
-    x.fillStyle="#fff";x.textAlign="center";x.fillText(logo,lx+w/2,ly+36);
+  const logoImgSrc=$("nLogoImg")?$("nLogoImg").value.trim():"";
+  const logoPos=($("nLogoPos")&&$("nLogoPos").value)||"leftblock";
+  x.textBaseline="middle";x.textAlign="left";
+  try{x.letterSpacing=Math.max(-4,Math.min(20,st.spacing||0))+"px";}catch(e){}
+  const setFont=(s,weight)=>{x.font=`${st.italic?"italic ":""}${st.bold?Math.max(weight,900):Math.min(weight,800)} ${Math.max(10,Math.round(s))}px ${FONT}`;};
+  const fitTo=(text,maxW,s,weight)=>{setFont(s,weight);while(x.measureText(text).width>maxW&&s>18){s-=2;setFont(s,weight);}return s;};
+  const paint=(text,px,py,s,color)=>{paintStyledText(x,text,px,py,st,{size:s,fill:color,single});};
+  const drawLogoIn=(bx,by,bw,bh,pad)=>{
+    if(!logoImgSrc)return false;
+    const g=gifState(logoImgSrc);if(!g)return false;
+    const aw=Math.max(1,bw-pad*2),ah=Math.max(1,bh-pad*2);
+    let dw=aw,dh=ah;
+    if(g.w&&g.h){const sc=Math.min(aw/g.w,ah/g.h);dw=Math.round(g.w*sc);dh=Math.round(g.h*sc);}
+    return drawBitmapOrImage(x,logoImgSrc,bx+(bw-dw)/2,by+(bh-dh)/2,dw,dh);
+  };
+  const drawLogoPreset=()=>{
+    if(!logoImgSrc||logoPos==="leftblock")return;
+    const g=gifState(logoImgSrc);const asp=(g&&g.w&&g.h)?g.h/g.w:0.5;
+    const w=Math.max(20,+($("nLogoW")||{}).value||200),h=Math.round(w*asp);
+    if(logoPos==="custom"){const px=+($("nLogoX")||{}).value||0,py=+($("nLogoY")||{}).value||0;drawBitmapOrImage(x,logoImgSrc,px,py,w,h);return;}
+    let px=64,py=48;
+    if(logoPos==="tr"){px=W-64-w;py=48;}
+    else if(logoPos==="bl"){px=64;py=H-64-h;}
+    else if(logoPos==="br"){px=W-64-w;py=H-64-h;}
+    drawBitmapOrImage(x,logoImgSrc,px,py,w,h);
+  };
+  const drawBlockLabel=(bx,by,bw,bh,color)=>{
+    const raw=(label||"뉴스").replace(/\n+/g,"\n");
+    let lines=raw.split("\n").map(s=>s.trim()).filter(Boolean);
+    if(lines.length===1&&lines[0].length>4&&!lines[0].includes(" ")){
+      const t=lines[0],mid=Math.ceil(t.length/2);lines=[t.slice(0,mid),t.slice(mid)];
+    }
+    lines=lines.slice(0,3);
+    const maxW=Math.max(40,bw-8);
+    let fs=Math.min(46,Math.max(20,Math.floor(bh/(lines.length*1.22)-4)));
+    setFont(fs,900);
+    while(fs>14&&Math.max(...lines.map(l=>x.measureText(l).width))>maxW){fs-=2;setFont(fs,900);}
+    x.textAlign="center";
+    const lh=fs*1.22,total=lh*lines.length;
+    lines.forEach((ln,i)=>{const py=by+bh/2-total/2+lh*(i+0.5);paint(ln,bx+bw/2,py,fs,color||"#fff");});
+    x.textAlign="left";
   };
   if(tpl==="lower"){
-    // UBC 방송자막: 상단 로고 + 하단 흰 바 + 파란 포인트
-    logoBadge(64,48);
-    const barY=H-252;
-    x.fillStyle="rgba(255,255,255,.96)";rr(x,64,barY,W-128,168,14);x.fill();
-    x.fillStyle=accent;x.fillRect(64,barY,18,168);
-    if(label){
-      x.font=`900 36px ${FONT}`;const w=x.measureText(label).width+40;
-      x.fillStyle="#d92d20";rr(x,104,barY-30,w,58,9);x.fill();
-      x.fillStyle="#fff";x.textAlign="center";x.fillText(label,104+w/2,barY);
+    // 하단 제목바 (UBC 프라임뉴스 스타일): 왼쪽 짙은 남색 사선 블록 + 넓은 흰색 가로 바 + 굵은 남색 제목 1~2줄
+    const rightMargin=125;                         // 우하단 수어 통역사 자리
+    const barX=238,barW=W-rightMargin-barX,barH=178,barY=H-64-barH;
+    const blkX=40,blkTop=barY-10,blkBot=barY+barH+10,blkW=212;
+    x.save();
+    x.beginPath();x.moveTo(blkX,blkTop);x.lineTo(blkX+blkW+10,blkTop);x.lineTo(blkX+blkW-12,blkBot);x.lineTo(blkX,blkBot);x.closePath();
+    const grd=x.createLinearGradient(blkX,blkTop,blkX+blkW,blkBot);
+    grd.addColorStop(0,accent);grd.addColorStop(1,"#071735");
+    x.fillStyle=grd;x.fill();
+    x.restore();
+    x.fillStyle="rgba(255,255,255,.97)";x.fillRect(barX,barY,barW,barH);
+    const padL=70,maxW=barW-padL-56;
+    let fs=size+6;setFont(fs,800);
+    const lines=splitTwoLines(x,title,maxW,2).filter(Boolean);
+    while(fs>26&&Math.max(...lines.map(l=>x.measureText(l).width))>maxW){fs-=2;setFont(fs,800);}
+    const lh=Math.round(fs*1.16),total=lh*lines.length;
+    x.textAlign=st.align==="center"?"center":st.align==="right"?"right":"left";
+    const tx=st.align==="center"?barX+barW/2:st.align==="right"?barX+barW-56:barX+padL;
+    lines.forEach((ln,i)=>{const py=barY+barH/2-total/2+lh*(i+0.5);paint(ln,tx,py,fs,fill);});
+    if(logoPos==="leftblock"){
+      const bx=blkX+18,by=blkTop+14,bw=blkW-48,bh=blkBot-blkTop-28;
+      if(!drawLogoIn(bx,by,bw,bh,0))drawBlockLabel(bx,by,bw,bh,"#ffffff");
     }
-    x.fillStyle="#101c30";x.textAlign="left";
-    fitText(x,title,W-300,size,900);x.fillText(title,118,barY+(sub?62:84));
-    if(sub){x.font=`700 38px ${FONT}`;x.fillStyle="#43536b";x.fillText(sub,120,barY+126);}
-    if(name){x.font=`800 34px ${FONT}`;x.fillStyle=accent;x.textAlign="right";
-      x.fillText(name+(role?" "+role:""),W-104,barY+126);}
+  }else if(tpl==="sync"){
+    // 싱크자막: 왼쪽 파란/남색 사선 프레임 블록 + "{이름} | {직함}" 작은 흰 박스 + 아래 2줄 흰 바 발언 자막
+    const rightMargin=125;
+    const barX=238,barW=W-rightMargin-barX,padL=56,maxW=barW-padL-44;
+    let fs=size-2;setFont(fs,800);
+    const lines=splitTwoLines(x,title,maxW,2).filter(Boolean);
+    while(fs>26&&Math.max(...lines.map(l=>x.measureText(l).width))>maxW){fs-=2;setFont(fs,800);}
+    const lh=Math.round(fs*1.22),total=lh*lines.length;
+    const barH=Math.max(170,total+64),barY=H-60-barH;
+    const nameH=64,nameY=barY-nameH;
+    const blkX=40,blkTop=nameY-8,blkBot=barY+barH+8,blkW=212;
+    x.save();
+    x.beginPath();x.moveTo(blkX+16,blkTop);x.lineTo(blkX+blkW+4,blkTop);x.lineTo(blkX+blkW-14,blkBot);x.lineTo(blkX,blkBot);x.lineTo(blkX,blkTop+16);x.closePath();
+    const grd=x.createLinearGradient(blkX,blkTop,blkX+blkW,blkBot);
+    grd.addColorStop(0,"#1d55b8");grd.addColorStop(.55,accent);grd.addColorStop(1,"#071735");
+    x.fillStyle=grd;x.fill();
+    x.lineWidth=5;x.strokeStyle="rgba(110,170,255,.85)";x.stroke();
+    x.restore();
+    x.fillStyle="rgba(255,255,255,.97)";x.fillRect(barX,barY,barW,barH);
+    x.textAlign=st.align==="center"?"center":st.align==="right"?"right":"left";
+    const tx=st.align==="center"?barX+barW/2:st.align==="right"?barX+barW-44:barX+padL;
+    lines.forEach((ln,i)=>{const py=barY+barH/2-total/2+lh*(i+0.5);paint(ln,tx,py,fs,fill);});
+    const who=[name,role].filter(Boolean).join(" | ");
+    if(who){
+      setFont(36,800);const textW=x.measureText(who).width;
+      const nw=Math.min(barW-40,Math.max(200,textW+56));
+      x.fillStyle="rgba(255,255,255,.97)";x.fillRect(barX,nameY,nw,nameH);
+      x.textAlign="left";paint(who,barX+28,nameY+nameH/2+1,36,fill);
+    }
+    if(logoPos==="leftblock"){
+      const bx=blkX+20,by=blkTop+16,bw=blkW-52,bh=blkBot-blkTop-32;
+      if(!drawLogoIn(bx,by,bw,bh,0))drawBlockLabel(bx,by,bw,bh,"#ffffff");
+    }
   }else if(tpl==="breaking"){
-    logoBadge(64,48);
-    x.fillStyle="#d92d20";x.fillRect(0,H-230,W,230);
-    x.fillStyle="#fff";x.fillRect(0,H-230,W,10);
-    x.textAlign="left";x.fillStyle="#ffe600";x.font=`900 52px ${FONT}`;
-    x.fillText(label||"속보",72,H-168);
-    x.fillStyle="#fff";fitText(x,title,W-160,size+8,900);x.fillText(title,72,H-82);
+    x.fillStyle=accent;x.fillRect(0,H-240,W,240);
+    x.fillStyle="#fff";x.fillRect(0,H-240,W,10);
+    x.textAlign="left";x.fillStyle="#ffe600";setFont(54,900);x.fillText(label||"속보",72,H-170);
+    let fs=size+8;setFont(fs,800);
+    const lines=splitTwoLines(x,title,W-160,2);
+    while(fs>26&&Math.max(...lines.map(l=>x.measureText(l).width))>W-160){fs-=2;setFont(fs,800);}
+    x.textAlign=st.align==="center"?"center":st.align==="right"?"right":"left";
+    const tx=st.align==="center"?W/2:st.align==="right"?W-72:72;
+    lines.forEach((ln,i)=>{paint(ln,tx,H-90-i*(fs+6),fs,fill||"#fff");});
   }else if(tpl==="name"||tpl==="interview"){
-    const y=H-300;
-    x.fillStyle=accent;rr(x,110,y,560,150,12);x.fill();
-    x.fillStyle="#fff";x.textAlign="left";
-    fitText(x,name||"이름",480,72,900);x.fillText(name||"이름",150,y+52);
-    x.font=`700 38px ${FONT}`;x.fillStyle="rgba(255,255,255,.88)";x.fillText(role,152,y+112);
+    const y=H-320;
+    x.fillStyle=accent;rr(x,110,y,600,160,12);x.fill();
+    x.textAlign="left";
+    const fs=fitTo(name||"이름",520,72,800);
+    paint(name||"이름",150,y+56,fs,fill||"#fff");
+    setFont(38,700);x.fillStyle="rgba(255,255,255,.9)";x.fillText(role,152,y+118);
     if(tpl==="interview"&&title){
-      x.fillStyle="rgba(10,18,34,.82)";rr(x,110,y-118,Math.min(W-220,120+x.measureText(title).width),92,12);x.fill();
-      x.fillStyle="#fff";fitText(x,title,W-360,46,800);x.fillText(title,150,y-70);
+      setFont(46,800);const tw=Math.min(W-220,120+x.measureText(title).width);
+      x.fillStyle="rgba(10,18,34,.82)";rr(x,110,y-120,tw,94,12);x.fill();
+      fitTo(title,W-360,46,800);paint(title,150,y-70,46,fill||"#fff");
     }
-    logoBadge(W-300,48);
   }else if(tpl==="info"){
     const bx=W-760,by=210,bw=640,bh=520;
     x.fillStyle="rgba(255,255,255,.97)";rr(x,bx,by,bw,bh,18);x.fill();
     x.fillStyle=accent;rr(x,bx,by,bw,96,18);x.fill();x.fillRect(bx,by+60,bw,36);
-    x.fillStyle="#fff";x.textAlign="left";fitText(x,label||"정보",bw-80,48,900);
-    x.fillText(label||"정보",bx+40,by+50);
-    x.fillStyle="#101c30";
-    const lines=title.split("\n");
-    lines.forEach((ln,i)=>{fitText(x,ln,bw-80,size-6,900);x.fillText(ln,bx+40,by+180+i*(size+14));});
+    x.fillStyle="#fff";x.textAlign="left";fitTo(label||"정보",bw-80,48,900);x.fillText(label||"정보",bx+40,by+50);
+    setFont(size-6,800);
+    const lines=splitTwoLines(x,title,bw-80,4);
+    lines.forEach((ln,i)=>{const fs=fitTo(ln,bw-80,size-6,800);paint(ln,bx+40,by+180+i*(fs+18),fs,fill||"#101c30");});
     if(sub){x.font=`700 36px ${FONT}`;x.fillStyle="#43536b";x.fillText(sub,bx+40,by+bh-58);}
-    logoBadge(64,48);
   }else if(tpl==="ticker"){
-    logoBadge(64,48);
     const barY=H-118;
     x.fillStyle=accent;x.fillRect(0,barY,300,118);
-    x.fillStyle="#fff";x.textAlign="center";x.font=`900 46px ${FONT}`;
-    x.fillText(label||"뉴스",150,barY+61);
+    x.fillStyle="#fff";x.textAlign="center";setFont(46,900);x.fillText(label||"뉴스",150,barY+61);
     x.fillStyle="rgba(255,255,255,.97)";x.fillRect(300,barY,W-300,118);
-    x.fillStyle="#101c30";x.textAlign="left";fitText(x,title,W-420,size,900);
-    x.fillText(title,340,barY+61);
+    x.textAlign="left";const fs=fitTo(title,W-420,size,800);paint(title,340,barY+61,fs,fill||"#101c30");
   }else if(tpl==="converted"){
-    // 파이널컷·다빈치·프리미어·자막틀 이미지에서 변환한 템플릿: 배경틀 + 글자
     const cx=W*(+(($("nPosX")||{}).value||50))/100;
     const cy=H*(+(($("nPosY")||{}).value||80))/100;
-    x.textAlign="center";x.textBaseline="middle";
+    x.textAlign=st.align==="left"?"left":st.align==="right"?"right":"center";
     const lines=title.split("\n").filter(l=>l.trim()!=="");
     const fs=Math.max(20,size);
-    x.font=`900 ${fs}px ${FONT}`;x.lineJoin="round";
-    x.strokeStyle="rgba(0,0,0,.62)";x.lineWidth=Math.max(4,fs*.07);
-    x.fillStyle=accent||"#ffffff";
-    lines.forEach((ln,i)=>{const y=cy+(i-(lines.length-1)/2)*fs*1.18;
-      x.strokeText(ln,cx,y);x.fillText(ln,cx,y);});
+    setFont(fs,900);x.lineJoin="round";
+    lines.forEach((ln,i)=>{
+      const y=cy+(i-(lines.length-1)/2)*fs*1.18;
+      paint(ln,cx,y,fs,fill||"#fff");
+    });
     let yy=cy+(lines.length/2)*fs*1.18+fs*.25;
-    if(sub){x.font=`800 ${Math.round(fs*.55)}px ${FONT}`;x.lineWidth=Math.max(3,fs*.04);
-      x.strokeText(sub,cx,yy+fs*.28);x.fillText(sub,cx,yy+fs*.28);yy+=fs*.72;}
-    else if(name){x.font=`800 ${Math.round(fs*.48)}px ${FONT}`;
-      x.strokeText(name+(role?" "+role:""),cx,yy+fs*.25);x.fillText(name+(role?" "+role:""),cx,yy+fs*.25);}
-  }else{ // 이름/기타 기본 하단바
-    const barY=H-216;
-    x.fillStyle="rgba(10,18,34,.88)";x.fillRect(0,barY,W,216);
-    x.fillStyle=accent;x.fillRect(0,barY,W,8);
-    if(label){x.fillStyle=accent;rr(x,64,barY+34,150,52,8);x.fill();
-      x.fillStyle="#fff";x.font=`900 32px ${FONT}`;x.textAlign="center";x.fillText(label,139,barY+61);}
-    x.fillStyle="#fff";x.textAlign="left";fitText(x,title,W-180,size,900);
-    x.fillText(title,64,barY+(sub?118:112));
-    if(sub){x.font=`700 36px ${FONT}`;x.fillStyle="#c9d6ea";x.fillText(sub,66,barY+172);}
-    logoBadge(W-300,48);
+    if(sub){setFont(Math.round(fs*.55),800);x.fillStyle=fill||"#fff";x.fillText(sub,cx,yy+fs*.28);yy+=fs*.72;}
+    else if(name){setFont(Math.round(fs*.48),800);x.fillStyle=fill||"#fff";x.fillText(name+(role?" "+role:""),cx,yy+fs*.25);}
+  }else{ // 토네이도 기본형: 라벨+제목+부제+기자 2단 하단바
+    const barY=H-236;
+    x.fillStyle="rgba(10,18,34,.9)";x.fillRect(0,barY,W,236);
+    x.fillStyle=accent;x.fillRect(0,barY,W,10);
+    if(label){
+      setFont(32,900);const lw=x.measureText(label).width+56;
+      x.fillStyle=accent;rr(x,64,barY+30,lw,54,8);x.fill();
+      x.fillStyle="#fff";x.textAlign="center";x.fillText(label,64+lw/2,barY+58);
+    }
+    x.textAlign="left";setFont(size-2,800);
+    const lines=splitTwoLines(x,title,W-140,2);
+    let fs=size-2;setFont(fs,800);
+    while(fs>24&&Math.max(...lines.map(l=>x.measureText(l).width))>W-360){fs-=2;setFont(fs,800);}
+    x.textAlign=st.align==="center"?"center":st.align==="right"?"right":"left";
+    const tx=st.align==="center"?W/2:st.align==="right"?W-64:64;
+    lines.forEach((ln,i)=>{paint(ln,tx,barY+(sub?108:122)+i*(fs+8),fs,fill||"#fff");});
+    if(sub){setFont(36,700);x.fillStyle="#c9d6ea";x.textAlign="left";x.fillText(sub,64,barY+190);}
+    if(name){setFont(32,800);x.fillStyle="#ffe27a";x.textAlign="right";x.fillText(name+(role?" "+role:""),W-64,barY+190);}
   }
+  drawLogoPreset();
+  try{x.letterSpacing="0px";}catch(e){}
+  x.textAlign="left";x.textBaseline="alphabetic";
+  previewTransformEnd(x,lay);
 }
 $("nSwatches").addEventListener("click",e=>{
   const b=e.target.closest("button[data-c]");if(!b)return;$("nAccent").value=b.dataset.c;
-  if(typeof setNewsMode==="function" && state.newsEdit==="scroll")setNewsMode("news");
   $("nAccent").dispatchEvent(new Event("input"));
 });
 async function saveNews(fmt){
@@ -597,9 +890,16 @@ const FUN_STYLES={
   neon:{fill:"#39ffdc",line:"#3b0a6d",bubble:false},
 };
 function drawFun(target,forSave){
-  FONT=fontFamily($("fFont").value);
+  const famName=$("fFont").value||"Black Han Sans";
+  FONT=fontFamily(famName);
   const cv=target||$("cvFun"),x=cv.getContext("2d"),W=1920,H=1080;
-  cv.width=W;cv.height=H;x.clearRect(0,0,W,H);
+  if(cv.width!==W)cv.width=W;if(cv.height!==H)cv.height=H;
+  x.clearRect(0,0,W,H);
+  const st=textStyleFromIds("f");
+  const single=!MULTIWEIGHT_FONTS.has(famName);
+  const fill=$("fFill").value||"#ffe600";
+  const lay=(!target&&!forSave)?previewLayoutFor("fun"):null;
+  previewTransform(x,lay);
   if(!forSave){
     if($("fPhoto").checked&&state.img)coverDraw(x,state.img,W,H,0,0,1);
     else{x.fillStyle="#26324a";x.fillRect(0,0,W,H);}
@@ -607,28 +907,27 @@ function drawFun(target,forSave){
   const fBgSrc=$("fBg")?$("fBg").value.trim():"";
   if(fBgSrc)drawBgImage(x,fBgSrc,W,H);
   const lines=$("fText").value.split("\n").filter(s=>s.trim()!=="");
-  if(!lines.length)return;
+  if(!lines.length){previewTransformEnd(x,lay);return;}
   const size=+$("fSize").value,stroke=+$("fStroke").value;
   const cx=W*+$("fX").value/100,cy=H*+$("fY").value/100;
   x.save();x.translate(cx,cy);x.rotate(+$("fRot").value*Math.PI/180);
-  x.font=`900 ${size}px ${FONT}`;x.textAlign="center";x.textBaseline="middle";
+  try{x.letterSpacing=Math.max(-4,Math.min(20,st.spacing||0))+"px";}catch(e){}
+  const weight=st.bold?900:800;
+  x.font=`${st.italic?"italic ":""}${weight} ${size}px ${FONT}`;
+  x.textAlign=st.align==="left"?"left":st.align==="right"?"right":"center";x.textBaseline="middle";
   const lh=size*1.16,totalH=lh*lines.length;
   const maxW=Math.max(...lines.map(l=>x.measureText(l).width));
-  if(FUN_STYLES[state.funTpl].bubble){
+  if(FUN_STYLES[state.funTpl]&&FUN_STYLES[state.funTpl].bubble){
     x.fillStyle="rgba(255,255,255,.97)";
     rr(x,-maxW/2-56,-totalH/2-40,maxW+112,totalH+80,44);x.fill();
     x.beginPath();x.moveTo(-40,totalH/2+36);x.lineTo(30,totalH/2+36);x.lineTo(-6,totalH/2+104);x.closePath();x.fill();
   }
   lines.forEach((ln,i)=>{
     const y=-totalH/2+lh*(i+.5);
-    x.lineJoin="round";
-    if(!FUN_STYLES[state.funTpl].bubble){
-      x.shadowColor="rgba(0,0,0,.45)";x.shadowBlur=0;x.shadowOffsetY=Math.max(4,size*.045);
-    }
-    if(stroke>0){x.strokeStyle=$("fLine").value;x.lineWidth=stroke*2;x.strokeText(ln,0,y);}
-    x.shadowOffsetY=0;x.fillStyle=$("fFill").value;x.fillText(ln,0,y);
+    paintStyledText(x,ln,0,y,{bold:st.bold,italic:st.italic,shadow:st.shadow,line:$("fLine").value,stroke:stroke,spacing:st.spacing,align:st.align},{size,fill,single});
   });
   x.restore();
+  previewTransformEnd(x,lay);
 }
 async function saveFun(fmt){
   const c=mkCanvas(1920,1080);drawFun(c,true);
@@ -639,9 +938,15 @@ $("btnFunTga").addEventListener("click",()=>saveFun("tga"));
 
 /* ---------- 썸네일 ---------- */
 function drawThumb(target){
-  FONT=fontFamily($("tFont").value);
+  const famName=$("tFont").value||"Pretendard";
+  FONT=fontFamily(famName);
   const cv=target||$("cvThumb"),x=cv.getContext("2d"),W=1280,H=720;
-  cv.width=W;cv.height=H;
+  if(cv.width!==W)cv.width=W;if(cv.height!==H)cv.height=H;
+  x.clearRect(0,0,W,H);
+  const st=textStyleFromIds("t");
+  const single=!MULTIWEIGHT_FONTS.has(famName);
+  const lay=(!target)?previewLayoutFor("thumb"):null;
+  previewTransform(x,lay);
   const src=state.img;
   if(src)coverDraw(x,src,W,H,state.thumb.x,state.thumb.y,+$("tZoom").value/100);
   else{const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,"#0b4ea2");g.addColorStop(1,"#14213d");
@@ -661,17 +966,24 @@ function drawThumb(target){
   let tx=64,align="left",ty=H/2-totalH/2+lh/2;
   if(pos==="center"){tx=W/2;align="center";}
   if(pos==="right"){tx=W-64;align="right";}
-  if(pos==="bottom"){ty=H-70-totalH+lh/2;}
+  if(pos==="bottom"){ty=H-70-totalH+lh/2;align=st.align==="right"?"right":st.align==="center"?"center":"left";}
+  if(pos==="left"&&st.align)align=st.align==="right"?"right":st.align==="center"?"center":"left";
   x.textAlign=align;
+  try{x.letterSpacing=Math.max(-4,Math.min(20,st.spacing||0))+"px";}catch(e){}
   lines.forEach((ln,i)=>{
     const y=ty+i*lh;
-    fitText(x,ln,W-128,size,900);
-    x.lineJoin="round";x.strokeStyle="rgba(10,16,30,.92)";x.lineWidth=Math.max(8,size*.11);
-    x.strokeText(ln,tx,y);
-    x.fillStyle=$("tFill").value;x.fillText(ln,tx,y);
+    setFontT(Math.min(size,W-128),ln);
+    paintStyledText(x,ln,tx,y,{bold:st.bold,italic:st.italic,shadow:st.shadow,line:st.line,stroke:st.stroke||Math.max(8,size*.11),spacing:st.spacing,align:st.align},{size:fitThumb(ln,W-128,size),fill:$("tFill").value,single});
   });
+  try{x.letterSpacing="0px";}catch(e){}
+  function setFontT(){}
+  function fitThumb(ln,maxW,s){
+    x.font=`${st.italic?"italic ":""}${st.bold?900:800} ${s}px ${FONT}`;
+    while(x.measureText(ln).width>maxW&&s>20){s-=2;x.font=`${st.italic?"italic ":""}${st.bold?900:800} ${s}px ${FONT}`;}
+    return s;
+  }
+  previewTransformEnd(x,lay);
 }
-dragMove($("cvThumb"),()=>({x0:state.thumb.x,y0:state.thumb.y}),(x,y)=>{state.thumb.x=x;state.thumb.y=y;},()=>drawThumb());
 $("tPos").addEventListener("click",e=>{
   const b=e.target.closest("button[data-pos]");if(!b)return;
   state.thumb.pos=b.dataset.pos;
@@ -696,12 +1008,13 @@ bindVal("nSize","nSizeVal");bindVal("fSize","fSizeVal");bindVal("fStroke","fStro
 bindVal("fX","fXVal","%");bindVal("fY","fYVal","%");bindVal("fRot","fRotVal","°");
 bindVal("aiSens","aiSensVal");bindVal("tZoom","tZoomVal","%");bindVal("tDim","tDimVal","%");bindVal("tSize","tSizeVal");
 ["zoom","rot"].forEach(id=>$(id).addEventListener("input",()=>drawPass()));
-["nLogo","nLabel","nTitle","nSub","nName","nRole","nAccent","nSize","nTrans","nPhoto","nShape","nFont","nBug"]
-  .forEach(id=>$(id).addEventListener("input",()=>drawNews()));
-["fText","fSize","fStroke","fFill","fLine","fX","fY","fRot","fPhoto","fFont"]
-  .forEach(id=>$(id).addEventListener("input",()=>drawFun()));
-["tTitle","tBadge","tSize","tFill","tAccent","tZoom","tDim","tFont"]
-  .forEach(id=>$(id).addEventListener("input",()=>drawThumb()));
+["nLabel","nTitle","nSub","nName","nRole","nAccent","nFill","nSize","nTrans","nPhoto","nShape","nFont",
+ "nLogoPos","nLogoX","nLogoY","nLogoW","nBold","nItalic","nLine","nStroke","nShadow","nSpacing","nAlign"]
+  .forEach(id=>{const el=$(id);if(el)el.addEventListener("input",()=>{drawNews();if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();});});
+["fText","fSize","fStroke","fFill","fLine","fX","fY","fRot","fPhoto","fFont","fBold","fItalic","fShadow","fSpacing","fAlign"]
+  .forEach(id=>{const el=$(id);if(el)el.addEventListener("input",()=>{drawFun();if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();});});
+["tTitle","tBadge","tSize","tFill","tAccent","tZoom","tDim","tFont","tBold","tItalic","tShadow","tLine","tStroke","tSpacing","tAlign"]
+  .forEach(id=>{const el=$(id);if(el)el.addEventListener("input",()=>drawThumb());});
 
 
 /* ---------- 폰트 · 템플릿 (비주얼리서치 토네이도 CG 방식 참고) ----------
@@ -750,10 +1063,12 @@ function fillFontSelect(id,def){
   if(sel.value!==keep)sel.value=def||"Pretendard";
 }
 function refreshFontSelects(){
+  if(typeof updateFontInfo==="function")updateFontInfo();
   const keep={};
-  ["nFont","fFont","tFont","attrFont"].forEach(id=>{const el=$(id);if(el)keep[id]=el.value;});
+  ["nFont","fFont","tFont","attrFont","scFont"].forEach(id=>{const el=$(id);if(el)keep[id]=el.value;});
   fillFontSelect("nFont",keep.nFont||"Pretendard");
   fillFontSelect("fFont",keep.fFont||"Black Han Sans");
+  fillFontSelect("scFont",keep.scFont||"Pretendard");
   fillFontSelect("tFont",keep.tFont||"Black Han Sans");
   fillFontSelect("attrFont",keep.attrFont||"Pretendard");
   ["nFont","fFont","tFont"].forEach(id=>{if(keep[id]&&$(id))$(id).value=keep[id];});
@@ -778,7 +1093,7 @@ async function syncUserFonts(){
     const r=await fetch("/api/fonts");const d=await r.json();
     USER_FONTS=(d.fonts||[]).map(f=>({name:f.family,file:f.file,url:f.url,category:"내가 추가한 폰트",user:true}));
     for(const f of USER_FONTS)await loadFontFace(f.name,f.url);
-    refreshFontSelects();
+    refreshFontSelects();if(typeof updateFontInfo==="function")updateFontInfo();
     await document.fonts.ready;drawAll();if(typeof drawCgPvw==="function")drawCgPvw(true);
   }catch(e){}
 }
@@ -798,7 +1113,7 @@ async function addUserFontFiles(files){
     }catch(err){toast("폰트 추가 실패: "+err.message);}
   }
   if(added){
-    refreshFontSelects();await document.fonts.ready;
+    refreshFontSelects();if(typeof updateFontInfo==="function")updateFontInfo();await document.fonts.ready;
     const target=window.__fontSelectTarget&&$(window.__fontSelectTarget);
     if(target){target.value=lastFam;target.dispatchEvent(new Event("input"));}
     drawAll();if(typeof renderScenes==="function")renderScenes();if(typeof drawCgPvw==="function")drawCgPvw(true);
@@ -809,19 +1124,17 @@ window.addUserFontFiles=addUserFontFiles;
 refreshFontSelects();
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>drawAll());
 
+/* v1.6.2 뉴스 자막 템플릿: 방송사별 이름 대신 실제 방송 자막 '형태' 6종 (1열 버튼) */
 const NEWS_TEMPLATES=[
- {id:"ubc",name:"UBC 울산방송",logo:"UBC",accent:"#0b4ea2",shape:"lower",font:"Pretendard",label:"단독"},
- {id:"kbs",name:"KBS",logo:"KBS",accent:"#0057a8",shape:"lower",font:"Noto Sans KR",label:"현장"},
- {id:"mbc",name:"MBC",logo:"MBC",accent:"#003da5",shape:"lower",font:"Pretendard",label:"단독"},
- {id:"sbs",name:"SBS",logo:"SBS",accent:"#0094d9",shape:"lower",font:"Pretendard",label:"현장"},
- {id:"jtbc",name:"JTBC",logo:"JTBC",accent:"#101820",shape:"lower",font:"Noto Sans KR",label:"단독"},
- {id:"ytn",name:"YTN",logo:"YTN",accent:"#e60012",shape:"ticker",font:"Pretendard",label:"속보"},
- {id:"yonhap",name:"연합뉴스TV",logo:"연합뉴스TV",accent:"#005baa",shape:"ticker",font:"Noto Sans KR",label:"뉴스"},
- {id:"channela",name:"채널A",logo:"채널A",accent:"#f26522",shape:"lower",font:"Pretendard",label:"현장"},
- {id:"tvchosun",name:"TV조선",logo:"TV CHOSUN",accent:"#c8102e",shape:"lower",font:"Noto Sans KR",label:"단독"},
- {id:"mbn",name:"MBN",logo:"MBN",accent:"#0072bc",shape:"lower",font:"Pretendard",label:"현장"},
- {id:"ebs",name:"EBS",logo:"EBS",accent:"#00a651",shape:"info",font:"Nanum Gothic",label:"정보"},
- {id:"tornado",name:"토네이도 CG",logo:"UBC",accent:"#123a7d",shape:"lower",font:"Black Han Sans",label:"CG"},
+ {id:"lower",name:"하단 제목바",accent:"#0d2658",fill:"#0d2658",shape:"lower",font:"Pretendard",label:"프라임뉴스",
+  sampleTitle:"시, 인허가 난제 해결.. 현대차, 3천억 원 투입"},
+ {id:"sync",name:"싱크자막",accent:"#0d2658",fill:"#0d2658",shape:"sync",font:"Pretendard",label:"프라임뉴스",
+  sampleTitle:"이는 울산의 미래 모빌리티 제조 혁신, 그리고 미래차 생태계\n조성에 크게 기여하면서 지역 경제 전반에 큰 활력이 될 것입니다.",
+  sampleName:"서남교",sampleRole:"울산시 행정부시장"},
+ {id:"breaking",name:"속보 바",accent:"#d92d20",fill:"#ffffff",shape:"breaking",font:"Pretendard",label:"속보"},
+ {id:"name",name:"이름자막",accent:"#0d2658",fill:"#ffffff",shape:"name",font:"Pretendard",label:"현장"},
+ {id:"info",name:"정보 박스",accent:"#0b4ea2",fill:"#101c30",shape:"info",font:"Noto Sans KR",label:"정보"},
+ {id:"tornado",name:"토네이도 기본형",accent:"#123a7d",fill:"#ffffff",shape:"tornado",font:"Pretendard",label:"뉴스"},
 ];
 const FUN_TEMPLATES=[
  {id:"runningman",name:"런닝맨",fill:"#ffe600",line:"#111111",font:"Black Han Sans",size:170,stroke:20,rot:-3,bubble:false},
@@ -839,18 +1152,32 @@ const FUN_TEMPLATES=[
 ];
 for(const t of FUN_TEMPLATES)FUN_STYLES[t.id]={fill:t.fill,line:t.line,bubble:t.bubble};
 
-/* v1.6.0 스크롤(하단 띠자막) 템플릿 — 클릭 한 번으로 흐르는 스크롤 페이지로 추가 */
+/* 스크롤(하단 띠자막) 템플릿 — 상단 ↔ 스크롤 탭에서 편집 */
 const SCROLL_TEMPLATES=[
  {id:"scroll_lower",name:"하단 스크롤",label:"UBC",accent:"#0b4ea2",bg:"#0a1a33",color:"#ffffff",speed:5,dir:"left",size:56,
   text:"UBC 울산방송입니다. 시청해 주셔서 감사합니다."},
  {id:"scroll_breaking",name:"속보 스크롤",label:"속보",accent:"#7a0f09",bg:"#c81e1e",color:"#fff3b0",speed:8,dir:"left",size:60,
   text:"속보 — 긴급 뉴스가 도착하는 대로 전해 드립니다."},
 ];
-const SCROLL_FIELDS=["scLabel","scAccent","ovTickerText","scSpeed","scDir","scBg","scColor","scSize"];
+const SCROLL_FIELDS=["scLabel","scAccent","ovTickerText","scSpeed","scDir","scBg","scColor","scSize",
+  "scFont","scBold","scItalic","scLine","scStroke","scShadow","scSpacing","scAlign"];
+const SCROLL_DEFAULTS={scLabel:"UBC",scAccent:"#0b4ea2",ovTickerText:"",scSpeed:"5",scDir:"left",scBg:"#0a1a33",
+  scColor:"#ffffff",scSize:"56",scFont:"Pretendard",scBold:false,scItalic:false,scLine:"#101820",scStroke:"0",
+  scShadow:false,scSpacing:"0",scAlign:"left"};
+const NEWS_DEFAULTS={nLabel:"프라임뉴스",nTitle:"",nSub:"",nName:"",nRole:"",nAccent:"#0d2658",nFill:"#0d2658",nSize:"64",
+  nShape:"lower",nFont:"Pretendard",nTrans:true,nPhoto:false,nBg:"",nPosX:"50",nPosY:"80",
+  nLogoImg:"",nLogoPos:"leftblock",nLogoX:"64",nLogoY:"48",nLogoW:"200",
+  nBold:false,nItalic:false,nLine:"#101c30",nStroke:"0",nShadow:false,nSpacing:"0",nAlign:"left"};
+const FUN_DEFAULTS={fText:"",fSize:"150",fStroke:"18",fFill:"#ffe600",fLine:"#111111",fX:"50",fY:"78",fRot:"-3",
+  fPhoto:false,fFont:"Black Han Sans",fBg:"",fBold:false,fItalic:false,fShadow:false,fSpacing:"0",fAlign:"center"};
+const THUMB_DEFAULTS={tTitle:"",tBadge:"",tSize:"150",tFill:"#ffffff",tAccent:"#f5b301",tZoom:"100",tDim:"35",tFont:"Pretendard",
+  tBold:false,tItalic:false,tShadow:false,tLine:"#0a101e",tStroke:"0",tSpacing:"0",tAlign:"left"};
+function defaultsFor(type){return type==="news"?NEWS_DEFAULTS:type==="fun"?FUN_DEFAULTS:type==="scroll"?SCROLL_DEFAULTS:THUMB_DEFAULTS;}
 function scrollTemplate(id){return SCROLL_TEMPLATES.find(t=>t.id===id)||SCROLL_TEMPLATES[0];}
 function scrollFieldsFromTemplate(t){
   t=t||SCROLL_TEMPLATES[0];
-  return {scLabel:t.label,scAccent:t.accent,ovTickerText:t.text,scSpeed:String(t.speed),scDir:t.dir,scBg:t.bg,scColor:t.color,scSize:String(t.size)};
+  return Object.assign({},SCROLL_DEFAULTS,{scLabel:t.label,scAccent:t.accent,ovTickerText:t.text,scSpeed:String(t.speed),
+    scDir:t.dir,scBg:t.bg,scColor:t.color,scSize:String(t.size)});
 }
 function scrollSceneFromTemplate(t){
   t=t||SCROLL_TEMPLATES[0];
@@ -865,7 +1192,8 @@ function renderTplButtons(boxId,templates,current){
   }
   box.dataset.tpl=current;box.innerHTML="";
   for(const t of templates){
-    const b=document.createElement("button");b.dataset.tpl=t.id;b.textContent=t.name;
+    const b=document.createElement("button");b.type="button";b.dataset.tpl=t.id;b.textContent=t.name;
+    b.title=t.name+" — 누르면 이 자막 형태로 바로 바뀝니다";
     b.classList.toggle("on",t.id===current);box.appendChild(b);
   }
 }
@@ -875,13 +1203,19 @@ function resetNewsExtras(){
   if($("nPosY"))$("nPosY").value="80";
 }
 function applyNewsTemplate(t){
-  state.newsTpl=t.id;$("nLogo").value=t.logo;$("nAccent").value=t.accent;
-  $("nShape").value=t.shape;$("nFont").value=t.font;$("nLabel").value=t.label;$("nBug").checked=true;
+  state.newsTpl=t.id;
+  $("nAccent").value=t.accent;$("nFill").value=t.fill||"#0d2658";
+  $("nShape").value=t.shape;$("nFont").value=t.font;$("nLabel").value=t.label||"";
+  if(t.shape==="sync"){
+    if(!$("nName").value.trim())$("nName").value=t.sampleName||"홍길동";
+    if(!$("nRole").value.trim())$("nRole").value=t.sampleRole||"기자";
+  }
   resetNewsExtras();
   renderTplButtons("newsTpl",NEWS_TEMPLATES,t.id);
-  if(typeof setNewsMode==="function" && state.newsEdit==="scroll")setNewsMode("news");
   if(typeof markShapePreset==="function")markShapePreset();
+  syncProdStyleButtons();
   drawNews();
+  if($("page-broadcast")&&$("page-broadcast").classList.contains("on"))drawCgPvw(true);
 }
 function applyFunTemplate(t){
   state.funTpl=t.id;$("fFill").value=t.fill;$("fLine").value=t.line;$("fFont").value=t.font;
@@ -902,9 +1236,13 @@ $("funTpl").addEventListener("click",e=>{
 });
 
 /* ---------- 설정 스냅샷 · 내 템플릿 저장 ---------- */
-const NEWS_FIELDS=["nLogo","nLabel","nTitle","nSub","nName","nRole","nAccent","nSize","nShape","nFont","nTrans","nPhoto","nBug","nBg","nPosX","nPosY"];
-const FUN_FIELDS=["fText","fSize","fStroke","fFill","fLine","fX","fY","fRot","fPhoto","fFont","fBg"];
-const THUMB_FIELDS=["tTitle","tBadge","tSize","tFill","tAccent","tZoom","tDim","tFont"];
+const NEWS_FIELDS=["nLabel","nTitle","nSub","nName","nRole","nAccent","nFill","nSize","nShape","nFont","nTrans","nPhoto",
+  "nBg","nPosX","nPosY","nLogoImg","nLogoPos","nLogoX","nLogoY","nLogoW",
+  "nBold","nItalic","nLine","nStroke","nShadow","nSpacing","nAlign"];
+const FUN_FIELDS=["fText","fSize","fStroke","fFill","fLine","fX","fY","fRot","fPhoto","fFont","fBg",
+  "fBold","fItalic","fShadow","fSpacing","fAlign"];
+const THUMB_FIELDS=["tTitle","tBadge","tSize","tFill","tAccent","tZoom","tDim","tFont",
+  "tBold","tItalic","tShadow","tLine","tStroke","tSpacing","tAlign"];
 function collectFields(ids){
   const o={};for(const id of ids){const el=$(id);if(!el)continue;o[id]=el.type==="checkbox"?el.checked:el.value;}return o;
 }
@@ -917,16 +1255,19 @@ function applyFields(o,silent){
 function loadStore(key,def){try{return JSON.parse(localStorage.getItem(key))||def;}catch(e){return def;}}
 function saveStore(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){}}
 function refreshMyTpl(kind){
-  const sel=$(kind==="news"?"nMyTpl":"fMyTpl");
-  const list=loadStore("photoshop-"+kind+"-templates",[]);
-  sel.innerHTML='<option value="">저장한 내 템플릿…</option>';
-  list.forEach((t,i)=>{const o=document.createElement("option");o.value=i;o.textContent=(t.converted?"⟳ ":"")+t.name;sel.appendChild(o);});
+  const sel=$(kind==="news"?"nMyTpl":kind==="fun"?"fMyTpl":null);
+  if(sel){
+    const list=loadStore("photoshop-"+kind+"-templates",[]);
+    sel.innerHTML='<option value="">저장한 내 템플릿…</option>';
+    list.forEach((t,i)=>{const o=document.createElement("option");o.value=i;o.textContent=(t.converted?"⟳ ":"")+t.name;sel.appendChild(o);});
+  }
   if(typeof renderProdMyTemplates==="function")renderProdMyTemplates();
 }
 function wireMyTpl(kind){
   const pre=kind==="news"?"n":"f";
   refreshMyTpl(kind);
-  $("btnSave"+(kind==="news"?"News":"Fun")+"Tpl").addEventListener("click",()=>{
+  const saveBtn=$("btnSave"+(kind==="news"?"News":"Fun")+"Tpl");
+  if(saveBtn)saveBtn.addEventListener("click",()=>{
     const name=$(pre+"TplName").value.trim();if(!name){toast("템플릿 이름을 입력하세요");return;}
     const list=loadStore("photoshop-"+kind+"-templates",[]);
     const snap={name,tpl:kind==="news"?state.newsTpl:state.funTpl,
@@ -934,16 +1275,16 @@ function wireMyTpl(kind){
     const i=list.findIndex(t=>t.name===name);
     if(i>=0)list[i]=snap;else list.push(snap);
     saveStore("photoshop-"+kind+"-templates",list);refreshMyTpl(kind);
-    toast("내 템플릿으로 저장했습니다: "+name);
+    toast("내 템플릿으로 저장했습니다: "+name+" — 목록에서 한 번 눌러 바로 적용");
   });
-  $("btnLoad"+(kind==="news"?"News":"Fun")+"Tpl").addEventListener("click",()=>{
+  const loadBtn=$("btnLoad"+(kind==="news"?"News":"Fun")+"Tpl");
+  if(loadBtn)loadBtn.addEventListener("click",()=>{
     const list=loadStore("photoshop-"+kind+"-templates",[]);
     const t=list[+$(pre+"MyTpl").value];if(!t){toast("불러올 템플릿을 고르세요");return;}
-    if(kind==="news"){state.newsTpl=t.tpl;renderTplButtons("newsTpl",NEWS_TEMPLATES,t.tpl);}
-    else{state.funTpl=t.tpl;renderTplButtons("funTpl",FUN_TEMPLATES,t.tpl);}
-    applyFields(t.fields);drawAll();toast("템플릿을 불러왔습니다: "+t.name);
+    if(typeof loadMyTemplateToEditor==="function")loadMyTemplateToEditor(kind,t);
   });
-  $("btnDel"+(kind==="news"?"News":"Fun")+"Tpl").addEventListener("click",()=>{
+  const delBtn=$("btnDel"+(kind==="news"?"News":"Fun")+"Tpl");
+  if(delBtn)delBtn.addEventListener("click",()=>{
     const list=loadStore("photoshop-"+kind+"-templates",[]);
     const i=+$(pre+"MyTpl").value;if(!list[i])return;
     list.splice(i,1);saveStore("photoshop-"+kind+"-templates",list);refreshMyTpl(kind);
@@ -951,6 +1292,7 @@ function wireMyTpl(kind){
   });
 }
 wireMyTpl("news");wireMyTpl("fun");
+
 
 /* ---------- AI 자동 누끼 (BiRefNet lite · MIT) ----------
    모델은 처음 한 번만 내려받아 브라우저 보관함에 두고 재사용한다.
@@ -1155,14 +1497,28 @@ const SCENE_MAX=500;
 const SCENE_DEFS={
   news:{label:"뉴스자막",fields:NEWS_FIELDS,tab:"news",w:1920,h:1080},
   fun:{label:"예능자막",fields:FUN_FIELDS,tab:"fun",w:1920,h:1080},
-  scroll:{label:"스크롤",fields:SCROLL_FIELDS,tab:"broadcast",w:1920,h:1080},
+  scroll:{label:"스크롤",fields:SCROLL_FIELDS,tab:"scroll",w:1920,h:1080},
   thumb:{label:"썸네일",fields:THUMB_FIELDS,tab:"thumb",w:1280,h:720},
 };
 var ATTR_TYPES={
-  news:{font:"nFont", size:"nSize",  color:"nAccent"},
-  fun: {font:"fFont", size:"fSize",  color:"fFill",  stroke:"fStroke"},
-  thumb:{font:"tFont",size:"tSize",  color:"tFill"},
+  news:{font:"nFont", size:"nSize",  color:"nAccent", fill:"nFill", line:"nLine", stroke:"nStroke"},
+  fun: {font:"fFont", size:"fSize",  color:"fFill",  stroke:"fStroke", line:"fLine"},
+  thumb:{font:"tFont",size:"tSize",  color:"tFill", line:"tLine", stroke:"tStroke"},
+  scroll:{font:"scFont",size:"scSize",color:"scColor", line:"scLine", stroke:"scStroke", accent:"scAccent"},
 };
+/* v1.6.2 글자 스타일 속성 매핑 (B·I·그림자·테두리·자간·정렬) */
+var STYLE_FIELDS={
+  news:{bold:"nBold",italic:"nItalic",shadow:"nShadow",fill:"nFill",line:"nLine",stroke:"nStroke",spacing:"nSpacing",align:"nAlign",font:"nFont",size:"nSize",accent:"nAccent"},
+  fun:{bold:"fBold",italic:"fItalic",shadow:"fShadow",fill:"fFill",line:"fLine",stroke:"fStroke",spacing:"fSpacing",align:"fAlign",font:"fFont",size:"fSize",accent:""},
+  thumb:{bold:"tBold",italic:"tItalic",shadow:"tShadow",fill:"tFill",line:"tLine",stroke:"tStroke",spacing:"tSpacing",align:"tAlign",font:"tFont",size:"tSize",accent:"tAccent"},
+  scroll:{bold:"scBold",italic:"scItalic",shadow:"scShadow",fill:"scColor",line:"scLine",stroke:"scStroke",spacing:"scSpacing",align:"scAlign",font:"scFont",size:"scSize",accent:"scAccent"},
+};
+var ATTR_PALETTE=[["#ffffff","흰색"],["#000000","검정"],["#ffe600","노랑"],["#ffcc00","금색"],["#1f6fff","파랑"],["#0d2658","남색"],["#d92d20","빨강"],["#f26522","주황"],["#12805c","초록"],["#00b7c3","하늘"],["#ff5da2","분홍"],["#7a3fd0","보라"],["#8b98a8","회색"],["#101820","먹색"]];
+var ATTR_COLOR_TARGETS={news:["fill","line","accent"],fun:["fill","line"],thumb:["fill","line","accent"],scroll:["fill","line","accent"]};
+var SHORTCUT_DEFAULTS={standby:"Enter",take:"Space",clear:"Escape",clock:"F7",logo:"F8"};
+var SHORTCUTS=Object.assign({},SHORTCUT_DEFAULTS);
+try{const __sv=JSON.parse(localStorage.getItem("photoshop-shortcuts")||"{}");for(const __k in SHORTCUT_DEFAULTS)if(typeof __sv[__k]==="string"&&__sv[__k])SHORTCUTS[__k]=__sv[__k];}catch(e){}
+
 function sceneTitle(scene){
   const f=scene.fields||{};
   const raw=f.nTitle||f.fText||f.tTitle||f.ovTickerText||"";
@@ -1190,27 +1546,37 @@ function restoreAll(k){
 }
 function persistScenes(){saveStore("photoshop-scenes",state.scenes);}
 
-/* v1.6.0 스크롤(하단 띠자막) 장면 그리기 — now를 주면 시간에 따라 흐른다 */
+/* v1.6.0/v1.6.2 스크롤(하단 띠자막) 장면 그리기 — now를 주면 시간에 따라 흐른다 */
 function drawScrollScene(cv,now,opts){
   const x=cv.getContext("2d"),W=1920,H=1080;
+  if(cv.width!==W)cv.width=W;if(cv.height!==H)cv.height=H;
   x.clearRect(0,0,W,H);
+  const el=id=>$(id);
   const f=(opts&&opts.fields)||{
-    label:$("scLabel")?$("scLabel").value.trim():"",
-    text:$("ovTickerText")?$("ovTickerText").value:"",
-    speed:+($("scSpeed")?$("scSpeed").value:5)||5,
-    dir:($("scDir")?$("scDir").value:"left")||"left",
-    bg:($("scBg")?$("scBg").value:"#0a1a33")||"#0a1a33",
-    color:($("scColor")?$("scColor").value:"#ffffff")||"#ffffff",
-    accent:($("scAccent")?$("scAccent").value:"#0b4ea2")||"#0b4ea2",
-    size:+($("scSize")?$("scSize").value:56)||56,
+    label:el("scLabel")?el("scLabel").value.trim():"",
+    text:el("ovTickerText")?el("ovTickerText").value:"",
+    speed:+el("scSpeed")?+el("scSpeed").value:5, dir:el("scDir")?el("scDir").value:"left",
+    bg:el("scBg")?el("scBg").value:"#0a1a33", color:el("scColor")?el("scColor").value:"#ffffff",
+    accent:el("scAccent")?el("scAccent").value:"#0b4ea2", size:+el("scSize")?+el("scSize").value:56,
+    font:(el("scFont")&&el("scFont").value)||"Pretendard",
+    bold:!!(el("scBold")&&el("scBold").checked), italic:!!(el("scItalic")&&el("scItalic").checked),
+    shadow:!!(el("scShadow")&&el("scShadow").checked), line:(el("scLine")&&el("scLine").value)||"#101820",
+    stroke:+((el("scStroke")||{}).value)||0, spacing:+((el("scSpacing")||{}).value)||0,
+    align:(el("scAlign")&&el("scAlign").value)||"left",
   };
-  const bandH=Math.max(92,Math.min(170,Math.round(f.size*2.05)));
+  const famName=f.font||"Pretendard";
+  const FF=fontFamily(famName),single=!MULTIWEIGHT_FONTS.has(famName);
+  const st={bold:!!f.bold,italic:!!f.italic,shadow:!!f.shadow,line:f.line||"#101820",stroke:+f.stroke||0,spacing:+f.spacing||0,align:f.align||"left"};
+  const prelay=cv.id==="cvScroll"?previewLayoutFor("scroll"):null;
+  if(prelay)previewTransform(x,prelay);
+  const bandH=Math.max(92,Math.min(170,Math.round((+f.size||56)*2.05)));
   const y=H-bandH;
   x.fillStyle=f.bg||"#0a1a33";x.fillRect(0,y,W,bandH);
   x.fillStyle="rgba(255,255,255,.18)";x.fillRect(0,y,W,4);
   x.fillStyle="rgba(0,0,0,.25)";x.fillRect(0,y+bandH-4,W,4);
+  try{x.letterSpacing=Math.max(-4,Math.min(20,st.spacing||0))+"px";}catch(e){}
   const label=(f.label||"").trim()||"뉴스";
-  x.font=`900 ${Math.round(bandH*0.46)}px ${fontFamily("Pretendard")}`;
+  x.font=`900 ${Math.round(bandH*0.46)}px ${fontFamily(famName)}`;
   const labW=Math.max(170,x.measureText(label).width+84);
   x.fillStyle=f.accent||"#0b4ea2";x.fillRect(0,y,labW,bandH);
   x.fillStyle="rgba(255,255,255,.22)";x.fillRect(labW-4,y,4,bandH);
@@ -1218,7 +1584,7 @@ function drawScrollScene(cv,now,opts){
   x.fillText(label,labW/2,y+bandH/2+2);
   x.save();x.beginPath();x.rect(labW,y,W-labW,bandH);x.clip();
   const size=Math.max(24,+f.size||56);
-  x.font=`800 ${size}px ${fontFamily("Pretendard")}`;x.textAlign="left";x.textBaseline="middle";
+  x.font=`${st.italic?"italic ":""}${st.bold?900:800} ${size}px ${FF}`;x.textAlign="left";x.textBaseline="middle";
   const text=(f.text||"")+(f.text?"":" ");
   const tw=x.measureText(text).width;
   const areaW=W-labW;const gap=200;const span=areaW+tw+gap;
@@ -1226,12 +1592,13 @@ function drawScrollScene(cv,now,opts){
   const elapsed=now!=null?(now-(state.overlay&&state.overlay.tickerStart?state.overlay.tickerStart:Date.now())):1500;
   const t=((elapsed/1000*speedPx)%span+span)%span;
   let tx;
-  if(f.dir==="right")tx=labW-tw+t;      // 왼쪽 밖에서 오른쪽으로 들어온다
-  else tx=W-t;                           // 오른쪽 밖에서 왼쪽으로 들어온다
-  x.fillStyle=f.color||"#ffffff";
-  x.fillText(text,tx,y+bandH/2+2);
+  if(f.dir==="right")tx=labW-tw+t;
+  else tx=W-t;
+  paintStyledText(x,text,tx,y+bandH/2+2,st,{size,fill:f.color||"#ffffff",single});
+  try{x.letterSpacing="0px";}catch(e){}
   x.restore();
   x.textAlign="left";x.textBaseline="alphabetic";
+  if(prelay)previewTransformEnd(x,prelay);
 }
 
 /* 장면 썸네일: 실제 자막을 작게 그려 캐시한다 (내용이 바뀐 장면만 다시 그림) */
@@ -1258,13 +1625,19 @@ function sceneThumb(scene){
 if(document.fonts&&document.fonts.ready){
   document.fonts.ready.then(()=>{sceneThumbCache.clear();renderScenes();});
 }
-/* 목록 20~30줄: 목록 높이에 맞춰 한 줄 높이를 조절한다 (23~36px, 24줄 기준) */
+/* 목록 20~30줄: 목록 높이에 맞춰 한 줄 높이를 조절한다 (모니터 크기 비례 · 24줄 기준) */
+function monitorScale(){
+  const m=document.body.dataset.monitor||"fhd";
+  return m==="uhd"?1.8:m==="qhd"?1.22:m==="small"?0.86:1;
+}
 function fitSceneRows(){
   const box=$("sceneList");
   if(!box||!box.clientHeight||box.classList.contains("thumbview"))return;
-  const h=Math.max(23,Math.min(36,Math.floor((box.clientHeight-2*23)/24)));
+  const k=monitorScale();
+  const minH=Math.round(26*k),maxH=Math.round(46*k);
+  const h=Math.max(minH,Math.min(maxH,Math.floor((box.clientHeight-2*minH)/24)));
   box.style.setProperty("--scene-row-h",h+"px");
-  box.classList.toggle("compact",h<30);
+  box.classList.toggle("compact",h<Math.round(30*k));
   const lh=$("lhThumb");
   if(lh)lh.style.width=((h-8)*16/9)+"px";
 }
@@ -1273,12 +1646,12 @@ window.addEventListener("resize",fitSceneRows);
 
 /* ---------- 급한 수정: 방송송출 화면에서 선택 장면을 바로 고친다 ---------- */
 const QUICK_FIELDS={
-  news:[["nLabel","라벨",0.55],["nTitle","제목",2.2],["nSub","부제",1.5],
-        ["nName","이름",0.8],["nRole","직함",0.8]],
-  fun:[["fText","자막 글자",1]],
-  scroll:[["scLabel","라벨",0.65],["ovTickerText","스크롤 문구",3]],
-  thumb:[["tTitle","큰 제목",2.4],["tBadge","배지",0.8]],
+  news:[["nLabel","라벨",2],["nTitle","제목",10],["nSub","부제",6],["nName","이름",3],["nRole","직함",3]],
+  fun:[["fText","자막 글자",12]],
+  scroll:[["scLabel","라벨",3],["ovTickerText","스크롤 문구",9]],
+  thumb:[["tTitle","큰 제목",8],["tBadge","배지",4]],
 };
+const QUICK_MAIN_FIELD={news:"nTitle",fun:"fText",scroll:"ovTickerText",thumb:"tTitle"};
 let quickBuiltFor="";
 function ensureQuickLoaded(i){
   if(state.quickLoaded===i||!state.scenes[i])return;
@@ -1324,9 +1697,10 @@ function renderQuickEdit(){
     return;
   }
   const defs=QUICK_FIELDS[scene.type]||QUICK_FIELDS.news;
-  box.style.gridTemplateColumns=defs.map(d=>d[2]+"fr").join(" ");
-  for(const [field,label] of defs){
+  box.style.gridTemplateColumns="repeat(12,minmax(0,1fr))";
+  for(const [field,label,span] of defs){
     const wrap=document.createElement("div");wrap.className="qfield";
+    wrap.style.gridColumn="span "+(span||3);
     const lab=document.createElement("label");lab.textContent=label;
     const el=document.createElement(
       ["nTitle","fText","tTitle","ovTickerText"].includes(field)?"textarea":"input");
@@ -1338,12 +1712,28 @@ function renderQuickEdit(){
     wrap.append(lab,el);box.appendChild(wrap);
   }
 }
+/* PVW/미리보기 작업창 클릭 → 지금 선택한 장면의 대표 글자 입력칸으로 바로 포커스 */
+function focusQuickMain(){
+  const i=state.cgCursor||0,scene=state.scenes[i];
+  if(!scene)return false;
+  ensureQuickLoaded(i);
+  renderQuickEdit();
+  const field=QUICK_MAIN_FIELD[scene.type]||"nTitle";
+  const el=$("q-"+field)||document.querySelector('#quickFields [data-field]');
+  if(el){el.focus();if(el.select)try{el.select();}catch(e){}return true;}
+  return false;
+}
+function focusProdText(type){
+  const id={news:"nTitle",fun:"fText",scroll:"nsText",thumb:"tTitle"}[type]||"nTitle";
+  const el=$(id);if(el){el.focus();if(el.select)try{el.select();}catch(e){}return true;}
+  return false;
+}
 function standbyScene(i,announce){
   if(!state.scenes[i])return;
   state.cgCursor=i;state.cgPreview=i;
   if(state.sel!=="clock"&&state.sel!=="logo")state.sel="cg";
   renderScenes();drawCgPvw();
-  if(announce)toast("스탠바이 — "+(i+1)+"번 장면 PVW (스페이스바를 누르면 TAKE 송출)");
+  if(announce)toast("스탠바이 — "+(i+1)+"번 장면 PVW ("+(typeof shortcutDisplay==="function"?shortcutDisplay("take"):"Space")+"를 누르면 TAKE 송출)");
 }
 function renderScenes(){
   const box=$("sceneList");
@@ -1365,7 +1755,7 @@ function renderScenes(){
     const isPvw=i===state.cgPreview,isPgm=i===state.cgPgm,isCursor=i===(state.cgCursor||0);
     const row=document.createElement("div");
     row.className="scene"+(isPvw?" on":"")+(isPgm?" pgmrow":"")+(isCursor?" cursor":"");
-    row.title="누르면 PVW 스탠바이, 두 번 누르면 바로 송출 (↑↓ 선택 · 엔터 스탠바이 · 스페이스바 TAKE)";
+    row.title="클릭 = PVW 스탠바이 + 급한 수정/Attributes 연결 · 두 번 누르면 바로 TAKE · ✎ = 제작 탭에서 편집";
     const srow=document.createElement("div");srow.className="srow";
     const num=document.createElement("b");num.textContent=String(i+1).padStart(3,"0");
     const img=document.createElement("img");img.className="thumb";img.alt="";
@@ -1382,8 +1772,9 @@ function renderScenes(){
     info.append(title,kind);
     srow.append(num,img,info);
     const btns=document.createElement("div");btns.className="sbtns";
-    for(const [label,cls,fn,tip] of [["▶ 송출","play",()=>takeScene(i),"이 장면 바로 송출"],
-        ["✎","",()=>editScene(i),"편집 탭에서 자세히 편집"]]){
+    for(const [label,cls,fn,tip] of [["스탠바이","standby",()=>standbyScene(i,true),"PVW 스탠바이로 올리기 (클릭)"],
+        ["▶ TAKE","play",()=>takeScene(i),"이 장면 바로 송출 (TAKE)"],
+        ["✎","",()=>editScene(i),"제작 탭에서 자세히 편집"]]){
       const b=document.createElement("button");b.textContent=label;b.title=tip;
       if(cls)b.className=cls;
       b.addEventListener("click",e=>{e.stopPropagation();fn();});
@@ -1433,24 +1824,27 @@ function applyScene(scene){
   state.applyingScene=true;
   try{
     if(scene.type==="news"){
-      state.newsTpl=scene.tpl;
-      renderTplButtons("newsTpl",NEWS_TEMPLATES,scene.tpl);
-      const fields=Object.assign({nBg:"",nPosX:"50",nPosY:"80"},scene.fields||{});
+      state.newsTpl=scene.tpl||"lower";
+      renderTplButtons("newsTpl",NEWS_TEMPLATES,state.newsTpl);
+      const fields=Object.assign({},NEWS_DEFAULTS,scene.fields||{});
       applyFields(fields,true);
+      if(typeof updateNewsLogoPreview==="function")updateNewsLogoPreview();
     }else if(scene.type==="fun"){
       state.funTpl=scene.tpl;
       renderTplButtons("funTpl",FUN_TEMPLATES,scene.tpl);
-      const fields=Object.assign({fBg:""},scene.fields||{});
+      const fields=Object.assign({},FUN_DEFAULTS,scene.fields||{});
       applyFields(fields,true);
     }else if(scene.type==="scroll"){
       state.scrollTpl=scene.tpl||"scroll_lower";
+      renderTplButtons("scrollTpl",SCROLL_TEMPLATES,state.scrollTpl);
       const fields=Object.assign({},scrollFieldsFromTemplate(scrollTemplate(scene.tpl)),scene.fields||{});
       applyFields(fields,true);
     }else if(scene.type==="thumb"){
       state.thumb.pos=scene.tpl;
       document.querySelectorAll("#tPos button").forEach(x=>x.classList.toggle("on",x.dataset.pos===scene.tpl));
-      applyFields(scene.fields||{},true);
+      applyFields(Object.assign({},THUMB_DEFAULTS,scene.fields||{}),true);
     }
+    if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();
   }finally{state.applyingScene=prevApplying;}
 }
 function editScene(i){
@@ -1458,14 +1852,13 @@ function editScene(i){
   state.cgCursor=i;state.editingScene=-1;applyScene(scene);
   state.editingScene=i;state.quickLoaded=i;
   state.prodEditing={index:i,type:scene.type};
-  if(scene.type==="news"&&typeof setNewsMode==="function")setNewsMode("news");
-  const tab=SCENE_DEFS[scene.type].tab;
-  if(tab!=="broadcast"){
-    const tb=document.querySelector('#tabs button[data-page="'+tab+'"]');if(tb)tb.click();
-  }else{
-    renderScenes();drawCgPvw();
-  }
-  toast((i+1)+"번 장면 편집 중 — 고치면 자동 저장됩니다");
+  const tab=scene.type==="scroll"?"scroll":scene.type==="fun"?"fun":scene.type==="thumb"?"thumb":"news";
+  const tb=document.querySelector('#tabs button[data-page="'+tab+'"]');
+  if(tb)tb.click();
+  if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();
+  if(typeof updateNewsLogoPreview==="function")updateNewsLogoPreview();
+  renderScenes();drawCgPvw(true);
+  toast((i+1)+"번 장면을 제작 탭에서 편집 중 — 고치면 자동 저장됩니다");
 }
 function addScene(type){
   if(state.scenes.length>=SCENE_MAX){toast("장면을 더 추가할 수 없습니다");return;}
@@ -1578,11 +1971,13 @@ state.scenes=loadStore("photoshop-scenes",[]).filter(s=>s&&SCENE_DEFS[s.type]).s
 /* 첫 실행(저장된 목록 없음): 예시 페이지 3장(뉴스 UBC · 하단 스크롤 · 예능)을 넣어 둔다 */
 try{
   if(localStorage.getItem("photoshop-scenes")===null&&!state.scenes.length){
-    const t=NEWS_TEMPLATES.find(x=>x.id==="ubc")||NEWS_TEMPLATES[0];
-    state.newsTpl=t.id;$("nLogo").value=t.logo;$("nAccent").value=t.accent;$("nShape").value=t.shape;
-    $("nFont").value=t.font;$("nLabel").value=t.label;$("nBug").checked=true;
-    if($("nBg")){$("nBg").value="";$("nPosX").value="50";$("nPosY").value="80";}
-    $("nTitle").value="울산 태화강 국가정원 봄꽃 축제 개막";$("nSub").value="시민·관광객 발길 이어져";
+    const t=NEWS_TEMPLATES.find(x=>x.id==="lower")||NEWS_TEMPLATES[0];
+    state.newsTpl=(NEWS_TEMPLATES[0]&&NEWS_TEMPLATES[0].id)||"lower";
+    applyFields(NEWS_DEFAULTS,true);
+    $("nAccent").value=t.accent;$("nFill").value=t.fill||"#0d2658";$("nShape").value=t.shape;
+    $("nFont").value=t.font;$("nLabel").value=t.label||"프라임뉴스";
+    resetNewsExtras();
+    $("nTitle").value="시, 인허가 난제 해결.. 현대차, 3천억 원 투입";$("nSub").value="울산시 · 현대차 투자 협약";
     $("nName").value="홍길동";$("nRole").value="기자";
     const s1=snapshotScene("news");
     const s2=scrollSceneFromTemplate(SCROLL_TEMPLATES[0]);
@@ -1707,7 +2102,7 @@ function renderCgScenes(){
     ?(state.cgPgm+1)+"번 · "+sceneTitle(state.scenes[state.cgPgm]):"없음";
 }
 /* ---------- v1.6.0 방송 오버레이: [F7] 시계 · [F8] 로고 상시 레이어 (페이지가 바뀌어도 유지) ---------- */
-state.overlay={logoImg:null,clockOffset:0,clockSource:"",tickerStart:Date.now(),rects:{clock:null,logo:null}};
+state.overlay={logoImg:null,logoSrc:"",clockOffset:0,clockSource:"",tickerStart:Date.now(),rects:{clock:null,logo:null}};
 function overlaySettings(){
   return {logoOn:$("ovLogoOn").checked,logoPos:$("ovLogoPos").value,logoSize:+$("ovLogoSize").value,
     clockOn:$("ovClockOn").checked,clockPos:$("ovClockPos").value};
@@ -1736,8 +2131,10 @@ function getOverlayRect(kind,W,H){
     return {x:pos.endsWith("l")?m:W-m-w,y:pos.startsWith("t")?40:H-m-h,w,h};
   }
   const img=state.overlay.logoImg;
+  const g=state.overlay.logoSrc?gifState(state.overlay.logoSrc):null;
+  const iw=(img&&img.width)||(g&&g.w)||0, ih=(img&&img.height)||(g&&g.h)||0;
   const w=Math.max(40,+$("ovLogoSize").value||180);
-  const h=img?Math.max(1,Math.round(w*img.height/Math.max(1,img.width))):Math.round(w*0.5);
+  const h=iw&&ih?Math.max(1,Math.round(w*ih/iw)):Math.round(w*0.5);
   let pos=$("ovLogoPos").value;if(pos==="custom")pos="tl";
   return {x:pos.endsWith("l")?m:W-m-w,y:pos.startsWith("t")?40:H-m-h,w,h};
 }
@@ -1767,13 +2164,15 @@ function loadOverlay(){
   syncLayerButtons();
 }
 function setLogoImage(src,announce){
+  state.overlay.logoSrc=src||"";
+  if(src)gifState(src);                 // GIF면 ImageDecoder로 모든 프레임 미리 디코드
   const img=new Image();
   img.onload=()=>{state.overlay.logoImg=img;
-    $("ovLogoStatus").textContent="로고 준비 완료 ("+img.width+"×"+img.height+")"+(/\.gif|data:image\/gif/i.test(src.slice(0,60))?" · GIF 움짤":"");
+    $("ovLogoStatus").textContent="로고 준비 완료 ("+img.width+"×"+img.height+")"+(isGifSrc(src)?" · GIF 움짤 계속 재생":"");
     drawCgPvw(true);};
   img.onerror=()=>{$("ovLogoStatus").textContent="로고를 열지 못했습니다";};
   img.src=src;
-  if(announce)toast("로고를 넣었습니다");
+  if(announce)toast("로고를 넣었습니다"+(isGifSrc(src)?" — GIF가 PVW·PGM·송출에서 계속 재생됩니다":""));
 }
 $("ovLogoFile").addEventListener("change",e=>{
   const f=e.target.files[0];e.target.value="";if(!f)return;
@@ -1841,8 +2240,17 @@ $("btnLayerLogo").addEventListener("click",()=>toggleLayer("logo"));
 /* F7·F8은 텍스트 입력칸에 포커스가 있어도 상시 레이어 토글로 동작 (캡처 단계에서 preventDefault) */
 window.addEventListener("keydown",e=>{
   if(!$("page-broadcast")||!$("page-broadcast").classList.contains("on"))return;
-  if(e.key==="F7"){e.preventDefault();e.stopPropagation();if(!e.repeat)toggleLayer("clock");}
-  else if(e.key==="F8"){e.preventDefault();e.stopPropagation();if(!e.repeat)toggleLayer("logo");}
+  if(e.isComposing)return;
+  if(typeof matchShortcut!=="function")return;
+  const isClock=matchShortcut(e,"clock"),isLogo=matchShortcut(e,"logo");
+  if(!isClock&&!isLogo)return;
+  const k=isClock?"clock":"logo";
+  const tag=(e.target.tagName||"").toLowerCase();
+  const editable=["input","textarea","select"].includes(tag)||e.target.isContentEditable;
+  const isFn=/^F\d{1,2}$/.test(SHORTCUTS[k]||"");
+  if(editable&&!isFn)return;           // 글자 입력 중에는 일반 키 단축키를 가로채지 않음
+  e.preventDefault();e.stopPropagation();
+  if(!e.repeat)toggleLayer(k);
 },true);
 function drawClockBox(x,r,now){
   const d=new Date((now||Date.now())+state.overlay.clockOffset);
@@ -1862,10 +2270,10 @@ function drawBroadcastOverlay(x,W,H,now){
   const s=overlaySettings();
   now=now||Date.now();
   x.save();
-  if(s.logoOn&&state.overlay.logoImg){
-    const img=state.overlay.logoImg;
+  if(s.logoOn&&(state.overlay.logoSrc||state.overlay.logoImg)){
     const r=getOverlayRect("logo",W,H);
-    x.drawImage(img,r.x,r.y,r.w,r.h);
+    if(!(state.overlay.logoSrc&&drawBitmapOrImage(x,state.overlay.logoSrc,r.x,r.y,r.w,r.h))&&state.overlay.logoImg)
+      x.drawImage(state.overlay.logoImg,r.x,r.y,r.w,r.h);
   }
   if(s.clockOn)drawClockBox(x,getOverlayRect("clock",W,H),now);
   x.restore();
@@ -1879,17 +2287,24 @@ function composeBroadcast(scene,now){
 }
 loadOverlay();
 setInterval(()=>{
+  // 뉴스자막 미리보기의 GIF 로고도 계속 재생
+  if($("page-news")&&$("page-news").classList.contains("on")){
+    const src=$("nLogoImg")?$("nLogoImg").value:"";
+    if(src&&isGifSrc(src))drawNews();
+  }
   if(!$("page-broadcast").classList.contains("on"))return;
   const s=overlaySettings();
   const pv=state.scenes[state.cgPreview],pg=state.cgPgm>=0?state.scenes[state.cgPgm]:null;
-  const animated=(s.logoOn&&state.overlay.logoImg)||s.clockOn||(pv&&pv.type==="scroll")||(pg&&pg.type==="scroll");
+  const sceneGif=sc=>!!(sc&&sc.fields&&isGifSrc(sc.fields.nLogoImg));
+  const logoGif=s.logoOn&&(isGifSrc(state.overlay.logoSrc)||(state.overlay.logoImg&&/^data:image\/gif/i.test(String(state.overlay.logoImg.src||"").slice(0,60))));
+  const animated=logoGif||s.clockOn||(pv&&(pv.type==="scroll"||sceneGif(pv)))||(pg&&(pg.type==="scroll"||sceneGif(pg)));
   if(!animated)return;
   drawCgPvw(true);
   if(state.cgRunning&&state.cgPgm>=0&&pg&&!state.cgSending){
     state.cgSending=true;
     sendCgFrame(composeBroadcast(pg),0).catch(()=>{}).finally(()=>{state.cgSending=false;});
   }
-},120);
+},50);
 
 /* ---------- 가운데 PVW / PGM 모니터 (송출 중심) · 선택·드래그 ---------- */
 function getSelName(scene){
@@ -1948,7 +2363,7 @@ function drawCgPgm(){
   const cv=$("cvCgPgm");if(!cv)return;
   const scene=state.cgPgm>=0?state.scenes[state.cgPgm]:null;
   const x=cv.getContext("2d");
-  cv.width=1920;cv.height=1080;
+  if(cv.width!==1920)cv.width=1920;if(cv.height!==1080)cv.height=1080;
   drawStudioBg(x);
   if(!scene){
     x.fillStyle="#6d7f95";x.font="700 44px "+fontFamily("Pretendard");x.textAlign="center";x.textBaseline="middle";
@@ -1961,7 +2376,7 @@ function drawCgPgm(){
 function drawCgPvw(light){
   const scene=state.scenes[state.cgPreview],cv=$("cvCgPvw");if(!cv)return;
   const x=cv.getContext("2d");
-  cv.width=1920;cv.height=1080;
+  if(cv.width!==1920)cv.width=1920;if(cv.height!==1080)cv.height=1080;
   drawStudioBg(x);
   if(!scene){
     x.fillStyle="#6d7f95";x.font="700 44px "+fontFamily("Pretendard");x.textAlign="center";x.textBaseline="middle";
@@ -1975,29 +2390,37 @@ function drawCgPvw(light){
   renderCgScenes();
   updateCenterSel();
 }
-/* PVW 모니터에서 직접 드래그: 자막·시계·로고 위치 이동 / 모서리 드래그로 크기 조절 */
+/* PVW 모니터에서 직접 드래그: 자막·시계·로고 위치 이동 / 모서리 드래그로 크기 조절
+   v1.6.2: 클릭(움직임 없음) 시 급한 수정의 대표 글자 입력칸으로 바로 포커스+전체 선택 */
 (function pvwPointer(){
   const cv=$("cvCgPvw");if(!cv)return;
   let drag=null;
   const MIN={clock:{w:140,h:56},logo:{w:48,h:24}};
-  function pt(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*1920/r.width,y:(e.clientY-r.top)*1080/r.height};}
+  function pt(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*1920/Math.max(1,r.width),y:(e.clientY-r.top)*1080/Math.max(1,r.height)};}
+  function focusFromPvw(){
+    if(state.sel==="clock"||state.sel==="logo")return false;
+    const ok=focusQuickMain();
+    if(ok)toast("급한 수정 입력칸으로 이동했습니다 — 바로 타이핑해 고치세요");
+    return ok;
+  }
   cv.addEventListener("pointerdown",e=>{
     if(!$("page-broadcast").classList.contains("on"))return;
+    if(e.button!==undefined&&e.button!==0)return;
     const scene=state.scenes[state.cgPreview];
     const p=pt(e);
     const bb=getSelBBox(scene);
     if(bb&&Math.abs(p.x-(bb.x+bb.w))<52&&Math.abs(p.y-(bb.y+bb.h))<52){
-      drag={mode:"resize",sel:state.sel,start:p,orig:Object.assign({},bb)};
+      drag={mode:"resize",sel:state.sel,start:p,orig:Object.assign({},bb),moved:false,cx:e.clientX,cy:e.clientY};
     }else{
       let sel="cg";
       const ck=$("ovClockOn").checked?getOverlayRect("clock",1920,1080):null;
-      const lg=($("ovLogoOn").checked&&state.overlay.logoImg)?getOverlayRect("logo",1920,1080):null;
+      const lg=($("ovLogoOn").checked&&(state.overlay.logoImg||state.overlay.logoSrc))?getOverlayRect("logo",1920,1080):null;
       if(ck&&p.x>=ck.x&&p.x<=ck.x+ck.w&&p.y>=ck.y&&p.y<=ck.y+ck.h)sel="clock";
       else if(lg&&p.x>=lg.x&&p.x<=lg.x+lg.w&&p.y>=lg.y&&p.y<=lg.y+lg.h)sel="logo";
       state.sel=sel;
       const L=sceneLayout(scene);
       const cur=sel==="clock"?getOverlayRect("clock",1920,1080):sel==="logo"?getOverlayRect("logo",1920,1080):{dx:L.dx,dy:L.dy};
-      drag={mode:"move",sel,start:p,orig:Object.assign({},cur)};
+      drag={mode:"move",sel,start:p,orig:Object.assign({},cur),moved:false,cx:e.clientX,cy:e.clientY};
     }
     try{cv.setPointerCapture(e.pointerId);}catch(err){}
     cv.style.cursor="grabbing";
@@ -2005,8 +2428,9 @@ function drawCgPvw(light){
     drawCgPvw(true);
     e.preventDefault();
   });
-  cv.addEventListener("pointermove",e=>{
+  function onMove(e){
     if(!drag)return;
+    if(Math.abs(e.clientX-drag.cx)+Math.abs(e.clientY-drag.cy)>4)drag.moved=true;
     const p=pt(e);
     const scene=state.scenes[state.cgPreview];
     if(drag.sel==="cg"){
@@ -2035,21 +2459,33 @@ function drawCgPvw(light){
     if(typeof updateAttrPanel==="function")updateAttrPanel();
     drawCgPvw(true);
     e.preventDefault();
-  });
-  function endDrag(){
-    if(!drag)return;
-    drag=null;cv.style.cursor="grab";
-    const scene=state.scenes[state.cgPreview];
-    if(scene){
-      persistScenes();
-      if(state.cgRunning&&state.cgPgm===state.cgPreview&&state.scenes[state.cgPgm])
-        sendCgFrame(composeBroadcast(state.scenes[state.cgPgm]),0).then(cgStatusText).catch(()=>{});
-    }
-    drawCgPvw(true);
-    if(typeof renderScenes==="function")renderScenes();
   }
-  cv.addEventListener("pointerup",endDrag);
-  cv.addEventListener("pointercancel",endDrag);
+  function endDrag(e){
+    if(!drag)return;
+    const d=drag;drag=null;cv.style.cursor="grab";
+    const scene=state.scenes[state.cgPreview];
+    if(d.moved){
+      if(scene){
+        persistScenes();
+        if(state.cgRunning&&state.cgPgm===state.cgPreview&&state.scenes[state.cgPgm])
+          sendCgFrame(composeBroadcast(state.scenes[state.cgPgm]),0).then(cgStatusText).catch(()=>{});
+      }
+      drawCgPvw(true);
+      if(typeof renderScenes==="function")renderScenes();
+    }else if(d.mode==="move"&&d.sel==="cg"){
+      // 클릭만 하면 → 급한 수정의 대표 글자 입력칸으로 바로 이동
+      focusFromPvw();
+    }
+  }
+  window.addEventListener("pointermove",onMove);
+  window.addEventListener("pointerup",endDrag);
+  window.addEventListener("pointercancel",endDrag);
+  cv.addEventListener("dblclick",e=>{
+    if(!$("page-broadcast").classList.contains("on"))return;
+    if(state.sel==="clock"||state.sel==="logo")return;
+    e.preventDefault();
+    focusFromPvw();
+  });
 })();
 async function cgPost(path,body){
   const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},
@@ -2145,6 +2581,7 @@ async function cgTake(keepPgm){
     (state.cgRunning?" 송출 중":"에 올렸습니다 (송출 꺼짐)"));
 }
 $("btnCgTake").addEventListener("click",()=>cgTake());
+$("btnCgStandby").addEventListener("click",()=>standbyScene(state.cgCursor||0,true));
 $("btnCgNext").addEventListener("click",()=>{
   if(!state.scenes.length)return;
   if(state.cgPgm>=0&&state.cgPreview<=state.cgPgm)
@@ -2164,7 +2601,7 @@ document.addEventListener("keydown",e=>{
   const tag=(e.target.tagName||"").toLowerCase();
   const editable=["input","textarea","select"].includes(tag)||e.target.isContentEditable;
   if(editable){
-    if(e.key==="Enter"&&!e.shiftKey&&e.target.closest&&e.target.closest("#quickEdit")){
+    if(matchShortcut({key:e.key,code:e.code},"standby")&&!e.shiftKey&&e.target.closest&&e.target.closest("#quickEdit")){
       e.preventDefault();
       standbyScene(state.cgCursor||0,true);   // 스탠바이만, 송출은 안 한다
       e.target.blur();$("sceneList").focus();
@@ -2182,14 +2619,19 @@ document.addEventListener("keydown",e=>{
     renderScenes();               // 선택만 이동, PVW 스탠바이는 엔터로
     return;
   }
-  if(e.key==="Enter"){
+  if(matchShortcut(e,"standby")){
     e.preventDefault();
-    standbyScene(state.cgCursor||0,true);     // 엔터는 스탠바이만
+    standbyScene(state.cgCursor||0,true);     // 스탠바이만
     return;
   }
-  if(e.code==="Space"){
+  if(matchShortcut(e,"take")){
     e.preventDefault();                        // 버튼 눌림/스크롤 대신 TAKE
     if(!e.repeat)cgTake();
+    return;
+  }
+  if(matchShortcut(e,"clear")){
+    e.preventDefault();
+    if(!e.repeat)$("btnCgClear").click();
   }
 });
 setInterval(()=>{if($("page-broadcast").classList.contains("on"))refreshCgStatus();},3000);
@@ -2214,7 +2656,7 @@ renderCgScenes();
 
 
 /* =====================================================================
-   v1.6.1 제작 탭(뉴스자막·예능자막)으로 템플릿 이동 · 왼쪽 방송송출 목록에서 클릭해 불러오기
+   v1.6.1/v1.6.2 제작 탭(뉴스자막·예능자막·↔ 스크롤) · 방송송출 Attributes
    ===================================================================== */
 function attrMode(){
   if(state.sel==="clock")return "clock";
@@ -2228,6 +2670,38 @@ function setAttrVal(id,v){
     if([...el.options].some(o=>o.value===String(v)))el.value=String(v);
   }else el.value=v;
 }
+function markToggle(id,on){const b=$(id);if(b)b.classList.toggle("on",!!on);}
+function attrColorField(mode,target){
+  const T=STYLE_FIELDS[mode];if(!T)return null;
+  if(target==="fill")return T.fill;
+  if(target==="line")return T.line;
+  if(target==="accent")return T.accent||null;
+  return null;
+}
+function updateAttrColorPicker(mode,f){
+  const fld=attrColorField(mode,state.attrColorTarget);
+  const col=fld&&f?f[fld]:null;
+  const pick=$("attrPickColor");
+  if(col&&/^#[0-9a-fA-F]{6}$/.test(col)&&pick&&document.activeElement!==pick)pick.value=col;
+  document.querySelectorAll("#attrPalette button").forEach(b=>b.classList.toggle("on",!!(col&&String(b.dataset.c).toLowerCase()===String(col).toLowerCase())));
+}
+function renderAttrPalette(){
+  const box=$("attrPalette");if(!box)return;
+  box.innerHTML="";
+  for(const [hex,name] of ATTR_PALETTE){
+    const b=document.createElement("button");b.type="button";b.dataset.c=hex;b.style.background=hex;
+    b.title=name+" "+hex+" — 클릭하면 바로 적용";b.setAttribute("aria-label",name);
+    box.appendChild(b);
+  }
+}
+function applyAttrColor(hex){
+  const mode=attrMode(),i=state.cgCursor||0,scene=state.scenes[i];
+  const fld=attrColorField(mode,state.attrColorTarget);
+  if(!scene||!fld){toast("색을 바꿀 자막을 먼저 선택하세요");return;}
+  updateSceneField(i,fld,hex);
+  updateAttrPanel();
+  toast((state.attrColorTarget==="fill"?"글자색":state.attrColorTarget==="line"?"테두리색":"배경·강조색")+" 적용 — "+hex);
+}
 function updateAttrPanel(){
   const block=$("attrBlock");if(!block)return;
   const mode=attrMode();
@@ -2238,49 +2712,75 @@ function updateAttrPanel(){
   const scene=state.scenes[state.cgCursor||0];
   const hint=$("attrHint"),reset=$("btnAttrReset");
   updateCenterSel();
+  const targets=ATTR_COLOR_TARGETS[mode]||[];
+  if(!targets.includes(state.attrColorTarget))state.attrColorTarget=targets[0]||"fill";
+  document.querySelectorAll("#attrColorRow .ctgt").forEach(b=>{
+    b.style.display=targets.includes(b.dataset.target)?"":"none";
+    b.classList.toggle("on",b.dataset.target===state.attrColorTarget);
+  });
   if(state.sel==="cg"&&!scene){
     ["attrX","attrY","attrScale"].forEach(id=>{const el=$(id);if(el){el.value="";el.disabled=true;}});
-    if(hint)hint.textContent="페이지가 없습니다. 뉴스자막·예능자막 탭에서 [방송송출 목록에 추가]하거나 왼쪽 [템플릿으로 페이지 추가]를 쓰세요.";
-    if(reset)reset.disabled=true;return;
+    if(hint)hint.textContent="페이지가 없습니다 — 뉴스자막·예능자막·스크롤 탭에서 [새 페이지로 목록 추가]를 쓰세요.";
+    if(reset)reset.disabled=true;
+    ["btnAttrBold","btnAttrItalic","btnAttrShadow"].forEach(id=>markToggle(id,false));
+    updateAttrColorPicker(mode,{});
+    return;
   }
-  ["attrX","attrY","attrScale","attrW","attrH","attrSize","attrStroke"].forEach(id=>{const el=$(id);if(el)el.disabled=false;});
+  ["attrX","attrY","attrScale","attrW","attrH","attrSize","attrStrokeW","attrFill","attrLine","attrSpacing","attrAlign","attrFont","attrPickColor"].forEach(id=>{const el=$(id);if(el)el.disabled=false;});
   if(reset)reset.disabled=false;
   if(mode==="clock"||mode==="logo"){
     const r=getOverlayRect(state.sel,1920,1080);
     setAttrVal("attrX",Math.round(r.x));setAttrVal("attrY",Math.round(r.y));
     setAttrVal("attrW",Math.round(r.w));setAttrVal("attrH",Math.round(r.h));
-    if(hint)hint.textContent=(mode==="clock"?"[F7] 시계":"[F8] 로고")+" — PVW에서 끌어 이동, 모서리를 끌어 크기 조절";
+    if(hint)hint.textContent=(mode==="clock"?"["+shortcutDisplay("clock")+"] 시계":"["+shortcutDisplay("logo")+"] 로고")+" — PVW에서 끌어 이동, 모서리를 끌어 크기 조절";
+    updateAttrColorPicker(mode,{});
     return;
   }
   const L=sceneLayout(scene);
   setAttrVal("attrX",Math.round(L.dx));setAttrVal("attrY",Math.round(L.dy));setAttrVal("attrScale",Math.round(L.scale*100));
   const f=scene.fields||{};
+  const T=STYLE_FIELDS[mode]||STYLE_FIELDS.news;
+  markToggle("btnAttrBold",f[T.bold]);markToggle("btnAttrItalic",f[T.italic]);markToggle("btnAttrShadow",f[T.shadow]);
   if(mode==="news"||mode==="fun"||mode==="thumb"){
-    const m=ATTR_TYPES[mode];
-    setAttrVal("attrFont",f[m.font]||"Pretendard");
-    setAttrVal("attrSize",+f[m.size]|| (mode==="fun"?150:mode==="thumb"?150:64));
-    const col=f[m.color]||"";
-    setAttrVal("attrColor",/^#[0-9a-fA-F]{6}$/.test(col)?col:(mode==="news"?"#0b4ea2":"#ffffff"));
-    if(mode==="fun")setAttrVal("attrStroke",+f.fStroke||0);
-    if(hint)hint.textContent="글자·폰트·크기·위치가 바로 반영됩니다 · PVW를 끌어 이동, 모서리를 끌어 크기 조절";
+    setAttrVal("attrFont",f[T.font]||(mode==="fun"?"Black Han Sans":"Pretendard"));
+    setAttrVal("attrSize",+f[T.size]||(mode==="fun"?150:mode==="thumb"?150:64));
+    const fillc=/^#[0-9a-fA-F]{6}$/.test(f[T.fill]||"")?f[T.fill]:(mode==="news"?"#0d2658":"#ffffff");
+    setAttrVal("attrFill",fillc);
+    const linec=/^#[0-9a-fA-F]{6}$/.test(f[T.line]||"")?f[T.line]:"#101c30";
+    setAttrVal("attrLine",linec);
+    setAttrVal("attrStrokeW",+f[T.stroke]||0);
+    setAttrVal("attrSpacing",+f[T.spacing]||0);
+    setAttrVal("attrAlign",f[T.align]||(mode==="fun"?"center":"left"));
+    if(hint)hint.textContent="B·I·테두리·그림자·자간·정렬 · PVW 끌어 이동, 모서리 크기 조절";
   }else if(mode==="scroll"){
     setAttrVal("scSpeed",+f.scSpeed||5);
     setAttrVal("scDir",f.scDir||"left");
     setAttrVal("scSize",+f.scSize||56);
     setAttrVal("scBg",/^#[0-9a-fA-F]{6}$/.test(f.scBg||"")?f.scBg:"#0a1a33");
     setAttrVal("scColor",/^#[0-9a-fA-F]{6}$/.test(f.scColor||"")?f.scColor:"#ffffff");
-    if(hint)hint.textContent="스크롤 페이지 — 문구·라벨은 급한 수정, 속도·방향·색·크기는 여기서 즉시 반영";
+    setAttrVal("attrSpacing",+f.scSpacing||0);
+    setAttrVal("attrAlign",f.scAlign||"left");
+    if(hint)hint.textContent="스크롤 페이지 — 문구·라벨은 급한 수정, 스타일·속도·색은 여기서 즉시 반영";
   }
+  updateAttrColorPicker(mode,f);
 }
 let attrPersistTimer=null;
 function updateSceneField(i,field,value,opts){
   const scene=state.scenes[i];if(!scene)return;
   scene.fields=scene.fields||{};scene.fields[field]=value;
-  const main=$(field);if(main&&main.value!==String(value))main.value=value;
-  const q=$("q-"+field);if(q&&document.activeElement!==q)q.value=value;
+  const main=$(field);
+  if(main){
+    if(main.type==="checkbox")main.checked=!!value;
+    else if(main.value!==String(value))main.value=value;
+  }
+  const q=$("q-"+field);
+  if(q&&document.activeElement!==q){if(q.type==="checkbox")q.checked=!!value;else q.value=value;}
   persistScenes();
   if(opts&&opts.noRedraw)return;
+  if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();
+  if(typeof syncProdValLabels==="function"&&(field==="scSize"||field==="scSpeed"||field==="scDir"))syncProdValLabels();
   drawCgPvw(true);
+  if(typeof updateAttrPanel==="function"&&noteAttrFromField(field))updateAttrPanel();
   if(opts&&opts.render)renderScenes();
   clearTimeout(attrPersistTimer);
   attrPersistTimer=setTimeout(()=>{
@@ -2288,6 +2788,11 @@ function updateSceneField(i,field,value,opts){
       sendCgFrame(composeBroadcast(state.scenes[i]),0).then(cgStatusText).catch(()=>{});
     if(typeof renderScenes==="function")renderScenes();
   },200);
+}
+function noteAttrFromField(field){
+  // attr panel 입력칸에서 온 변경은 updateAttrPanel이 커서 기준 장면으로 다시 채우므로,
+  // 포커스가 없는 다른 필드를 덮지 않도록 가벼운 갱신만 한다.
+  return false;
 }
 function bindAttrInputs(){
   const idx=()=>state.cgCursor||0;
@@ -2312,22 +2817,46 @@ function bindAttrInputs(){
       clearTimeout(attrPersistTimer);attrPersistTimer=setTimeout(()=>{if(typeof renderScenes==="function")renderScenes();},220);
     });
   });
-  ["attrFont","attrSize","attrColor","attrStroke"].forEach(id=>{
+  const FIELD_MAP={attrFont:"font",attrSize:"size",attrFill:"fill",attrLine:"line",attrStrokeW:"stroke",attrSpacing:"spacing",attrAlign:"align"};
+  Object.keys(FIELD_MAP).forEach(id=>{
     const el=$(id);if(!el)return;
     el.addEventListener("input",()=>{
       const i=idx(),scene=state.scenes[i];if(!scene)return;
-      const m=ATTR_TYPES[scene.type];if(!m)return;
-      if(id==="attrFont")updateSceneField(i,m.font,el.value);
-      else if(id==="attrSize")updateSceneField(i,m.size,el.value);
-      else if(id==="attrColor")updateSceneField(i,m.color,el.value);
-      else if(id==="attrStroke"&&m.stroke)updateSceneField(i,m.stroke,el.value);
+      const T=STYLE_FIELDS[scene.type];if(!T)return;
+      const fld=T[FIELD_MAP[id]];if(!fld)return;
+      updateSceneField(i,fld,el.value);
+      updateAttrPanel();
     });
   });
-  [["scSpeed","scSpeed"],["scDir","scDir"],["scSize","scSize"],["scBg","scBg"],["scColor","scColor"]].forEach(([id,field])=>{
+  [["btnAttrBold","bold"],["btnAttrItalic","italic"],["btnAttrShadow","shadow"]].forEach(([id,key])=>{
+    const b=$(id);if(!b)return;
+    b.addEventListener("click",()=>{
+      const mode=attrMode(),i=idx(),scene=state.scenes[i];
+      if(state.sel==="clock"||state.sel==="logo"){toast("자막을 먼저 선택하세요");return;}
+      const T=STYLE_FIELDS[mode];if(!T||!scene)return;
+      const fld=T[key];if(!fld)return;
+      const cur=!!(scene.fields&&scene.fields[fld]);
+      updateSceneField(i,fld,!cur);
+      updateAttrPanel();
+      toast((key==="bold"?"B 진하게":key==="italic"?"I 기울임":"그림자")+(cur?" 끔":" 켬"));
+    });
+  });
+  const crow=$("attrColorRow");
+  if(crow){
+    crow.addEventListener("click",e=>{
+      const b=e.target.closest("button[data-target]");if(b){state.attrColorTarget=b.dataset.target;updateAttrPanel();}
+      const sw=e.target.closest("#attrPalette button[data-c]");
+      if(sw)applyAttrColor(sw.dataset.c);
+    });
+  }
+  const pick=$("attrPickColor");
+  if(pick)pick.addEventListener("input",()=>applyAttrColor(pick.value));
+  [["scSpeed","scSpeed"],["scDir","scDir"],["scSize","scSize"],["scBg","scBg"],["scColor","scColor"],["attrSpacing","scSpacing"],["attrAlign","scAlign"]].forEach(([id,field])=>{
     const el=$(id);if(!el)return;
     el.addEventListener("input",()=>{
       const i=idx(),scene=state.scenes[i];if(!scene||scene.type!=="scroll")return;
       updateSceneField(i,field,el.value);
+      updateAttrPanel();
     });
   });
   const resetBtn=$("btnAttrReset");
@@ -2342,28 +2871,32 @@ function bindAttrInputs(){
       toast("위치·크기를 초기화했습니다");
     }
   });
-  const tabs=$("bcastSettingTabs");
-  if(tabs)tabs.addEventListener("click",e=>{
-    const b=e.target.closest("button[data-stab]");if(!b)return;
-    tabs.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
-    ["layers","deck","export"].forEach(k=>{const st=$("stab-"+k);if(st)st.classList.toggle("on",k===b.dataset.stab);});
-  });
 }
 
-/* ---------- v1.6.1 제작 탭(뉴스자막·예능자막): 템플릿 · 모양 · 컬러 · 내 템플릿(변환) ---------- */
-const PALETTE=[["#0b4ea2","UBC 파랑"],["#d92d20","빨강"],["#12805c","초록"],["#f5b301","노랑"],["#14213d","남색"],["#101820","검정"],["#ffffff","흰색"],["#f26522","주황"]];
-const SHAPE_PRESETS=[["lower","하단 제목바"],["breaking","속보 바"],["name","이름자막"],["interview","인터뷰"],["info","정보 박스"],["ticker","하단 티커"]];
+/* ---------- v1.6.1/v1.6.2 제작 탭: 템플릿 · 모양 · 컬러 · 내 템플릿(1열 버튼) ---------- */
+const PALETTE=[["#0d2658","짙은 남색"],["#0b4ea2","파랑"],["#d92d20","빨강"],["#12805c","초록"],["#f5b301","노랑"],["#101820","검정"],["#ffffff","흰색"],["#f26522","주황"]];
+const SHAPE_PRESETS=[["lower","하단 제목바"],["sync","싱크자막"],["breaking","속보 바"],["name","이름자막"],["info","정보 박스"],["tornado","토네이도 기본형"]];
 const PROD_SCROLL_MAP={nsLabel:"scLabel",nsAccent:"scAccent",nsText:"ovTickerText",nsSpeed:"scSpeed",nsDir:"scDir",nsBg:"scBg",nsColor:"scColor",nsSize:"scSize"};
 function selectQuickField(id){const q=$(id);if(q){q.focus();if(q.select)q.select();}}
 function prodScrollPreview(){
   const g=id=>{const e=$(id);return e?e.value:"";};
+  const c=id=>{const e=$(id);return !!(e&&e.checked);};
   return {label:g("nsLabel"),accent:g("nsAccent"),text:g("nsText"),speed:+g("nsSpeed")||5,dir:g("nsDir")||"left",
-    bg:g("nsBg")||"#0a1a33",color:g("nsColor")||"#ffffff",size:+g("nsSize")||56};
+    bg:g("nsBg")||"#0a1a33",color:g("nsColor")||"#ffffff",size:+g("nsSize")||56,font:g("scFont")||"Pretendard",
+    bold:c("scBold"),italic:c("scItalic"),shadow:c("scShadow"),line:g("scLine")||"#101820",stroke:+g("scStroke")||0,
+    spacing:+g("scSpacing")||0,align:g("scAlign")||"left"};
+}
+function drawScrollPreview(){
+  const cv=$("cvScroll");if(!cv)return;
+  drawScrollScene(cv,performance.now(),{fields:prodScrollPreview()});
 }
 function collectProdScrollFields(){
   const g=id=>{const e=$(id);return e?e.value:"";};
   return {scLabel:g("nsLabel"),scAccent:g("nsAccent"),ovTickerText:g("nsText"),scSpeed:g("nsSpeed"),
     scDir:g("nsDir"),scBg:g("nsBg"),scColor:g("nsColor"),scSize:g("nsSize")};
+}
+function collectProdScrollStyle(){
+  return collectFields(["scFont","scBold","scItalic","scLine","scStroke","scShadow","scSpacing","scAlign"]);
 }
 function prodScrollFill(fields){
   if(!fields)return;
@@ -2381,36 +2914,14 @@ function syncProdValLabels(){
 function markScrollTplButtons(current){
   document.querySelectorAll("#newsScrollTpl button").forEach(b=>b.classList.toggle("on",b.dataset.tpl===current));
 }
-/* 뉴스자막 탭 제작 종류 전환: 뉴스자막 | 스크롤 띠자막 */
-function setNewsMode(mode){
-  state.newsEdit=mode==="scroll"?"scroll":"news";
-  const scroll=state.newsEdit==="scroll";
-  const tabs=$("newsModeTabs");
-  if(tabs)tabs.querySelectorAll("button[data-mode]").forEach(b=>b.classList.toggle("on",b.dataset.mode===state.newsEdit));
-  const np=$("newsNewsPane"),sp=$("newsScrollPane");
-  if(np)np.hidden=scroll;
-  if(sp)sp.hidden=!scroll;
-  const bn=$("bottomNews");
-  if(bn){const cols=bn.querySelector(".cols:not(#bottomNewsScroll)");if(cols)cols.hidden=scroll;}
-  const scols=$("bottomNewsScroll");if(scols)scols.hidden=!scroll;
-  const title=$("bottomNewsTitle");
-  if(title)title.textContent=scroll?"기본 설정 — 스크롤 속도 · 방향 · 글자 크기 · 색상":"기본 설정 — 폰트 · 색상 · 글자 크기";
-  const lb=$("newsPreviewLabel");
-  if(lb)lb.textContent=scroll?"스크롤 띠자막 미리보기 · 1920×1080":"뉴스자막 미리보기 · 1920×1080";
-  const ht=$("newsPreviewHint");
-  if(ht)ht.textContent=scroll?"실제 송출처럼 흘러갑니다":"체커무늬 = 투명 (영상 위에 얹는 CG)";
-  markScrollTplButtons(scroll?state.scrollTpl:null);
-  if(typeof markShapePreset==="function")markShapePreset();
-}
 function selectScrollTemplate(t){
   t=t||SCROLL_TEMPLATES[0];
   state.scrollTpl=t.id;
-  setNewsMode("scroll");
   prodScrollFill(scrollFieldsFromTemplate(t));
   syncProdValLabels();
   markScrollTplButtons(t.id);
-  drawNews();
-  toast("스크롤 템플릿 '"+t.name+"' — 문구·속도·색상을 고치고 [새 페이지로 목록 추가]를 누르세요");
+  drawScrollPreview();drawCgPvw(true);
+  toast("스크롤 템플릿 '"+t.name+"' — 문구·스타일·속도를 고치고 [새 페이지로 목록 추가]를 누르세요");
 }
 function markShapePreset(){
   const cur=$("nShape")?$("nShape").value:"";
@@ -2418,19 +2929,22 @@ function markShapePreset(){
 }
 function applyShapePreset(shape){
   if(!$("nShape"))return;
-  if(state.newsEdit==="scroll")setNewsMode("news");
-  $("nShape").value=shape;$("nShape").dispatchEvent(new Event("input"));
+  $("nShape").value=shape;
+  const t=NEWS_TEMPLATES.find(x=>x.shape===shape);
+  if(t){applyNewsTemplate(t);return;}
+  $("nShape").dispatchEvent(new Event("input"));
   markShapePreset();
   const nm=(SHAPE_PRESETS.find(s=>s[0]===shape)||[,""])[1];
   toast("자막 모양 프리셋 — "+nm);
 }
 function applyPaletteColor(hex){
   if(!$("nAccent"))return;
-  if(state.newsEdit==="scroll")setNewsMode("news");
   $("nAccent").value=hex;$("nAccent").dispatchEvent(new Event("input"));
   toast("컬러 팔레트 적용 — "+hex);
 }
 function renderProdTemplates(){
+  renderTplButtons("newsTpl",NEWS_TEMPLATES,state.newsTpl);
+  renderTplButtons("funTpl",FUN_TEMPLATES,state.funTpl);
   const sb=$("newsScrollTpl");
   if(sb){sb.innerHTML="";SCROLL_TEMPLATES.forEach(t=>{
     const b=document.createElement("button");b.type="button";b.dataset.tpl=t.id;b.className="scroll";
@@ -2438,29 +2952,42 @@ function renderProdTemplates(){
     b.addEventListener("click",()=>selectScrollTemplate(t));sb.appendChild(b);});}
   const sp=$("newsShapePresets");
   if(sp){sp.innerHTML="";SHAPE_PRESETS.forEach(([v,n])=>{
-    const b=document.createElement("button");b.type="button";b.dataset.shape=v;b.textContent=n;b.title="뉴스 자막 모양을 '"+n+"'(으)로";
+    const b=document.createElement("button");b.type="button";b.dataset.shape=v;b.textContent=n;
+    b.title="뉴스 자막 모양을 '"+n+"'(으)로";b.classList.toggle("on",$("nShape")&&$("nShape").value===v);
     b.addEventListener("click",()=>applyShapePreset(v));sp.appendChild(b);});}
   const pal=$("newsPalette");
   if(pal){pal.innerHTML="";PALETTE.forEach(([hex,name])=>{
     const b=document.createElement("button");b.type="button";b.style.background=hex;b.title=name+" "+hex;
     b.addEventListener("click",()=>applyPaletteColor(hex));pal.appendChild(b);});}
   renderProdMyTemplates();
+  markScrollTplButtons(state.scrollTpl);
 }
 function renderProdMyTemplates(){
   for(const kind of ["news","fun"]){
     const box=$(kind==="news"?"newsMyTplBtns":"funMyTplBtns");if(!box)continue;
     box.innerHTML="";
     const list=loadStore("photoshop-"+kind+"-templates",[]);
-    const sub=box.previousElementSibling;
-    if(sub&&sub.classList&&sub.classList.contains("ts-sub2"))sub.style.display=list.length?"":"none";
-    box.style.display=list.length?"":"none";
-    if(!list.length){continue;}
-    list.slice(-18).forEach(t=>{
-      const b=document.createElement("button");b.type="button";
-      b.textContent=(t.converted?"⟳ ":"")+(t.name||"내 템플릿");
-      if(t.converted)b.classList.add("conv");
-      b.title=(t.converted?"변환 템플릿 · ":"내 템플릿 · ")+(t.name||"")+" — 누르면 편집기로 불러옵니다";
-      b.addEventListener("click",()=>loadMyTemplateToEditor(kind,t));box.appendChild(b);
+    if(!list.length){
+      const e=document.createElement("div");e.className="tpl-empty";
+      e.textContent="저장한 내 템플릿이 없습니다 — 위에서 이름을 정해 [저장]하면 여기에 1열 버튼으로 쌓입니다.";
+      box.appendChild(e);continue;
+    }
+    list.forEach((t,idx)=>{
+      const row=document.createElement("div");row.className="mytpl-row";
+      const use=document.createElement("button");use.type="button";use.className="mytpl-use";
+      use.textContent=(t.converted?"⟳ ":"")+(t.name||"내 템플릿");
+      if(t.converted)use.classList.add("conv");
+      use.title=(t.converted?"변환 템플릿 · ":"내 템플릿 · ")+(t.name||"")+" — 누르면 바로 적용됩니다";
+      use.addEventListener("click",()=>loadMyTemplateToEditor(kind,t));
+      const del=document.createElement("button");del.type="button";del.className="mytpl-del";del.textContent="×";
+      del.title="이 내 템플릿 삭제";
+      del.addEventListener("click",e=>{
+        e.stopPropagation();
+        const l=loadStore("photoshop-"+kind+"-templates",[]);
+        if(!l[idx])return;l.splice(idx,1);saveStore("photoshop-"+kind+"-templates",l);
+        refreshMyTpl(kind);renderProdMyTemplates();toast("내 템플릿을 지웠습니다: "+(t.name||""));
+      });
+      row.append(use,del);box.appendChild(row);
     });
   }
 }
@@ -2468,33 +2995,32 @@ function loadMyTemplateToEditor(kind,t){
   if(!t)return;
   state.editingScene=-1;state.quickLoaded=-1;
   if(kind==="news"){
-    setNewsMode("news");
-    state.newsTpl=t.tpl||"ubc";renderTplButtons("newsTpl",NEWS_TEMPLATES,state.newsTpl);
-    const base={nLogo:"UBC",nLabel:"",nTitle:t.name||"제목을 입력하세요",nSub:"",nName:"",nRole:"",
-      nAccent:"#0b4ea2",nSize:"64",nShape:"lower",nFont:"Pretendard",nTrans:true,nPhoto:false,nBug:true,nBg:"",nPosX:"50",nPosY:"80"};
-    const fields=Object.assign(base,t.fields||{});
+    state.newsTpl=(t.tpl&&NEWS_TEMPLATES.some(x=>x.id===t.tpl))?t.tpl:"lower";
+    renderTplButtons("newsTpl",NEWS_TEMPLATES,state.newsTpl);
+    const fields=Object.assign({},NEWS_DEFAULTS,{nTitle:t.name||"제목을 입력하세요"},t.fields||{});
     applyFields(fields);
     if(fields.nBg)loadBgImage(fields.nBg);
+    if(fields.nLogoImg){gifState(fields.nLogoImg);drawBitmapOrImage(mkCanvas(4,4).getContext("2d"),fields.nLogoImg,0,0,1,1);}
+    updateNewsLogoPreview();
   }else{
     state.funTpl=t.tpl||"runningman";renderTplButtons("funTpl",FUN_TEMPLATES,state.funTpl);
-    const base={fText:t.name||"자막",fSize:"150",fStroke:"18",fFill:"#ffe600",fLine:"#111111",fX:"50",fY:"78",fRot:"-3",fPhoto:false,fFont:"Black Han Sans",fBg:""};
-    const fields=Object.assign(base,t.fields||{});
+    const fields=Object.assign({},FUN_DEFAULTS,{fText:t.name||"자막"},t.fields||{});
     applyFields(fields);
     if(fields.fBg)loadBgImage(fields.fBg);
   }
-  syncProdValLabels();markShapePreset();drawAll();renderProdLists();
-  toast("템플릿 '"+((t.name||"").trim())+"'을 편집기로 불러왔습니다 — 고치고 [새 페이지로 목록 추가]를 누르세요");
+  syncProdValLabels();markShapePreset();syncProdStyleButtons();drawAll();drawCgPvw(true);renderProdLists();
+  toast("템플릿 '"+(t.name||"").trim()+"'을 바로 적용했습니다 — 글자만 바꿔 [새 페이지로 목록 추가]");
 }
 
-/* ---------- v1.6.1 제작 탭 왼쪽: 방송송출 목록(페이지 목록) — 누르면 편집기로 불러오기 ---------- */
+/* ---------- v1.6.1/v1.6.2 제작 탭 왼쪽: 방송송출 목록(페이지 목록) — 누르면 편집기로 불러오기 ---------- */
 function renderProdLists(){
-  for(const [id,cid] of [["newsSceneList","newsListCount"],["funSceneList","funListCount"]]){
+  for(const [id,cid] of [["newsSceneList","newsListCount"],["funSceneList","funListCount"],["scrollSceneList","scrollListCount"]]){
     const box=$(id);if(!box)continue;
     box.innerHTML="";
     const cnt=$(cid);if(cnt)cnt.textContent=state.scenes.length+"장";
     if(!state.scenes.length){
       const e=document.createElement("p");e.className="hint";
-      e.style.cssText="display:block;margin:4px 0;font-size:11.5px";
+      e.style.cssText="display:block;margin:4px 0;font-size:12px";
       e.textContent="아직 페이지가 없습니다. 템플릿을 고르고 [새 페이지로 목록 추가]를 누르세요.";
       box.appendChild(e);continue;
     }
@@ -2518,7 +3044,7 @@ function updateProdEditUI(){
   const pe=state.prodEditing;
   const scene=pe?state.scenes[pe.index]:null;
   const label=scene?((pe.index+1)+"번 항목 편집 중 · "+sceneTitle(scene)):"목록에서 편집할 페이지를 누르세요";
-  for(const [st,btn] of [["newsProdStatus","btnNewsUpdate"],["funProdStatus","btnFunUpdate"]]){
+  for(const [st,btn] of [["newsProdStatus","btnNewsUpdate"],["funProdStatus","btnFunUpdate"],["scrollProdStatus","btnScrollUpdate"]]){
     const s=$(st),b=$(btn);
     if(s)s.textContent=label;
     if(b)b.disabled=!scene;
@@ -2527,18 +3053,17 @@ function updateProdEditUI(){
 function loadSceneIntoProd(i){
   const scene=state.scenes[i];if(!scene){toast("불러올 페이지가 없습니다");return;}
   state.editingScene=-1;state.quickLoaded=-1;
-  const tab=scene.type==="fun"?"fun":scene.type==="thumb"?"thumb":"news";
-  if(scene.type==="news")setNewsMode("news");
+  const tab=scene.type==="scroll"?"scroll":scene.type==="fun"?"fun":scene.type==="thumb"?"thumb":"news";
   applyScene(scene);
   if(scene.type==="scroll"){
     state.scrollTpl=scene.tpl||"scroll_lower";
-    setNewsMode("scroll");
     prodScrollFill(Object.assign(scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl)),scene.fields||{}));
     markScrollTplButtons(state.scrollTpl);
   }
   state.prodEditing={index:i,type:scene.type};
   if(!$("page-"+tab).classList.contains("on"))openPage(tab);
-  syncProdValLabels();markShapePreset();drawAll();renderProdLists();
+  syncProdValLabels();markShapePreset();syncProdStyleButtons();updateNewsLogoPreview();
+  drawAll();drawCgPvw(true);renderProdLists();
   toast((i+1)+"번 페이지를 편집기로 불러왔습니다 — 고친 뒤 [목록 항목 수정 저장]");
 }
 function updateProdScene(){
@@ -2546,7 +3071,8 @@ function updateProdScene(){
   if(!pe||!state.scenes[pe.index]){toast("먼저 왼쪽 목록에서 편집할 페이지를 누르세요");return;}
   const i=pe.index,prev=state.scenes[i],type=pe.type;
   let snap;
-  if(type==="scroll")snap={type:"scroll",tpl:state.scrollTpl||"scroll_lower",fields:collectProdScrollFields()};
+  if(type==="scroll")snap={type:"scroll",tpl:state.scrollTpl||"scroll_lower",
+    fields:Object.assign({},scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl||"scroll_lower")),collectProdScrollFields(),collectProdScrollStyle())};
   else snap=snapshotScene(type);
   if(prev.layout)snap.layout=prev.layout;
   if(prev.cue)snap.cue=prev.cue;
@@ -2555,7 +3081,8 @@ function updateProdScene(){
 }
 function addProdScrollScene(){
   if(state.scenes.length>=SCENE_MAX){toast("장면을 더 추가할 수 없습니다");return;}
-  const scene={type:"scroll",tpl:state.scrollTpl||"scroll_lower",fields:collectProdScrollFields()};
+  const scene={type:"scroll",tpl:state.scrollTpl||"scroll_lower",
+    fields:Object.assign({},scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl||"scroll_lower")),collectProdScrollFields(),collectProdScrollStyle())};
   state.scenes.push(scene);
   const i=state.scenes.length-1;
   state.editingScene=-1;state.quickLoaded=-1;
@@ -2578,7 +3105,7 @@ async function convertTemplateFile(file,kind){
     const list=loadStore(key,[]);
     let nm=tpl.name||baseName(file.name),n=2;
     while(list.some(x=>x.name===nm)){nm=baseName(file.name)+" ("+(n++)+")";}
-    const snap={name:nm,tpl:tpl.tpl||(kind==="news"?"ubc":"runningman"),fields:tpl.fields||{},converted:true,source:tpl.source||""};
+    const snap={name:nm,tpl:tpl.tpl||(kind==="news"?"lower":"runningman"),fields:tpl.fields||{},converted:true,source:tpl.source||""};
     list.push(snap);saveStore(key,list);refreshMyTpl(kind);renderProdMyTemplates();
     if(snap.fields.nBg)loadBgImage(snap.fields.nBg);
     if(snap.fields.fBg)loadBgImage(snap.fields.fBg);
@@ -2600,34 +3127,305 @@ function sendCutTo(target){
   }
 }
 
-function initTornadoUI(){
-  refreshFontSelects();
-  bindAttrInputs();
-  renderProdTemplates();
-  if($("btnNewsUpdate"))$("btnNewsUpdate").addEventListener("click",updateProdScene);
-  if($("btnFunUpdate"))$("btnFunUpdate").addEventListener("click",updateProdScene);
-  if($("btnNewsScrollScene"))$("btnNewsScrollScene").addEventListener("click",addProdScrollScene);
-  if($("newsModeTabs"))$("newsModeTabs").addEventListener("click",e=>{
-    const b=e.target.closest("button[data-mode]");if(!b)return;
-    if(b.dataset.mode==="scroll"){setNewsMode("scroll");markScrollTplButtons(state.scrollTpl);}
-    else setNewsMode("news");
-    drawAll();
+/* ---------- v1.6.2 뉴스자막 PNG/GIF 로고 업로드 ---------- */
+function updateNewsLogoPreview(){
+  const img=$("newsLogoPreview"),st=$("newsLogoStatus");
+  const src=$("nLogoImg")?$("nLogoImg").value.trim():"";
+  if(!img)return;
+  if(src){
+    if(img.dataset.src!==src){img.dataset.src=src;img.src=src;}
+    img.hidden=false;
+    if(st)st.textContent=isGifSrc(src)?"GIF 로고 — 왼쪽 블록에서 계속 움직입니다":"로고 이미지 — 왼쪽 블록에 표시됩니다";
+  }else{
+    img.hidden=true;img.removeAttribute("src");img.dataset.src="";
+    if(st)st.textContent="PNG/GIF를 올리면 왼쪽 블록에 표시됩니다 (GIF는 계속 재생)";
+  }
+}
+function bindNewsLogoUI(){
+  const inp=$("nLogoFile");
+  if(inp)inp.addEventListener("change",async e=>{
+    const f=e.target.files[0];e.target.value="";if(!f)return;
+    try{
+      toast("로고 올리는 중… "+f.name);
+      const buf=await f.arrayBuffer();
+      const r=await fetch("/api/logo/upload?name="+encodeURIComponent(f.name),
+        {method:"POST",headers:{"Content-Type":"application/octet-stream"},body:buf});
+      const d=await r.json();
+      if(!d.ok)throw new Error(d.message||"올리지 못했습니다");
+      $("nLogoImg").value=d.url;
+      $("nLogoPos").value="leftblock";
+      gifState(d.url);
+      updateNewsLogoPreview();drawNews();drawCgPvw(true);
+      $("nLogoImg").dispatchEvent(new Event("input",{bubbles:true}));
+      toast(isGifSrc(d.url)?"GIF 로고를 왼쪽 블록에 넣었습니다 — PVW·PGM·송출에서 계속 재생됩니다":"로고를 넣었습니다");
+    }catch(err){toast("로고 올리기 실패: "+err.message);}
   });
-  ["nsLabel","nsText","nsSpeed","nsDir","nsSize","nsAccent","nsBg","nsColor"].forEach(id=>{
-    const el=$(id);if(el)el.addEventListener("input",()=>{syncProdValLabels();drawNews();});
+  const clr=$("btnNewsLogoClear");
+  if(clr)clr.addEventListener("click",()=>{
+    if(!$("nLogoImg").value){toast("올린 로고가 없습니다");return;}
+    $("nLogoImg").value="";updateNewsLogoPreview();drawNews();drawCgPvw(true);
+    $("nLogoImg").dispatchEvent(new Event("input",{bubbles:true}));
+    toast("로고 이미지를 지웠습니다 — 라벨 글자가 표시됩니다");
+  });
+  const nli=$("nLogoImg");
+  if(nli)nli.addEventListener("input",()=>{updateNewsLogoPreview();drawNews();});
+}
+/* ---------- v1.6.2 제작 탭 스타일 토글 버튼 ---------- */
+function syncProdStyleButtons(){
+  const p=[["btnNewsBold","nBold"],["btnNewsItalic","nItalic"],["btnNewsShadow","nShadow"],
+    ["btnFunBold","fBold"],["btnFunItalic","fItalic"],["btnFunShadow","fShadow"],
+    ["btnScrollBold","scBold"],["btnScrollItalic","scItalic"],["btnScrollShadow","scShadow"]];
+  for(const [bid,fid] of p){const b=$(bid),c=$(fid);if(b&&c)b.classList.toggle("on",!!c.checked);}
+}
+function bindProdStyleToggle(btnId,fieldId,drawFn){
+  const b=$(btnId),c=$(fieldId);if(!b||!c)return;
+  b.addEventListener("click",()=>{
+    c.checked=!c.checked;
+    c.dispatchEvent(new Event("input",{bubbles:true}));
+    syncProdStyleButtons();
+    if(drawFn)drawFn();
+    drawCgPvw(true);
+  });
+}
+
+/* ---------- v1.6.2 목록 저장 · 불러오기 · 전체 PNG 일괄 내보내기 ---------- */
+function sceneListFileName(){
+  const d=new Date(),p=n=>String(n).padStart(2,"0");
+  return "PhotoShop_방송목록_"+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"_"+p(d.getHours())+p(d.getMinutes())+".json";
+}
+function saveSceneListFile(){
+  const payload={app:"PhotoShop",version:"1.6.2",savedAt:new Date().toISOString(),scenes:state.scenes};
+  download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),sceneListFileName());
+  toast("💾 페이지 목록 "+state.scenes.length+"장을 저장했습니다 (뉴스·예능·스크롤·변환 포함)");
+}
+function applyLoadedScenes(scenes,append){
+  const clean=scenes.filter(s=>s&&SCENE_DEFS[s.type]).slice(0,SCENE_MAX);
+  if(!clean.length)throw new Error("페이지 목록이 비어 있습니다");
+  if(append){
+    const room=SCENE_MAX-state.scenes.length;
+    state.scenes=state.scenes.concat(clean.slice(0,room));
+  }else{
+    state.scenes=clean;
+  }
+  state.editingScene=-1;state.quickLoaded=-1;state.prodEditing=null;
+  state.cgCursor=0;state.cgPreview=0;state.cgPgm=-1;
+  sceneThumbCache.clear();
+  persistScenes();renderScenes();drawCgPvw(true);renderProdLists();updateAttrPanel();
+  return clean.length;
+}
+async function loadSceneListFile(file){
+  try{
+    const data=JSON.parse(await file.text());
+    const scenes=Array.isArray(data)?data:(data.scenes||[]);
+    const valid=scenes.filter(s=>s&&SCENE_DEFS[s.type]);
+    if(!valid.length)throw new Error("불러올 페이지가 없습니다");
+    let append=false;
+    if(state.scenes.length)append=window.confirm("기존 목록("+state.scenes.length+"장)에 이어 붙일까요?\n\n[확인] 이어 붙이기 · [취소] 덮어쓰기");
+    const n=applyLoadedScenes(valid,append);
+    toast("📂 "+(append?"이어 붙이기":"덮어쓰기")+" 완료 — "+(append?"+"+n+"장":"총 "+n+"장"));
+  }catch(err){toast("목록 불러오기 실패: "+err.message);}
+}
+function safeFileName(s){return String(s||"자막").replace(/[\\/:*?"<>|\r\n]+/g,"_").replace(/\s+/g," ").trim().slice(0,40)||"자막";}
+async function exportAllPngZip(){
+  if(!state.scenes.length){toast("내보낼 장면이 없습니다");return;}
+  const keep=Object.assign(snapshotAll(),{editing:state.editingScene});
+  const bar=$("sceneProg"),st=$("sceneStatus");
+  const files=[];
+  try{
+    if(bar)bar.style.display="block";
+    for(let i=0;i<state.scenes.length;i++){
+      const scene=state.scenes[i];
+      if(bar)bar.firstElementChild.style.width=Math.round((i+1)/state.scenes.length*100)+"%";
+      if(st)st.textContent="전체 PNG 내보내는 중… "+(i+1)+" / "+state.scenes.length;
+      const c=renderSceneFinal(scene,null);       // 1920×1080 (투명 유지)
+      const blob=await canvasBlob(c,"png");
+      files.push({name:String(i+1).padStart(3,"0")+"_"+safeFileName(sceneTitle(scene))+".png",
+        data:new Uint8Array(await blob.arrayBuffer())});
+    }
+    download(makeZip(files),"PhotoShop_방송목록_전체PNG_"+state.scenes.length+"장.zip");
+    if(st)st.textContent="전체 PNG "+files.length+"장을 ZIP으로 한꺼번에 내보냈습니다";
+    toast("🖼 전체 PNG "+files.length+"장을 한꺼번에 내보냈습니다 (ZIP)");
+  }catch(err){toast("전체 PNG 내보내기 실패: "+err.message);}
+  finally{
+    applyScene(keep.news);applyScene(keep.fun);applyScene(keep.thumb);applyScene(keep.scroll);
+    state.editingScene=keep.editing;drawAll();renderScenes();drawCgPvw(true);
+    setTimeout(()=>{if(bar)bar.style.display="none";},800);
+  }
+}
+function bindListIO(){
+  document.querySelectorAll(".listSaveBtn").forEach(b=>b.addEventListener("click",saveSceneListFile));
+  document.querySelectorAll(".listLoadBtn").forEach(b=>b.addEventListener("click",()=>{
+    const box=b.closest(".list-io")||b.parentElement;
+    const inp=(box&&box.querySelector(".listFileInput"))||document.querySelector(".listFileInput");
+    if(inp)inp.click();
+  }));
+  document.querySelectorAll(".listFileInput").forEach(inp=>inp.addEventListener("change",async e=>{
+    const f=e.target.files[0];e.target.value="";if(f)await loadSceneListFile(f);
+  }));
+  document.querySelectorAll(".listPngBtn").forEach(b=>b.addEventListener("click",exportAllPngZip));
+}
+
+/* ---------- v1.6.2 단축키 설정 · ⚙ 설정 탭 ---------- */
+const SHORTCUT_INFO=[["standby","스탠바이 (PVW로 올리기)"],["take","TAKE (PGM 송출)"],["clear","화면 비우기"],["clock","시계 레이어 토글"],["logo","로고(GIF/PNG) 레이어 토글"]];
+function normalizeKey(e){
+  if(!e)return "";
+  if(e.code==="Space"||e.key===" ")return "Space";
+  if(e.key==="Escape"||e.key==="Esc")return "Escape";
+  return e.key||"";
+}
+function shortcutDisplay(action){const k=SHORTCUTS[action]||SHORTCUT_DEFAULTS[action]||"";return k==="Escape"?"Esc":k;}
+function matchShortcut(e,action){const a=SHORTCUTS[action];if(!a)return false;return normalizeKey(e)===a;}
+function saveShortcuts(){try{localStorage.setItem("photoshop-shortcuts",JSON.stringify(SHORTCUTS));}catch(e){}}
+function updateShortcutLabels(){
+  const set=(id,t)=>{const el=$(id);if(el)el.textContent=t;};
+  for(const k of ["clock","logo","standby","take","clear"]){set("kbd"+k[0].toUpperCase()+k.slice(1),shortcutDisplay(k));set("kg"+k[0].toUpperCase()+k.slice(1),shortcutDisplay(k));}
+  set("tagClock",shortcutDisplay("clock"));set("tagLogo",shortcutDisplay("logo"));
+  const qh=$("quickHint");if(qh)qh.textContent=shortcutDisplay("standby")+" = 스탠바이 · "+shortcutDisplay("take")+" = TAKE";
+  const lh=$("lpHint");if(lh)lh.textContent="장면 플레이리스트 · ↑↓ 선택 · "+shortcutDisplay("standby")+" = 스탠바이만 · "+shortcutDisplay("take")+" = TAKE";
+  const bc=$("btnLayerClock"),bl=$("btnLayerLogo"),bt=$("btnCgTake"),bs=$("btnCgStandby"),bclr=$("btnCgClear");
+  if(bc)bc.title=shortcutDisplay("clock")+" — 방송사 시계 상시 레이어 (페이지가 바뀌어도 유지)";
+  if(bl)bl.title=shortcutDisplay("logo")+" — GIF/PNG 로고 상시 레이어 (페이지가 바뀌어도 유지)";
+  if(bt)bt.title=shortcutDisplay("take")+" — 스탠바이 장면을 PGM으로 송출";
+  if(bs)bs.title=shortcutDisplay("standby")+" — 선택 장면을 PVW 스탠바이로";
+  if(bclr)bclr.title=shortcutDisplay("clear")+" — 화면 비우기 (투명)";
+}
+let listeningAction=null;
+function renderShortcutList(){
+  const box=$("shortcutList");if(!box)return;
+  box.innerHTML="";
+  for(const [action,name] of SHORTCUT_INFO){
+    const row=document.createElement("div");row.className="sc-row";
+    const nm=document.createElement("span");nm.className="sc-name";nm.textContent=name;
+    const btn=document.createElement("button");btn.type="button";
+    btn.className="sc-key"+(listeningAction===action?" listening":"");
+    btn.dataset.action=action;
+    btn.textContent=listeningAction===action?"키를 누르세요…":shortcutDisplay(action);
+    btn.title="누른 뒤 원하는 키를 누르세요 (다른 동작과 겹치면 자리를 바꿉니다)";
+    btn.addEventListener("click",()=>{listeningAction=action;renderShortcutList();toast(name+" — 원하는 키를 누르세요");});
+    row.append(nm,btn);box.appendChild(row);
+  }
+}
+function assignShortcut(action,key){
+  if(!action||!key)return;
+  if(!["Shift","Control","Alt","Meta","CapsLock","Tab"].includes(key)){
+    for(const k in SHORTCUTS)if(k!==action&&SHORTCUTS[k]===key)SHORTCUTS[k]=SHORTCUTS[action];
+    SHORTCUTS[action]=key;saveShortcuts();
+  }
+  listeningAction=null;updateShortcutLabels();renderShortcutList();
+  toast("단축키 변경 — "+shortcutDisplay(action)+" ("+(SHORTCUT_INFO.find(x=>x[0]===action)||[,""])[1]+")");
+}
+window.addEventListener("keydown",e=>{
+  if(!listeningAction)return;
+  if(e.isComposing)return;
+  e.preventDefault();e.stopPropagation();
+  if(e.repeat)return;
+  assignShortcut(listeningAction,normalizeKey(e));
+},true);
+function bindShortcutSettings(){
+  renderShortcutList();
+  const rst=$("btnShortcutReset");
+  if(rst)rst.addEventListener("click",()=>{
+    SHORTCUTS=Object.assign({},SHORTCUT_DEFAULTS);saveShortcuts();updateShortcutLabels();renderShortcutList();
+    toast("단축키를 기본값으로 되돌렸습니다");
+  });
+}
+function updateFontInfo(){
+  const el=$("settingsFontInfo");if(!el)return;
+  el.textContent="기본 "+FONTS.length+"종 + 내가 추가한 폰트 "+USER_FONTS.length+"종 · 총 "+allFonts().length+"종을 뉴스·예능·스크롤·방송송출 글꼴 선택에서 모두 씁니다.";
+}
+function bindSettingsUI(){
+  const os=$("btnOpenSettings");
+  if(os)os.addEventListener("click",()=>openPage("settings"));
+  bindShortcutSettings();
+  updateFontInfo();renderShortcutList();updateShortcutLabels();
+}
+
+/* ---------- v1.6.2 미리보기 작업창: 드래그 위치/크기 · 클릭 시 글자 입력칸 포커스 ---------- */
+function attachProdCanvasDrag(cv,type,redraw){
+  if(!cv)return;
+  let drag=null;
+  const dims=type==="thumb"?{w:1280,h:720}:{w:1920,h:1080};
+  function pt(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*dims.w/Math.max(1,r.width),y:(e.clientY-r.top)*dims.h/Math.max(1,r.height)};}
+  function curScene(){const pe=state.prodEditing;return pe&&pe.type===type&&state.scenes[pe.index]?state.scenes[pe.index]:null;}
+  cv.style.cursor="grab";
+  cv.title="끌면 자막 위치 이동 (모서리를 끌면 크기) · 클릭하면 글자 입력칸으로 이동";
+  cv.addEventListener("pointerdown",e=>{
+    if(e.button!==undefined&&e.button!==0)return;
+    const scene=curScene(),p=pt(e);
+    if(!scene){drag={mode:"none",start:p,moved:false,cx:e.clientX,cy:e.clientY};return;}
+    const L=sceneLayout(scene);
+    const bb={x:L.dx-dims.w/2*(L.scale-1),y:L.dy-dims.h/2*(L.scale-1),w:dims.w*L.scale,h:dims.h*L.scale};
+    const corner=Math.abs(p.x-(bb.x+bb.w))<Math.max(50,dims.w*0.045)&&Math.abs(p.y-(bb.y+bb.h))<Math.max(50,dims.h*0.045);
+    drag={mode:corner?"resize":"move",start:p,orig:{dx:L.dx,dy:L.dy,scale:L.scale},moved:false,cx:e.clientX,cy:e.clientY};
+    try{cv.setPointerCapture(e.pointerId);}catch(err){}
+    e.preventDefault();
+  });
+  function onMove(e){
+    if(!drag)return;
+    if(Math.abs(e.clientX-drag.cx)+Math.abs(e.clientY-drag.cy)>4)drag.moved=true;
+    const scene=curScene();if(!scene||drag.mode==="none")return;
+    const p=pt(e);
+    if(drag.mode==="move"){
+      setSceneLayout(scene,{dx:Math.max(-1600,Math.min(1600,drag.orig.dx+(p.x-drag.start.x))),
+        dy:Math.max(-900,Math.min(900,drag.orig.dy+(p.y-drag.start.y)))});
+    }else{
+      const newW=Math.max(240,p.x-(drag.orig.dx-dims.w/2*(drag.orig.scale-1)));
+      const ns=Math.max(0.3,Math.min(2.5,newW/dims.w));
+      setSceneLayout(scene,{dx:drag.orig.dx,scale:ns});
+    }
+    persistScenes();
+    if(redraw)redraw();
+    if(state.prodEditing&&state.cgCursor===state.prodEditing.index&&typeof updateAttrPanel==="function")updateAttrPanel();
+  }
+  function onUp(){
+    if(!drag)return;const d=drag;drag=null;
+    if(d.moved){
+      persistScenes();if(redraw)redraw();if(typeof renderScenes==="function")renderScenes();
+      toast("위치를 저장했습니다");
+    }else{
+      focusProdText(type);
+      toast("글자 입력칸으로 이동했습니다 — 바로 타이핑해 고치세요");
+    }
+  }
+  window.addEventListener("pointermove",onMove);
+  window.addEventListener("pointerup",onUp);
+  window.addEventListener("pointercancel",onUp);
+  cv.addEventListener("dblclick",e=>{e.preventDefault();focusProdText(type);});
+}
+
+function initTornadoUI(){
+  refreshFontSelects();updateFontInfo();
+  bindAttrInputs();renderAttrPalette();
+  renderProdTemplates();
+  ["btnNewsUpdate","btnFunUpdate","btnScrollUpdate"].forEach(id=>{const b=$(id);if(b)b.addEventListener("click",updateProdScene);});
+  if($("btnNewsScrollScene"))$("btnNewsScrollScene").addEventListener("click",addProdScrollScene);
+  ["nsLabel","nsText","nsSpeed","nsDir","nsSize","nsAccent","nsBg","nsColor","scFont","scBold","scItalic","scLine","scStroke","scShadow","scSpacing","scAlign"].forEach(id=>{
+    const el=$(id);if(el)el.addEventListener("input",()=>{syncProdValLabels();drawScrollPreview();syncProdStyleButtons();});
   });
   if($("nShape"))$("nShape").addEventListener("input",markShapePreset);
   prodScrollFill(scrollFieldsFromTemplate(SCROLL_TEMPLATES[0]));
-  setNewsMode("news");
-  syncProdValLabels();
-  renderProdLists();
+  syncProdValLabels();renderProdLists();syncProdStyleButtons();updateNewsLogoPreview();
+  bindProdStyleToggle("btnNewsBold","nBold",drawNews);
+  bindProdStyleToggle("btnNewsItalic","nItalic",drawNews);
+  bindProdStyleToggle("btnNewsShadow","nShadow",drawNews);
+  bindProdStyleToggle("btnFunBold","fBold",drawFun);
+  bindProdStyleToggle("btnFunItalic","fItalic",drawFun);
+  bindProdStyleToggle("btnFunShadow","fShadow",drawFun);
+  bindProdStyleToggle("btnScrollBold","scBold",drawScrollPreview);
+  bindProdStyleToggle("btnScrollItalic","scItalic",drawScrollPreview);
+  bindProdStyleToggle("btnScrollShadow","scShadow",drawScrollPreview);
+  bindNewsLogoUI();bindListIO();bindSettingsUI();
+  attachProdCanvasDrag($("cvNews"),"news",()=>drawNews());
+  attachProdCanvasDrag($("cvFun"),"fun",()=>drawFun());
+  attachProdCanvasDrag($("cvScroll"),"scroll",()=>drawScrollPreview());
+  attachProdCanvasDrag($("cvThumb"),"thumb",()=>drawThumb());
   (function scrollProdAnim(){
     let last=0;
     function tick(t){
       if(t-last>33){
         last=t;
-        if(state.newsEdit==="scroll"&&$("page-news").classList.contains("on")&&$("cvNews"))
-          drawScrollScene($("cvNews"),performance.now(),{fields:prodScrollPreview()});
+        if(document.getElementById("page-scroll")&&$("page-scroll").classList.contains("on")&&$("cvScroll"))
+          drawScrollPreview();
       }
       requestAnimationFrame(tick);
     }
@@ -2646,9 +3444,9 @@ function initTornadoUI(){
   try{const sv=localStorage.getItem("photoshop-scene-view");if(sv==="thumb")setView("thumb");}catch(e){}
   if($("btnSendToFun"))$("btnSendToFun").addEventListener("click",()=>sendCutTo("fun"));
   if($("btnSendToNews"))$("btnSendToNews").addEventListener("click",()=>sendCutTo("news"));
-  ["nFont","fFont","tFont"].forEach(id=>{const el=$(id);if(el)el.addEventListener("input",updateFontPrev);});
+  ["nFont","fFont","tFont","scFont"].forEach(id=>{const el=$(id);if(el)el.addEventListener("input",updateFontPrev);});
   document.querySelectorAll(".btnFontAdd").forEach(b=>b.addEventListener("click",()=>{
-    window.__fontSelectTarget=b.closest("#attrBlock")?"attrFont":b.closest("#page-news")?"nFont":b.closest("#page-fun")?"fFont":b.closest("#page-thumb")?"tFont":null;
+    window.__fontSelectTarget=b.closest("#attrBlock")?"attrFont":b.closest("#page-news")?"nFont":b.closest("#page-fun")?"fFont":b.closest("#page-scroll")?"scFont":b.closest("#page-thumb")?"tFont":null;
     $("fontFile").click();
   }));
   document.querySelectorAll(".btnNoonnu").forEach(b=>b.addEventListener("click",()=>{
@@ -2668,20 +3466,25 @@ function initTornadoUI(){
   });
   if(typeof syncUserFonts==="function")syncUserFonts();
   fetch("/api/ai/status").then(r=>r.json()).then(d=>{
-    const el=$("aiGpuStatus");if(!el)return;
+    const el=$("aiGpuStatus");
     const dev=d.device||"CPU";const prov=(d.providers||["CPUExecutionProvider"]).join(", ");
-    el.textContent=d.gpu?("⚡ AI 자동 누끼 가속: "+dev+" ("+prov+") 자동 감지 — GPU 우선 사용")
+    const msg=d.gpu?("⚡ AI 자동 누끼·GPU 가속: "+dev+" ("+prov+") 자동 감지 — GPU 우선 사용")
       :("AI 자동 누끼 가속: CPU 모드 ("+prov+") · 브라우저 WebGPU는 자동 사용");
+    if(el)el.textContent=msg;
+    const sg=$("settingsGpuStatus");if(sg)sg.textContent=msg;
   }).catch(()=>{});
+  updateShortcutLabels();
   updateAttrPanel();
+  drawScrollPreview();
   drawCgPvw();
   if(typeof refreshCgStatus==="function")refreshCgStatus();
 }
 
-function drawAll(){drawCut();drawPass();drawNews();drawFun();drawThumb();}
+function drawAll(){drawCut();drawPass();drawNews();drawFun();drawThumb();if(typeof drawScrollPreview==="function")drawScrollPreview();}
 drawAll();
 renderScenes();
 try{initTornadoUI();}catch(err){console.error("initTornadoUI",err);}
+
 
 /* ---------- 창 하나만 사용 (주인 창 보호) ----------
    서버가 창 하나만 주인으로 인정한다. 주인 창은 2초마다 heartbeat를

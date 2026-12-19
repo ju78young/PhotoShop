@@ -122,13 +122,16 @@ class TestStatic(unittest.TestCase):
     def test_tabs_and_templates(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
-        for page in ["cut", "passport", "news", "fun", "thumb", "broadcast"]:
+        for page in ["cut", "passport", "news", "fun", "thumb", "broadcast", "scroll", "settings"]:
             self.assertIn(f'id="page-{page}"', html)
-        for shape in ["lower", "breaking", "name", "interview", "info", "ticker"]:
+        # v1.6.2: 방송사 이름별 템플릿 대신 실제 자막 형태 6종
+        for shape in ["lower", "sync", "breaking", "name", "info", "tornado"]:
             self.assertIn(f'value="{shape}"', html)
-        for station in ["UBC 울산방송", "KBS", "MBC", "SBS", "JTBC", "YTN", "연합뉴스TV",
-                        "채널A", "TV조선", "MBN", "EBS", "토네이도 CG"]:
-            self.assertIn(station, js)
+        for shape_name in ["하단 제목바", "싱크자막", "속보 바", "이름자막", "정보 박스", "토네이도 기본형"]:
+            self.assertIn(shape_name, js)
+        # 방송사별 템플릿(KBS/MBC 등)은 더 이상 없다
+        for gone in ["KBS", "MBC", "SBS", "JTBC", "YTN", "채널A", "TV조선", "MBN"]:
+            self.assertNotIn(gone, js)
         for show in ["런닝맨", "1박 2일", "나 혼자 산다", "유 퀴즈", "놀면 뭐하니?",
                      "전지적 참견 시점", "미운 우리 새끼", "나는 SOLO", "지구오락실", "흑백요리사"]:
             self.assertIn(show, js)
@@ -259,8 +262,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.6.1", html)
-        self.assertEqual(server.VERSION, "1.6.1")
+        self.assertIn("v1.6.2", html)
+        self.assertEqual(server.VERSION, "1.6.2")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -306,7 +309,10 @@ class TestAiAndScenesStatic(unittest.TestCase):
         self.assertIn("/api/webpage", js)
         self.assertIn("paste", js)          # 캡처 붙여넣기
         self.assertIn("하나하나 저장", html)
-        self.assertIn("상단 방송사 로고(버그) 표시 — UBC 기본", html)
+        # v1.6.2: 글자 로고(뱃지)는 없앴고, 로고는 이미지(PNG/GIF)로 올린다
+        self.assertNotIn("로고(버그)", html)
+        self.assertIn("로고 · 이미지", html)
+        self.assertIn('id="nLogoFile"', html)
 
     def test_fonts_bundled(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
@@ -331,15 +337,17 @@ class TestAiAndScenesStatic(unittest.TestCase):
         self.assertIn("PVW 스탠바이", html)
         self.assertIn("PGM 송출", html)
         for token in ["sceneThumb", "sceneThumbCache", "takeScene",
-                      "▶ 송출", "PGM 송출 중", "drawCgPgm",
+                      "▶ TAKE", "PGM 송출 중", "drawCgPgm",
                       "state.cgPreview=target+1",
                       # 좌측 플레이리스트·우측 작업창·3단 기본 설정, 간격 조절
                       "layoutSplitters", "split-v", "split-h",
                       "photoshop-layout-size", "--playlistw", "--bcast-bottomh"]:
             self.assertIn(token, js)
-        self.assertIn("기본 설정 · 로고 · 시계 · 스크롤 · 내보내기 · 덱링크", html)
-        # v1.5.0: 목록 최소 20줄 + 급한 수정 + 엔터 스탠바이/스페이스 TAKE
-        for token in ["fitSceneRows", "(box.clientHeight-2*23)/24",
+        # 내보내기·덱링크는 ⚙ 설정 페이지로 이동 (v1.6.2)
+        self.assertIn("DeckLink 송출 설정", html)
+        self.assertIn("전부 내보내기 (ZIP, 001부터)", html)
+        # v1.5.0/v1.6.2: 목록 최소 24줄 + 급한 수정 + 엔터 스탠바이/스페이스 TAKE
+        for token in ["fitSceneRows", "Math.floor((box.clientHeight-2*minH)/24)",
                       "quickEdit", "QUICK_FIELDS", "quickInput",
                       "standbyScene", "state.cgCursor",
                       "엔터 = 스탠바이만", "스페이스바 = TAKE"]:
@@ -587,7 +595,7 @@ console.log(JSON.stringify({keep,erase:[d2[3],d2[7]]}));
     def test_overlay_gif_clock_ticker(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
-        for word in ["GIF", "네이버 시계 연동", "스크롤 흘리기", "방송사 시계"]:
+        for word in ["GIF", "네이버 시계 연동", "스크롤 문구", "방송사 시계"]:
             self.assertIn(word, html)
         for token in ["drawBroadcastOverlay", "composeBroadcast", "/api/clock",
                       "ovLogoFile", "ovTickerText"]:
@@ -656,10 +664,15 @@ class TestShortcut(unittest.TestCase):
                 frozen=True, runner=fake_runner)
             self.assertTrue(ok, msg)
             self.assertTrue(path.endswith("PhotoShop.lnk"))
-            script = calls[0][-1]
+            self.assertIn("PhotoShop.lnk", msg)
+            # v1.6.2: 한글 경로·설명 깨짐 방지 — -EncodedCommand(UTF-16LE Base64)
+            import base64
+            self.assertEqual(calls[0][-2], "-EncodedCommand")
+            script = base64.b64decode(calls[0][-1]).decode("utf-16-le")
             self.assertIn("WScript.Shell", script)
             self.assertIn("PhotoShop.exe", script)
             self.assertIn("CreateShortcut", script)
+            self.assertIn("IconLocation", script)
 
     def test_desktop_dir_onedrive(self):
         import tempfile
@@ -802,25 +815,31 @@ class TestV160TornadoUI(unittest.TestCase):
                       'id="attrBlock"', 'id="attrFont"', 'id="attrSize"', 'id="scSpeed"',
                       'id="scDir"', 'id="scBg"', 'id="ovTickerText"', 'id="cvCgPvw"',
                       'id="cvCgPgm"', 'id="quickEdit"', 'id="quickFields"',
-                      'id="btnViewThumb"', "F7", "F8", "스크롤 템플릿", "하단 띠자막"]:
+                      'id="btnViewThumb"', "F7", "F8", "스크롤 띠자막 템플릿", "하단 띠자막"]:
             self.assertIn(token, html)
         # v1.6.1: Templates 사이드바는 방송송출에서 빠지고 제작(뉴스자막·예능자막) 탭으로 이동
         self.assertNotIn('id="bcastRight"', html)
         self.assertNotIn("renderBcastRight", js)
         b0 = html.index('<section class="page on" id="page-broadcast">')
-        b1 = html.index("</section>\n</main>", b0)
+        b1 = html.index('<section class="page" id="page-settings">', b0)
         bcast = html[b0:b1]
         self.assertNotIn("Templates", bcast)
         self.assertNotIn("bcastNewsTpl", bcast)
         self.assertIn('id="quickEdit"', bcast)
         self.assertIn('id="attrBlock"', bcast)
-        # 송출 화면: 2단(왼쪽 목록 + 가운데 PVW/PGM) · 아래 3칸
-        self.assertIn('grid-template-areas:"toolbar toolbar" "left center" "bottom bottom"', html)
+        # 송출 화면: 2단(왼쪽 목록 + 가운데 PVW/PGM) · 아래 3칸 (v1.6.2: 왼쪽 목록이 전체 높이 차지)
+        self.assertIn('grid-template-areas:"toolbar toolbar" "left center" "left bottom"', html)
         self.assertIn("grid-template-columns:var(--playlistw) minmax(0,1fr)", html)
+        # v1.6.2: 4K(UHD)·QHD·FHD·small 프리셋 값이 토네이도 그리드를 덮지 않게 고정
+        self.assertIn('body[data-monitor="uhd"] .layout.tornado', html)
+        self.assertIn("--playlistw:760px", html)
+        self.assertIn("--bcast-bottomh:860px", html)
+        self.assertIn("--tbarh:104px", html)
         # 제작 탭 안으로 옮겨진 템플릿·모양·컬러·내 템플릿·스크롤 편집
         for token in ['id="newsLayout"', 'id="funLayout"', 'id="newsListPanel"', 'id="funListPanel"',
                       'id="newsSceneList"', 'id="funSceneList"', 'id="btnNewsUpdate"', 'id="btnFunUpdate"',
-                      'id="newsModeTabs"', 'id="newsScrollTpl"', 'id="newsShapePresets"', 'id="newsPalette"',
+                      'id="scrollSceneList"', 'id="scrollLayout"', 'id="cvScroll"', 'id="btnScrollUpdate"',
+                      'id="newsScrollTpl"', 'id="newsShapePresets"', 'id="newsPalette"',
                       'id="nsLabel"', 'id="nsText"', 'id="nsSpeed"', 'id="nsDir"', 'id="nsSize"',
                       'id="nsAccent"', 'id="nsBg"', 'id="nsColor"', 'id="btnNewsScrollScene"',
                       "목록 항목 수정 저장", "새 페이지로 목록 추가", "+ 템플릿 변환 추가"]:
@@ -832,10 +851,10 @@ class TestV160TornadoUI(unittest.TestCase):
         self.assertNotIn("btnLayerScroll", js)
         self.assertNotIn('e.key==="F9"', js)
         for token in ["SCROLL_TEMPLATES", "scroll_lower", "scroll_breaking", "drawScrollScene",
-                      "toggleLayer", 'e.key==="F7"', 'e.key==="F8"', "preventDefault",
+                      "toggleLayer", 'matchShortcut(e,"clock")', 'matchShortcut(e,"logo")', "preventDefault",
                       "updateAttrPanel", "updateSceneField", "renderProdTemplates",
                       "renderProdLists", "loadSceneIntoProd", "updateProdScene", "addProdScrollScene",
-                      "setNewsMode", "selectScrollTemplate", "markScrollTplButtons",
+                      "drawScrollPreview", "selectScrollTemplate", "markScrollTplButtons",
                       "collectProdScrollFields", "prodScrollPreview",
                       "applyPaletteColor", "applyShapePreset",
                       "renderSceneFinal", "composeBroadcast", "drawPvwSelection",
@@ -844,16 +863,17 @@ class TestV160TornadoUI(unittest.TestCase):
         # 기본 진입 페이지가 방송송출
         self.assertIn('data-page="broadcast" class="on"', html)
         self.assertIn('<section class="page on" id="page-broadcast">', html)
-        # F7/F8 캡처 단계 키 처리(입력칸 포커스에서도 동작)
-        i = js.index('e.key==="F7"')
-        self.assertIn(",true);", js[i:i + 600])
+        # F7/F8 캡처 단계 키 처리(입력칸 포커스에서도 동작) — v1.6.2는 설정 가능한 단축키(SHORTCUTS.clock/logo)
+        i = js.index('matchShortcut(e,"clock")')
+        self.assertIn(",true);", js[i:i + 900])
+        self.assertIn("SHORTCUT_DEFAULTS", js)
 
     def test_scroll_fields_and_template_workflow(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         for token in ["방송송출 목록에 추가", "누끼 → 자막으로 바로 보내기",
                       "예능자막으로 보내기", "뉴스자막으로 보내기", "+ 템플릿 변환 추가",
-                      "+ 폰트 추가", "눈누 열기", "모양 프리셋", "컬러 팔레트", "스크롤 템플릿"]:
+                      "+ 폰트 추가", "눈누 열기", "모양 프리셋", "컬러 팔레트", "스크롤 띠자막 템플릿"]:
             self.assertIn(token, html)
         for token in ["하단 스크롤", "속보 스크롤"]:
             self.assertIn(token, js)
@@ -872,11 +892,12 @@ class TestV161ProductionSplit(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         b0 = html.index('<section class="page on" id="page-broadcast">')
-        b1 = html.index("</section>\n</main>", b0)
+        b1 = html.index('<section class="page" id="page-settings">', b0)
         bcast = html[b0:b1]
         for keep in ['id="quickEdit"', 'id="attrBlock"', 'id="quickFields"', 'id="scSpeed"',
                      'id="scDir"', 'id="scBg"', 'id="ovTickerText"', 'id="tplPick"',
-                     'id="btnCaptionImport"', 'id="btnSceneExport"', 'id="btnCgTake"']:
+                     'id="btnCaptionImport"', 'id="btnOpenSettings"', 'id="btnCgTake"',
+                     'id="btnCgStandby"', 'id="btnListSave"', 'id="btnListLoad"', 'id="btnListExportPng"']:
             self.assertIn(keep, bcast)
         for gone in ['id="bcastRight"', 'bcastNewsTpl', 'bcastScrollTpl', 'bcastFunTpl',
                      'bcastMyTpl', 'bcastPalette', 'bcastShapePresets', '>Templates<', 'tplConvertKind']:
@@ -893,8 +914,10 @@ class TestV161ProductionSplit(unittest.TestCase):
                       "새 페이지로 목록 추가", "스크롤 띠자막", "모양 프리셋", "컬러 팔레트"]:
             self.assertIn(token, html)
         for token in ["function loadSceneIntoProd", "function updateProdScene", "function addProdScrollScene",
-                      "function renderProdLists", "function updateProdEditUI", "function setNewsMode",
+                      "function renderProdLists", "function updateProdEditUI",
                       "function selectScrollTemplate", "function collectProdScrollFields",
+                      "function drawScrollPreview", "function syncProdStyleButtons",
+                      "function saveSceneListFile", "function loadSceneListFile", "function exportAllPngZip",
                       "state.prodEditing=", "renderProdLists()"]:
             self.assertIn(token, js)
         # 좌우 3단 제작 배치: 왼쪽 방송송출 목록 + 편집 패널 + 미리보기, 아래 기본 설정
@@ -903,8 +926,9 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.1")
+        self.assertEqual(server.VERSION, "1.6.2")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("### v1.6.2", readme)
         self.assertIn("### v1.6.1", readme)
 
 
@@ -1056,7 +1080,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.1")
+            self.assertEqual(h["version"], "1.6.2")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -1090,15 +1114,19 @@ class TestV160GpuIcon(unittest.TestCase):
                 calls.append(cmd)
                 (_P(td) / "PhotoShop.lnk").write_bytes(b"lnk")
                 return R()
+            import base64
             ok, _m, _p = server.create_desktop_shortcut(
                 desktop=td, executable=r"C:\PhotoShop\PhotoShop.exe", frozen=False, runner=fake)
             self.assertTrue(ok)
-            self.assertIn("icon.ico", calls[0][-1])
+            script = base64.b64decode(calls[0][-1]).decode("utf-16-le")
+            self.assertIn("icon.ico", script)
             calls.clear()
             ok, _m, _p = server.create_desktop_shortcut(
                 desktop=td, executable=r"C:\PhotoShop\PhotoShop.exe", frozen=True, runner=fake)
             self.assertTrue(ok)
-            self.assertIn("PhotoShop.exe,0", calls[0][-1])
+            script2 = base64.b64decode(calls[0][-1]).decode("utf-16-le")
+            # frozen: exe 옆에 복사한 PhotoShop.ico(없으면 static/icon.ico)를 아이콘으로 지정
+            self.assertTrue("PhotoShop.ico" in script2 or "icon.ico" in script2)
         draft = ROOT / "drafts" / "build-windows.yml"
         self.assertTrue(draft.exists())
         dtext = draft.read_text(encoding="utf-8")
@@ -1154,7 +1182,7 @@ class TestV161BrowserFlow(unittest.TestCase):
                 page.evaluate("""() => {
                   const $=id=>document.getElementById(id); const sel=$('tplPick');
                   if(JSON.parse(localStorage.getItem('photoshop-scenes')||'[]').length<3){
-                    for(const v of ['news:ubc','scroll:scroll_breaking','fun:runningman']){
+                    for(const v of ['news:lower','scroll:scroll_breaking','fun:runningman']){
                       if([...sel.options].some(o=>o.value===v)){ sel.value=v; $('btnTplAdd').click(); }
                     }
                   }
@@ -1167,13 +1195,13 @@ class TestV161BrowserFlow(unittest.TestCase):
                   return {w:Math.round(c.width), h:Math.round(c.height),
                     scroll: document.documentElement.scrollHeight <= innerHeight}; }""")
                 self.assertTrue(b["scroll"])
-                self.assertGreaterEqual(b["w"], 520)     # 이전 392 → 약 531
+                self.assertGreaterEqual(b["w"], 470)     # v1.6.2: 목록 420 + 편집 패널 360 → 약 497
                 page.set_viewport_size({"width": 1920, "height": 1080})
                 page.wait_for_timeout(300)
                 b2 = page.evaluate("""() => { const c=document.getElementById('cvCgPvw').getBoundingClientRect();
                   return {w:Math.round(c.width), scroll: document.documentElement.scrollHeight <= innerHeight}; }""")
                 self.assertTrue(b2["scroll"])
-                self.assertGreaterEqual(b2["w"], 720)    # 이전 594 → 약 751
+                self.assertGreaterEqual(b2["w"], 620)    # v1.6.2: 목록 480 + 편집 패널 360 → 약 667
                 page.set_viewport_size({"width": 1440, "height": 900})
                 page.wait_for_timeout(200)
                 # 뉴스자막 탭: 왼쪽 목록 클릭 → 불러오기 → 제목 고침 → 수정 저장
@@ -1189,8 +1217,9 @@ class TestV161BrowserFlow(unittest.TestCase):
                                  "목록에서 불러온 제목")
                 # 스크롤 띠자막 템플릿 → 문구 입력 → 새 페이지로 목록 추가
                 n0 = page.evaluate("JSON.parse(localStorage.getItem('photoshop-scenes')).length")
-                page.click('#newsModeTabs button[data-mode="scroll"]')
-                page.wait_for_timeout(200)
+                # v1.6.2: 스크롤 띠자막은 별도 '↔ 스크롤' 탭에서 편집
+                page.click('#tabs button[data-page="scroll"]')
+                page.wait_for_timeout(300)
                 page.click('#newsScrollTpl button[data-tpl="scroll_breaking"]')
                 page.wait_for_timeout(200)
                 page.fill('#nsText', '테스트 속보 스크롤')
@@ -1232,6 +1261,161 @@ class TestV161BrowserFlow(unittest.TestCase):
                 os.environ["PHOTOSHOP_DATA"] = old_data
             server.PORT = old_port
             shutil.rmtree(td, ignore_errors=True)
+
+
+class TestV162UhdAndLayout(unittest.TestCase):
+    """v1.6.2: 4K·QHD·1080 레이아웃 수정 · 4K 프리셋 · 뉴스 형태 템플릿 · 스타일 속성 · GIF · 설정/단축키 · 목록 IO."""
+
+    def test_monitor_preset_4k_and_auto(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('<option value="uhd">4K UHD 3840×2160</option>', html)
+        self.assertIn('id="monitorPreset"', html)
+        # 자동 맞춤: 창 폭 3200 이상 → uhd, 2300 이상 → qhd
+        self.assertIn('w>=3200?"uhd":w>=2300?"qhd":w<=1450?"small":"fhd"', js)
+        # 4K 전용 변수 (툴바·왼쪽 목록·아래 3칸)
+        for token in ['body[data-monitor="uhd"] .layout.tornado',
+                      "--playlistw:760px", "--bcast-bottomh:860px", "--tbarh:104px",
+                      'body[data-monitor="qhd"] .layout.tornado']:
+            self.assertIn(token, html)
+
+    def test_tornado_grid_not_overridden_by_broadcast_rules(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        # 예전 QHD 규칙은 토네이도가 아닌 방송송출 화면에만 적용
+        self.assertIn('body[data-monitor="qhd"] .layout.broadcast:not(.tornado)', html)
+        self.assertNotIn('body[data-monitor="qhd"] .layout.broadcast{grid-template', html)
+        # 토네이도 3행 그리드(툴바 / 목록+모니터 / 목록+아래)
+        self.assertIn('grid-template-areas:"toolbar toolbar" "left center" "left bottom"', html)
+        # v1.6.2: 헤더 로고 'P' 잘림 수정 — 왼쪽 여백 22px 확보
+        self.assertIn("header{padding:9px 22px 3px", html)
+
+    def test_news_shape_templates_no_broadcaster_logo(self):
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        for tid in ["lower", "sync", "breaking", "name", "info", "tornado"]:
+            self.assertIn(f'{{id:"{tid}",', js)
+        # 글자 로고 뱃지(id=nLogo/nBug)는 HTML·JS 어디에도 없다
+        self.assertNotIn('id="nLogo"', html)
+        self.assertNotIn('id="nBug"', html)
+        self.assertNotIn("drawLogoBadge", js)
+        # 로고 이미지 업로드 UI
+        for token in ['id="nLogoFile"', 'id="newsLogoPreview"', 'id="nLogoPos"', 'id="nLogoW"',
+                      'value="leftblock"', "로고 · 이미지"]:
+            self.assertIn(token, html)
+        # 싱크자막: 왼쪽 블록 + 이름|직함 + 2줄 발언 바
+        self.assertIn('tpl==="sync"', js)
+        self.assertIn("splitTwoLines", js)
+        # 오른쪽 여백 ~125px (수화 통역사 자리)
+        self.assertIn("rightMargin=125", js)
+
+    def test_style_attributes_and_palette(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for tid in ["nBold", "nItalic", "nShadow", "nLine", "nStroke", "nSpacing", "nAlign",
+                    "fBold", "fItalic", "fShadow", "fSpacing", "fAlign",
+                    "scBold", "scItalic", "scShadow", "scLine", "scStroke", "scSpacing", "scAlign",
+                    "tBold", "tItalic", "tShadow", "tLine", "tStroke", "tSpacing", "tAlign"]:
+            self.assertIn(f'id="{tid}"', html)
+        for bid in ["btnAttrBold", "btnAttrItalic", "btnAttrShadow", "btnNewsBold", "btnFunBold", "btnScrollBold"]:
+            self.assertIn(f'id="{bid}"', html)
+        # 14색 팔레트 + 직접 고르기 + 대상(글자색/테두리색/배경·강조색)
+        self.assertIn("ATTR_PALETTE", js)
+        self.assertEqual(js.count('["#') >= 14, True)
+        self.assertIn('id="attrPickColor"', html)
+        self.assertIn('data-target="fill"', html)
+        self.assertIn('data-target="line"', html)
+        self.assertIn('data-target="accent"', html)
+        # 단일 굵기 웹폰트도 진하게 보이게 (가짜 굵기: 획 덧칠)
+        self.assertIn("MULTIWEIGHT_FONTS", js)
+        self.assertIn("function paintStyledText", js)
+
+    def test_gif_animation_helpers(self):
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for token in ["ImageDecoder", "GIF_STATES", "function gifState", "function drawBitmapOrImage",
+                      "state.overlay.logoSrc", "function isGifSrc", "gifHold"]:
+            if token == "gifHold":
+                self.assertIn('id="gifHold"', (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
+            else:
+                self.assertIn(token, js)
+
+    def test_settings_page_and_custom_shortcuts(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for token in ['id="page-settings"', 'data-page="settings"', 'id="shortcutList"',
+                      'id="btnShortcutReset"', 'id="setDisplay"', 'id="setDeck"', 'id="setKeys"',
+                      'id="setFonts"', 'id="setGeneral"', 'id="btnOpenSettings"', "⚙ 설정"]:
+            self.assertIn(token, html)
+        for token in ["SHORTCUT_DEFAULTS", 'standby:"Enter"', 'take:"Space"', 'clear:"Escape"',
+                      'clock:"F7"', 'logo:"F8"', "function matchShortcut", "function renderShortcutList",
+                      "function assignShortcut", "photoshop-shortcuts"]:
+            self.assertIn(token, js)
+        # 방송송출 하단에서는 DeckLink·내보내기 설정을 뺐다 (⚙ 설정으로 이동)
+        b0 = html.index('<section class="page on" id="page-broadcast">')
+        b1 = html.index('<section class="page" id="page-settings">', b0)
+        bcast = html[b0:b1]
+        self.assertNotIn('id="bcastSettingTabs"', bcast)
+        self.assertNotIn('id="stab-deck"', bcast)
+
+    def test_list_save_load_export_all_png(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for token in ["listSaveBtn", "listLoadBtn", "listPngBtn", "listFileInput"]:
+            self.assertIn(token, html)
+        for token in ["function saveSceneListFile", "function loadSceneListFile",
+                      "function exportAllPngZip", "function bindListIO",
+                      "이어 붙일까요"]:
+            self.assertIn(token, js)
+        self.assertIn("function makeZip", html)
+        # 방송송출 목록 버튼 + 행 버튼(스탠바이 · ▶ TAKE)
+        self.assertIn("function attachProdCanvasDrag", js)
+        self.assertIn("function focusQuickMain", js)
+
+    def test_shortcut_desktop_fixes(self):
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        for token in ["_windows_desktop_from_registry", "User Shell Folders",
+                      "-EncodedCommand", "utf-16-le", "CREATE_NO_WINDOW",
+                      "PhotoShop.ico", "PhotoShop.url"]:
+            self.assertIn(token, src)
+
+    def test_logo_upload_api_and_serve(self):
+        import tempfile, threading
+        old = os.environ.get("PHOTOSHOP_DATA")
+        with tempfile.TemporaryDirectory() as td:
+            os.environ["PHOTOSHOP_DATA"] = td
+            try:
+                srv = server.make_server(0)
+                port = srv.server_address[1]
+                th = threading.Thread(target=srv.serve_forever, daemon=True)
+                th.start()
+                try:
+                    gif = b"GIF89a" + b"\x00" * 40
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/logo/upload?name=" + urllib.parse.quote("테스트 로고.gif"),
+                        data=gif, headers={"Content-Type": "application/octet-stream"}, method="POST")
+                    with urllib.request.urlopen(req) as r:
+                        d = json.loads(r.read())
+                    self.assertTrue(d["ok"])
+                    self.assertTrue(d["gif"])
+                    self.assertTrue(d["url"].startswith("/logos/"))
+                    self.assertTrue(d["file"].endswith(".gif"))
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}" + d["url"]) as r:
+                        self.assertEqual(r.read(), gif)
+                        self.assertEqual(r.headers.get("Content-Type"), "image/gif")
+                    # 가짜 GIF는 거부
+                    bad = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/logo/upload?name=fake.gif",
+                        data=b"not-a-gif", headers={"Content-Type": "application/octet-stream"},
+                        method="POST")
+                    with self.assertRaises(urllib.error.HTTPError) as cm:
+                        urllib.request.urlopen(bad)
+                    self.assertEqual(cm.exception.code, 400)
+                finally:
+                    srv.shutdown()
+            finally:
+                if old is None:
+                    os.environ.pop("PHOTOSHOP_DATA", None)
+                else:
+                    os.environ["PHOTOSHOP_DATA"] = old
 
 
 if __name__ == "__main__":

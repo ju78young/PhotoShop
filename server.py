@@ -41,7 +41,7 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.1"
+VERSION = "1.6.2"
 PORT = 8791
 
 UPDATE_API_URL = os.environ.get(
@@ -554,6 +554,41 @@ def font_cache_dir() -> Path:
 
 def template_cache_dir() -> Path:
     return data_root_dir() / "templates"
+
+
+LOGO_EXTS = (".png", ".gif", ".jpg", ".jpeg", ".webp")
+
+
+def logo_cache_dir() -> Path:
+    return data_root_dir() / "logos"
+
+
+def save_logo_image(name: str, data: bytes):
+    """뉴스자막 로고·움짤(PNG/GIF/JPG/WEBP)을 데이터 logos 폴더에 저장한다."""
+    raw_name = Path(str(name or "logo.png")).name
+    ext = Path(raw_name).suffix.lower()
+    if ext not in LOGO_EXTS:
+        raise ValueError("PNG · GIF · JPG · WEBP 이미지만 올릴 수 있습니다")
+    if not data:
+        raise ValueError("빈 파일입니다")
+    if len(data) > 20 * 1024 * 1024:
+        raise ValueError("로고 파일이 너무 큽니다 (최대 20MB)")
+    head = data[:16]
+    if ext == ".png" and head[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("PNG 파일이 아닙니다")
+    if ext == ".gif" and head[:6] not in (b"GIF87a", b"GIF89a"):
+        raise ValueError("GIF 파일이 아닙니다")
+    if ext in (".jpg", ".jpeg") and head[:3] != b"\xff\xd8\xff":
+        raise ValueError("JPG 파일이 아닙니다")
+    if ext == ".webp" and not (head[:4] == b"RIFF" and head[8:12] == b"WEBP"):
+        raise ValueError("WEBP 파일이 아닙니다")
+    d = logo_cache_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    stem = re.sub(r"[^\w가-힣.\-()]+", "_", Path(raw_name).stem).strip(" .") or "logo"
+    fname = stem + "_" + uuid.uuid4().hex[:8] + ext
+    (d / fname).write_bytes(data)
+    return {"file": fname, "url": "/logos/" + urllib.parse.quote(fname),
+            "gif": ext == ".gif", "size": len(data), "name": raw_name}
 
 
 def _safe_font_name(name: str) -> str:
@@ -1383,7 +1418,7 @@ def convert_template(filename: str, data: bytes, kind: str = "news"):
                                     info.get("font", ""), info.get("size"),
                                     info.get("color", ""), info.get("x"), info.get("y"), bg_url)
     return {"name": name + " (변환)", "source": src, "kind": kind,
-            "tpl": "ubc" if kind == "news" else "runningman",
+            "tpl": "lower" if kind == "news" else "runningman",
             "fields": fields, "note": note}
 
 
@@ -1459,17 +1494,46 @@ def naver_clock_epoch(url: str = None, timeout: float = 5.0):
 
 
 # ---------- 바탕화면 바로가기 ----------
+def _windows_desktop_from_registry():
+    """Windows 레지스트리(User Shell Folders)에서 실제 바탕화면 경로를 찾는다 (OneDrive·한글 경로 포함)."""
+    try:
+        import winreg  # 윈도우 전용
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
+            raw, _kind = winreg.QueryValueEx(key, "Desktop")
+            expanded = os.path.expandvars(str(raw))
+            if expanded:
+                return Path(expanded)
+    except Exception:
+        return None
+    return None
+
+
 def desktop_dir(env=None, home=None) -> Path:
     env = os.environ if env is None else env
     home = Path.home() if home is None else Path(home)
-    for key in ("USERPROFILE",):
+    candidates = []
+    if env is os.environ:
+        reg = _windows_desktop_from_registry()
+        if reg is not None:
+            candidates.append(reg)
+    for key in ("USERPROFILE", "OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
         base = env.get(key)
-        if base:
-            for cand in (Path(base) / "Desktop", Path(base) / "OneDrive" / "Desktop",
-                         Path(base) / "바탕 화면"):
-                if cand.exists():
-                    return cand
-            return Path(base) / "Desktop"
+        if not base:
+            continue
+        b = Path(base)
+        candidates += [b / "Desktop", b / "바탕 화면",
+                       b / "OneDrive" / "Desktop", b / "OneDrive" / "바탕 화면",
+                       b / "OneDrive" / "바탕 화면"]
+    for cand in candidates:
+        try:
+            if cand.exists():
+                return cand
+        except OSError:
+            pass
+    base = env.get("USERPROFILE")
+    if base:
+        return Path(base) / "Desktop"
     return home / "Desktop"
 
 
@@ -1483,22 +1547,45 @@ def shortcut_target(executable=None, frozen=None):
 def shortcut_icon(executable=None, frozen=None):
     """바로가기 아이콘(.ico) 위치를 고른다.
 
-    exe로 빌드됐으면 PyInstaller --icon으로 exe에 박힌 아이콘(exe,0)을 쓰고,
+    exe로 빌드됐으면 static/icon.ico를 exe 옆(또는 데이터 폴더)에 'PhotoShop.ico'로 복사해
+    exe에 아이콘이 박혀 있지 않아도 항상 예쁜 아이콘이 뜨게 한다.
     소스로 실행 중이면 static/icon.ico 파일을 가리킨다.
     """
     exe, is_frozen = shortcut_target(executable, frozen)
+    src = STATIC_DIR / "icon.ico"
     if not is_frozen:
-        for cand in (STATIC_DIR / "icon.ico", STATIC_DIR / "icon.png"):
+        for cand in (src, STATIC_DIR / "icon.png"):
             if cand.exists():
                 return str(cand), 0
+        return str(exe), 0
+    if src.exists():
+        # exe 옆에 PhotoShop.ico로 복사해 두면 exe 아이콘 내장 여부와 상관없이 항상 표시된다
+        target_dir = Path(exe).parent
+        try:
+            if target_dir.is_dir() and str(target_dir) not in ("", "."):
+                dst = target_dir / "PhotoShop.ico"
+                if (not dst.exists()) or dst.stat().st_size != src.stat().st_size:
+                    dst.write_bytes(src.read_bytes())
+                return str(dst), 0
+        except OSError:
+            pass
+        return str(src), 0
     return str(exe), 0
+
+
+def _powershell_no_window_flags():
+    if os.name == "nt":
+        return getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    return 0
 
 
 def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=None):
     """바탕화면에 PhotoShop 바로가기(.lnk)를 만든다 (.ico 아이콘 지정 포함).
 
-    윈도우에서는 PowerShell의 WScript.Shell로 진짜 .lnk를 만들고,
-    실패하면 .url 바로가기로 대신한다. 반환: (ok, message, path)
+    윈도우에서는 PowerShell(WScript.Shell)로 진짜 .lnk를 만들고,
+    한글 경로·설명이 깨지지 않도록 -EncodedCommand(UTF-16LE Base64)로 실행한다.
+    실패하면 .url 바로가기로 대신하고 실패 사유(stderr)를 메시지에 담는다.
+    반환: (ok, message, path)
     """
     desk = Path(desktop) if desktop else desktop_dir()
     try:
@@ -1508,12 +1595,14 @@ def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
     exe, is_frozen = shortcut_target(executable, frozen)
     icon_path, icon_idx = shortcut_icon(exe, is_frozen)
     lnk = desk / "PhotoShop.lnk"
+    err_detail = ""
     if os.name == "nt" or runner is not None:
         # 작은따옴표 이스케이프 (PowerShell)
         def q(v):
             return "'" + str(v).replace("'", "''") + "'"
         args = "" if is_frozen else q(str(Path(__file__).resolve()))
         script = (
+            "$ErrorActionPreference='Stop';"
             "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(" + q(lnk) + ");"
             "$s.TargetPath=" + q(exe) + ";"
             + ("$s.Arguments=" + args + ";" if args else "")
@@ -1522,15 +1611,19 @@ def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
             "$s.IconLocation=" + q(icon_path + "," + str(icon_idx)) + ";"
             "$s.Save()"
         )
-        run = runner or (lambda cmd: subprocess.run(
-            cmd, capture_output=True, text=True, timeout=20))
+        encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+        cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+               "-EncodedCommand", encoded]
+        def _default_runner(c):
+            return subprocess.run(c, capture_output=True, text=True, timeout=20,
+                                  creationflags=_powershell_no_window_flags())
         try:
-            result = run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                          "-Command", script])
+            result = (runner or _default_runner)(cmd)
             if getattr(result, "returncode", 1) == 0 and lnk.exists():
-                return True, "바탕화면에 PhotoShop 바로가기를 만들었습니다", str(lnk)
-        except Exception:
-            pass
+                return True, "바탕화면에 PhotoShop 바로가기를 만들었습니다: " + str(lnk), str(lnk)
+            err_detail = (getattr(result, "stderr", "") or getattr(result, "stdout", "") or "").strip()[:300]
+        except Exception as exc:
+            err_detail = str(exc)[:300]
     # 대체: .url 바로가기 (윈도우가 아니거나 .lnk 생성 실패 시)
     url_file = desk / "PhotoShop.url"
     try:
@@ -1540,10 +1633,13 @@ def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
             "[InternetShortcut]\r\nURL=http://127.0.0.1:%d/\r\n" % PORT + icon_line,
             encoding="utf-8")
     except OSError as exc:
-        return False, f"바로가기를 만들지 못했습니다: {exc}", ""
+        return False, f"바로가기를 만들지 못했습니다: {exc}" + (f" (PowerShell: {err_detail})" if err_detail else ""), ""
+    msg = "바탕화면에 PhotoShop 바로가기를 만들었습니다: " + str(url_file)
     if os.name == "nt":
-        return True, "바탕화면에 PhotoShop 바로가기를 만들었습니다", str(url_file)
-    return True, "바탕화면에 PhotoShop 바로가기를 만들었습니다", str(url_file)
+        msg += " (.lnk 대신 .url로 만듦" + (f" · 사유: {err_detail}" if err_detail else "") + ")"
+    else:
+        msg += " (.url 대체 파일)"
+    return True, msg, str(url_file)
 
 
 # ---------- 저장 경로 ----------
@@ -1693,6 +1789,22 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if self.path.startswith("/logos/"):
+            name = Path(urllib.parse.unquote(urllib.parse.urlparse(self.path).path)).name
+            fp = logo_cache_dir() / name
+            if not name or not fp.exists() or not fp.is_file():
+                self.send_error(404)
+                return
+            data = fp.read_bytes()
+            ext = fp.suffix.lower()
+            ctype = { ".gif": "image/gif", ".png": "image/png", ".webp": "image/webp" }.get(ext, "image/jpeg")
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if self.path.startswith("/api/fetch?"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             url = (qs.get("url") or [""])[0]
@@ -1725,8 +1837,23 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/cg/clear",
             "/api/update/check", "/api/update/apply", "/api/update/restart",
             "/api/shutdown", "/api/shortcut", "/api/fonts/add",
-        ) and not self.path.startswith(("/api/cg/frame", "/api/save?", "/api/templates/convert")):
+        ) and not self.path.startswith(("/api/cg/frame", "/api/save?", "/api/templates/convert",
+                                         "/api/logo/upload")):
             self.send_error(404)
+            return
+        if self.path.startswith("/api/logo/upload"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            fname = (qs.get("name") or ["logo.png"])[0]
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 20 * 1024 * 1024:
+                self._send_json({"ok": False, "message": "로고 파일이 너무 큽니다 (최대 20MB)"}, status=413)
+                return
+            raw = self.rfile.read(length) if length else b""
+            try:
+                info = save_logo_image(fname, raw)
+                self._send_json({"ok": True, **info})
+            except Exception as exc:
+                self._send_json({"ok": False, "message": str(exc)}, status=400)
             return
         if self.path.startswith("/api/save?"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
