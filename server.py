@@ -1,12 +1,22 @@
 """PhotoShop - 방송용 이미지 편집기 (누끼/변환/여권사진/뉴스·예능 자막).
 
-실행 파일 하나로 열리는 로컬 웹 방식. 표준 라이브러리만 쓴다.
-이미지 처리는 브라우저 캔버스에서 하므로 별도 설치가 필요 없다.
+실행 파일 하나로 열리는 방식. 표준 라이브러리만 쓴다.
+화면은 엣지/크롬 앱 창(주소창·탭 없는 전용 창)으로 열고, 이미지 처리와
+AI 누끼는 그 안의 캔버스/WebGPU에서 하므로 별도 설치가 필요 없다.
+(완전 네이티브로 다시 만들면 캔버스·AI 모델·폰트를 전부 새로 짜야 해
+기능이 깨질 위험이 커서, 화면 엔진만 빌려 쓰는 이 방식을 유지한다.)
+
+자동 업데이트: GitHub 릴리즈를 확인해 새 zip을 받아 두고, 재시작 때
+작은 스크립트가 exe를 교체한 뒤 다시 켠다 (Play-Recoder와 같은 방식).
+새 exe를 실행했는데 옛 버전 서버가 살아 있으면(버전이 다르면) 옛
+프로세스를 종료시키고 새 버전이 자리를 넘겨받는다. 옛날에는 이때 새
+exe가 그냥 꺼져서 화면이 옛 버전(v1.0.0 등)으로 남아 있었다.
 
 창은 하나만 주인으로 인정한다(Play-Recoder와 같은 보호). exe를 또 눌러도
 주인 창이 살아 있으면 새 탭을 열지 않고, 주소로 새 창을 열면 화면이
 막히며 [이 창에서 사용하기]로 넘겨받을 수 있다.
 """
+import hashlib
 import ipaddress
 import json
 import os
@@ -19,13 +29,19 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import zipfile
 import webbrowser
 from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 PORT = 8791
+
+UPDATE_API_URL = os.environ.get(
+    "PHOTOSHOP_UPDATE_API_URL",
+    "https://api.github.com/repos/ju78young/PhotoShop/releases/latest")
+UPDATE_PAGE_URL = "https://github.com/ju78young/PhotoShop/releases/latest"
 
 # 주인 창이 이 시간(초) 동안 heartbeat를 보내지 않으면 닫힌 것으로 본다.
 OWNER_TTL = 15.0
@@ -534,6 +550,436 @@ def get_font_bytes(name: str):
         pass
     return data
 
+
+# ---------- 자동 업데이트 ----------
+def app_base_dir() -> Path:
+    """exe가 있는 폴더 (개발 중에는 server.py 폴더). 업데이트 교체 위치."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+def parse_version(text):
+    nums = re.findall(r"\d+", str(text or ""))
+    return tuple(int(n) for n in nums[:3])
+
+
+def version_newer(latest, current):
+    a, b = parse_version(latest), parse_version(current)
+    if not a or not b:
+        return False
+    a += (0,) * (3 - len(a))
+    b += (0,) * (3 - len(b))
+    return a > b
+
+
+def pick_update_asset(assets):
+    zips = [a for a in (assets or [])
+            if str(a.get("name", "")).lower().endswith(".zip")
+            and a.get("browser_download_url")]
+    for a in zips:
+        if a["name"].lower() == "photoshop-windows.zip":
+            return a
+    return zips[0] if zips else None
+
+
+class Updater:
+    """GitHub 릴리즈 확인 -> zip 다운로드 -> 재시작 때 exe 교체."""
+
+    def __init__(self, base=None, current=None, api_url=None):
+        self.base = Path(base) if base else app_base_dir()
+        self.current = current or VERSION
+        self.api_url = api_url or UPDATE_API_URL
+        self.lock = threading.Lock()
+        self.state = "idle"  # idle/checking/available/downloading/ready/error
+        self.latest = ""
+        self.release_url = UPDATE_PAGE_URL
+        self.asset = None
+        self.progress = 0
+        self.message = ""
+        self.error = ""
+        self.checked_at = 0.0
+        self.script = None
+
+    def status(self):
+        with self.lock:
+            return {
+                "ok": True, "current": self.current, "latest": self.latest,
+                "update_available": bool(
+                    self.latest and version_newer(self.latest, self.current)),
+                "state": self.state, "progress": self.progress,
+                "message": self.message, "error": self.error,
+                "release_url": self.release_url,
+                "asset_name": (self.asset or {}).get("name", ""),
+                "checked_at": self.checked_at,
+            }
+
+    def _set(self, **kw):
+        with self.lock:
+            for k, v in kw.items():
+                setattr(self, k, v)
+
+    def ensure_checked(self):
+        if self.state in ("checking", "downloading", "ready"):
+            return
+        if time.time() - self.checked_at >= 600:
+            self.check_async()
+
+    def check_async(self, force=False):
+        with self.lock:
+            if self.state in ("checking", "downloading"):
+                return
+            if not force and time.time() - self.checked_at < 600:
+                return
+            self.state = "checking"
+            self.error = ""
+            self.message = "업데이트 확인 중…"
+        threading.Thread(target=self._check, daemon=True).start()
+
+    def _open(self, url, timeout=20):
+        u = urllib.parse.urlparse(url)
+        local = u.hostname in ("127.0.0.1", "localhost")
+        if u.scheme != "https" and not (
+                local and "PHOTOSHOP_UPDATE_API_URL" in os.environ):
+            raise ValueError(f"허용되지 않은 주소입니다: {url}")
+        req = urllib.request.Request(url, headers={
+            "User-Agent": f"PhotoShop/{self.current}",
+            "Accept": "application/vnd.github+json"})
+        return urllib.request.urlopen(req, timeout=timeout)
+
+    def _check(self):
+        try:
+            with self._open(self.api_url) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            tag = str(data.get("tag_name") or "").lstrip("vV")
+            if not parse_version(tag):
+                raise ValueError("릴리즈 버전을 읽을 수 없습니다.")
+            asset = pick_update_asset(data.get("assets"))
+            avail = version_newer(tag, self.current)
+            self._set(
+                latest=tag, release_url=data.get("html_url") or UPDATE_PAGE_URL,
+                asset=asset, checked_at=time.time(), error="",
+                state="available" if avail else "idle",
+                message=(f"새 버전 v{tag}가 나왔어요." if avail
+                         else f"최신 버전입니다 (v{self.current})."))
+        except Exception as e:
+            self._set(state="error", checked_at=time.time(),
+                      error=f"업데이트 확인 실패: {e}",
+                      message="업데이트를 확인하지 못했습니다. 인터넷 연결을 확인해 주세요.")
+
+    def apply_async(self):
+        with self.lock:
+            if self.state == "downloading":
+                return False, "이미 업데이트를 받고 있습니다."
+            if self.state == "ready":
+                return True, "업데이트 준비가 끝났습니다. 재시작하면 교체됩니다."
+            if not (self.latest and version_newer(self.latest, self.current)):
+                return False, "새 버전이 없습니다. 먼저 업데이트 확인을 눌러 주세요."
+            if not self.asset:
+                return False, "업데이트 파일을 찾지 못했습니다. 잠시 뒤 다시 눌러 주세요."
+            self.state = "downloading"
+            self.progress = 0
+            self.error = ""
+            self.message = f"v{self.latest} 받는 중…"
+        threading.Thread(target=self._download, daemon=True).start()
+        return True, self.message
+
+    def _download(self):
+        try:
+            work = self.base / ".update"
+            extracted = work / "extracted"
+            shutil.rmtree(work, ignore_errors=True)
+            extracted.mkdir(parents=True)
+            zip_path = work / "update.zip"
+            url = self.asset["browser_download_url"]
+            total = int(self.asset.get("size") or 0)
+            digest = hashlib.sha256()
+            got = 0
+            with self._open(url, timeout=60) as r, open(zip_path, "wb") as f:
+                total = total or int(r.headers.get("Content-Length") or 0)
+                while True:
+                    chunk = r.read(262144)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    digest.update(chunk)
+                    got += len(chunk)
+                    if total:
+                        self._set(progress=min(99, int(got / total * 100)))
+            want = str(self.asset.get("digest") or "")
+            if want.startswith("sha256:") and digest.hexdigest() != want[7:]:
+                raise ValueError("받은 파일이 릴리즈와 다릅니다(해시 불일치). 다시 시도해 주세요.")
+            if total and got != total:
+                raise ValueError("다운로드가 중간에 끊겼습니다. 다시 시도해 주세요.")
+            src = self._extract(zip_path, extracted)
+            # 사용자가 넣어 둔 덱링크용 ffmpeg는 업데이트로 덮지 않는다
+            for name in ("ffmpeg.exe", "ffprobe.exe", "ffmpeg", "ffprobe"):
+                p = src / name
+                if p.exists():
+                    p.unlink()
+            if not any((src / n).exists() for n in ("PhotoShop.exe", "server.py")):
+                raise ValueError("받은 업데이트 파일이 올바르지 않습니다. 다시 시도해 주세요.")
+            script = self._write_updater_script(work, src)
+            self._set(state="ready", progress=100, script=script,
+                      message=(f"v{self.latest} 다운로드 완료. "
+                               "재시작하면 새 버전으로 교체됩니다."))
+        except Exception as e:
+            self._set(state="error", error=str(e), message=f"업데이트 실패: {e}")
+
+    def _extract(self, zip_path, dest):
+        with zipfile.ZipFile(zip_path) as z:
+            infos = z.infolist()
+            if len(infos) > 5000 or sum(i.file_size for i in infos) > 2_000_000_000:
+                raise ValueError("zip이 너무 큽니다.")
+            dest_resolved = dest.resolve()
+            for info in infos:
+                target = (dest / info.filename).resolve()
+                if dest_resolved != target and dest_resolved not in target.parents:
+                    raise ValueError("zip 안에 잘못된 경로가 있습니다.")
+            z.extractall(dest)
+        entries = [p for p in dest.iterdir() if p.name != "__MACOSX"]
+        if len(entries) == 1 and entries[0].is_dir():
+            return entries[0]
+        return dest
+
+    def _relaunch_cmd(self):
+        if getattr(sys, "frozen", False):
+            return [str(Path(sys.executable).resolve())]
+        return [sys.executable, str(self.base / "server.py")]
+
+    def _write_updater_script(self, work, src, os_name=None):
+        pid = os.getpid()
+        log = work / "update.log"
+        cmd = self._relaunch_cmd()
+        if (os_name or os.name) == "nt":
+            script = work / "apply-update.ps1"
+            def q(x):
+                return "'" + str(x).replace("'", "''") + "'"
+            is_exe = len(cmd) == 1
+            exe_check = f"Test-Path -LiteralPath {q(cmd[0])}" if is_exe else "$false"
+            ps = f"""$ErrorActionPreference = 'Continue'
+$log = {q(log)}
+$src = {q(src)}
+$base = {q(self.base)}
+function Log($m) {{ "[$(Get-Date -Format o)] $m" | Out-File -Append -Encoding utf8 $log }}
+Log "update start (old pid {pid})"
+$tries = 0
+while ((Get-Process -Id {pid} -ErrorAction SilentlyContinue) -and $tries -lt 30) {{
+  Start-Sleep -Milliseconds 500
+  $tries++
+}}
+if (Get-Process -Id {pid} -ErrorAction SilentlyContinue) {{
+  Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 1
+}}
+Get-Process -Name 'PhotoShop' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+$p = Join-Path $base 'PhotoShop.exe'
+if (Test-Path -LiteralPath $p) {{
+  $moved = $false
+  for ($i = 0; $i -lt 40 -and -not $moved; $i++) {{
+    try {{ Rename-Item -LiteralPath $p -NewName 'PhotoShop.exe.old' -Force -ErrorAction Stop; $moved = $true }}
+    catch {{ Start-Sleep -Milliseconds 500 }}
+  }}
+  Log "rename PhotoShop.exe moved=$moved"
+}}
+$rc = 8
+for ($attempt = 0; $attempt -lt 4 -and $rc -ge 8; $attempt++) {{
+  if ($attempt -gt 0) {{ Start-Sleep -Seconds 2 }}
+  & robocopy $src $base /E /R:3 /W:1 /XD .update __pycache__ >> $log 2>&1
+  $rc = $LASTEXITCODE
+}}
+Log "robocopy rc=$rc"
+if ($rc -ge 8) {{
+  if ((-not (Test-Path -LiteralPath $p)) -and (Test-Path -LiteralPath "$p.old")) {{
+    Move-Item -LiteralPath "$p.old" -Destination $p -Force -ErrorAction SilentlyContinue
+  }}
+  Log 'copy failed -> restored old version'
+}} else {{
+  Remove-Item -LiteralPath "$p.old" -Force -ErrorAction SilentlyContinue
+  Log 'copy ok'
+}}
+$started = $false
+for ($try = 0; $try -lt 3 -and -not $started; $try++) {{
+  if ({exe_check}) {{
+    $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
+    Start-Process -FilePath {q(cmd[0])} -WorkingDirectory $base
+    Start-Sleep -Seconds 3
+    if (Get-Process -Name 'PhotoShop' -ErrorAction SilentlyContinue) {{ $started = $true }}
+    else {{ Log "relaunch try=$try exited early" }}
+  }} else {{
+    $env:PYINSTALLER_RESET_ENVIRONMENT = '1'
+    Start-Process -FilePath {q(cmd[0])}{(" -ArgumentList @(" + ", ".join(q(c) for c in cmd[1:]) + ")") if len(cmd) > 1 else ""} -WorkingDirectory $base
+    $started = $true
+  }}
+}}
+Log "relaunch started=$started"
+"""
+            script.write_bytes(b"\xef\xbb\xbf" + ps.encode("utf-8"))
+        else:
+            script = work / "apply-update.sh"
+            start = " ".join(f'"{c}"' for c in cmd)
+            script.write_text(
+                "#!/bin/sh\n"
+                "i=0\n"
+                f"while kill -0 {pid} 2>/dev/null && [ $i -lt 30 ]; do sleep 0.5; i=$((i+1)); done\n"
+                f'cp -R "{src}/." "{self.base}/" >> "{log}" 2>&1\n'
+                f'cd "{self.base}" && nohup {start} >> "{log}" 2>&1 &\n',
+                encoding="utf-8")
+            script.chmod(0o755)
+        return script
+
+    def restart(self):
+        with self.lock:
+            if self.state != "ready" or not self.script:
+                return False, "먼저 업데이트를 받아 주세요."
+            script = self.script
+            self.state = "restarting"
+            self.message = "재시작하면서 새 버전으로 교체합니다…"
+        ok, err = self._launch_updater(script)
+        if not ok:
+            self._set(state="ready", error=err)
+            return False, f"재시작을 시작하지 못했습니다: {err}"
+        return True, self.message
+
+    def _launch_updater(self, script):
+        devnull = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
+                   "stderr": subprocess.DEVNULL}
+        if os.name == "nt":
+            flags = (getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+                     | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+            attempts = [
+                (["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                  "-WindowStyle", "Hidden", "-File", str(script)],
+                 dict(creationflags=flags, close_fds=True)),
+                (["cmd", "/c", "start", "", "powershell", "-NoProfile",
+                  "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+                  "-File", str(script)], {}),
+            ]
+        else:
+            attempts = [(["/bin/sh", str(script)], dict(start_new_session=True))]
+        last = None
+        for cmd, extra in attempts:
+            try:
+                subprocess.Popen(cmd, cwd=str(self.base), **devnull, **extra)
+                return True, ""
+            except Exception as e:
+                last = e
+        return False, str(last)
+
+
+UPDATER = Updater()
+
+
+# ---------- 옛 버전이 살아 있을 때 넘겨받기 ----------
+def fetch_running_info(port: int = PORT, timeout: float = 1.5):
+    """이미 실행 중인 PhotoShop의 버전 정보를 묻는다. 없으면 None."""
+    try:
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{port}/api/version", timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return data if isinstance(data, dict) and data.get("app") == "PhotoShop" else None
+    except Exception:
+        return None
+
+
+def parse_netstat_pids(text: str, port: int):
+    """netstat -ano 출력에서 해당 포트를 LISTENING 중인 PID들을 뽑는다."""
+    pids = []
+    for line in (text or "").splitlines():
+        parts = line.split()
+        if len(parts) < 5 or parts[0].upper() != "TCP":
+            continue
+        if not parts[1].endswith(f":{port}") or parts[3].upper() != "LISTENING":
+            continue
+        try:
+            pid = int(parts[4])
+        except ValueError:
+            continue
+        if pid not in pids:
+            pids.append(pid)
+    return pids
+
+
+def _process_image_name(pid: int) -> str:
+    try:
+        r = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            capture_output=True, text=True, timeout=10)
+        m = re.search(r'"([^"]+)"', r.stdout or "")
+        return m.group(1) if m else ""
+    except Exception:
+        return ""
+
+
+def kill_old_photoshop(port: int = PORT) -> bool:
+    """포트를 잡고 있는 옛 PhotoShop.exe만 종료한다 (다른 프로그램은 안 건드림)."""
+    if os.name != "nt":
+        return False
+    try:
+        r = subprocess.run(["netstat", "-ano", "-p", "TCP"],
+                           capture_output=True, text=True, timeout=15)
+    except Exception:
+        return False
+    killed = False
+    for pid in parse_netstat_pids(r.stdout, port):
+        if pid == os.getpid():
+            continue
+        if _process_image_name(pid).lower() != "photoshop.exe":
+            continue
+        try:
+            subprocess.run(["taskkill", "/PID", str(pid), "/F"],
+                           capture_output=True, timeout=10)
+            killed = True
+        except Exception:
+            pass
+    return killed
+
+
+def request_shutdown(port: int = PORT, timeout: float = 2.0) -> bool:
+    """새 버전 서버에 종료를 요청한다 (옛 버전에는 이 기능이 없어 실패한다)."""
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/shutdown", data=b"{}",
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status == 200
+    except Exception:
+        return False
+
+
+# ---------- 앱 창 (브라우저 탭이 아닌 전용 창) ----------
+def find_app_browser():
+    """엣지/크롬 앱 모드로 열 수 있는 실행 파일을 찾는다."""
+    if os.environ.get("PHOTOSHOP_BROWSER") == "1":
+        return None
+    candidates = []
+    for var in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
+        base = os.environ.get(var)
+        if base:
+            candidates += [
+                Path(base) / "Microsoft/Edge/Application/msedge.exe",
+                Path(base) / "Google/Chrome/Application/chrome.exe",
+            ]
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    return shutil.which("msedge") or shutil.which("chrome")         or shutil.which("google-chrome") or shutil.which("chromium")
+
+
+def open_app_window(url: str) -> bool:
+    """주소창·탭 없는 앱 창으로 연다. 안 되면 기본 브라우저로 연다."""
+    browser = find_app_browser()
+    if browser:
+        try:
+            subprocess.Popen(
+                [browser, f"--app={url}", "--window-size=1440,920"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        except Exception:
+            pass
+    return webbrowser.open(url)
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(STATIC_DIR), **kwargs)
@@ -541,6 +987,19 @@ class Handler(SimpleHTTPRequestHandler):
     @property
     def owner(self) -> WindowOwner:
         return self.server.owner
+
+    @property
+    def updater(self) -> Updater:
+        return getattr(self.server, "updater", UPDATER)
+
+    def _schedule_shutdown(self):
+        def _stop():
+            try:
+                CG.stop()
+            except Exception:
+                pass
+            self.server.shutdown()
+        threading.Timer(0.3, _stop).start()
 
     def _send_json(self, data: dict, status: int = 200):
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -554,6 +1013,10 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path in ("/api/health", "/api/version"):
             self._send_json({"ok": True, "app": "PhotoShop", "version": VERSION})
+            return
+        if self.path == "/api/update/status":
+            self.updater.ensure_checked()
+            self._send_json(self.updater.status())
             return
         if self.path == "/api/cg/status":
             self._send_json({"ok": True, **CG.status()})
@@ -607,6 +1070,8 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/webpage",
             "/api/cg/devices", "/api/cg/start", "/api/cg/stop",
             "/api/cg/clear",
+            "/api/update/check", "/api/update/apply", "/api/update/restart",
+            "/api/shutdown",
         ) and not self.path.startswith("/api/cg/frame"):
             self.send_error(404)
             return
@@ -627,6 +1092,27 @@ class Handler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
         except (ValueError, UnicodeDecodeError):
             data = {}
+        if self.path == "/api/shutdown":
+            self._send_json({"ok": True, "message": "PhotoShop을 종료합니다."})
+            self._schedule_shutdown()
+            return
+        if self.path.startswith("/api/update/"):
+            if CG.status()["running"] and self.path != "/api/update/check":
+                self._send_json({**self.updater.status(), "ok": False,
+                                 "message": "방송송출 중에는 업데이트할 수 없습니다. 송출을 멈춘 뒤 다시 눌러 주세요."})
+                return
+            if self.path == "/api/update/check":
+                self.updater.check_async(force=True)
+                self._send_json({**self.updater.status(), "ok": True})
+            elif self.path == "/api/update/apply":
+                ok, msg = self.updater.apply_async()
+                self._send_json({**self.updater.status(), "ok": ok, "message": msg})
+            else:
+                ok, msg = self.updater.restart()
+                self._send_json({**self.updater.status(), "ok": ok, "message": msg})
+                if ok:
+                    self._schedule_shutdown()
+            return
         if self.path.startswith("/api/cg/"):
             if not isinstance(data, dict):
                 data = {}
@@ -684,28 +1170,50 @@ class Handler(SimpleHTTPRequestHandler):
 def make_server(port: int = PORT) -> ThreadingHTTPServer:
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.owner = WindowOwner()
+    server.updater = UPDATER
     return server
+
+
+def _serve(server) -> int:
+    url = f"http://127.0.0.1:{PORT}/"
+    print(f"PhotoShop v{VERSION}  {url}  (종료: 화면의 [종료] 버튼 또는 Ctrl+C)")
+    if os.environ.get("PHOTOSHOP_NO_BROWSER") != "1":
+        threading.Timer(0.4, lambda: open_app_window(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
 
 
 def main() -> int:
     url = f"http://127.0.0.1:{PORT}/"
     try:
-        server = make_server(PORT)
+        return _serve(make_server(PORT))
     except OSError:
-        # 이미 실행 중: 주인 창이 살아 있으면 새 탭을 열지 않는다.
-        # 주인 창이 닫힌 상태(서버만 살아 있음)면 기존처럼 열어 준다.
-        if should_open_window(fetch_owner_alive(PORT)):
-            webbrowser.open(url)
-        else:
-            print("PhotoShop 창이 이미 열려 있습니다. 그 창을 사용하세요.")
-        return 0
-    print(f"PhotoShop v{VERSION}  {url}  (종료: Ctrl+C)")
-    if os.environ.get("PHOTOSHOP_NO_BROWSER") != "1":
-        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
         pass
+    # 이미 실행 중. 버전이 다르면 옛 버전을 종료시키고 새 버전이 넘겨받는다.
+    # (예전에는 여기서 그냥 꺼져서 새 exe를 눌러도 옛 화면이 떴다.)
+    info = fetch_running_info(PORT)
+    if info and str(info.get("version")) != VERSION:
+        print(f"옛 버전 v{info.get('version')}이 실행 중이라 종료하고 "
+              f"v{VERSION}로 넘겨받습니다.")
+        if not request_shutdown(PORT):
+            kill_old_photoshop(PORT)
+        for _ in range(20):
+            time.sleep(0.5)
+            try:
+                return _serve(make_server(PORT))
+            except OSError:
+                continue
+        print("옛 버전을 종료하지 못했습니다. 작업 관리자에서 PhotoShop을 "
+              "종료한 뒤 다시 실행해 주세요.")
+        return 1
+    # 같은 버전이 이미 열려 있음: 주인 창이 살아 있으면 새 창을 열지 않는다.
+    if should_open_window(fetch_owner_alive(PORT)):
+        open_app_window(url)
+    else:
+        print("PhotoShop 창이 이미 열려 있습니다. 그 창을 사용하세요.")
     return 0
 
 

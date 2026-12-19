@@ -78,6 +78,19 @@ canvas.darkbg{background:#222}
 .scene button{font:inherit;font-weight:800;border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:5px 8px;cursor:pointer}
 .progress{height:12px;background:#e3eaf4;border-radius:99px;overflow:hidden;margin-top:8px;display:none}
 .progress i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
+.maker button{font:inherit;font-weight:800;font-size:14px;padding:8px 14px;border-radius:9px;border:2px solid var(--blue);background:#fff;color:var(--blue);cursor:pointer;margin-left:8px;min-height:40px}
+.maker button:hover{background:#e8f1fe}
+.maker #btnQuit{border-color:#f0b8b3;color:var(--red)}
+#updateBar{display:none;margin:12px 18px 0;padding:14px 16px;border:2px solid #d97706;border-radius:14px;background:#fff7e8}
+#updateBar.on{display:block}
+#updateBar .utitle{font-size:19px;font-weight:900;color:#92400e}
+#updateBar .umsg{font-size:15px;color:#5b4a2f;margin-top:4px;line-height:1.5}
+#updateBar .ubtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+#updateBar button,#updateBar a{font:inherit;font-size:16px;font-weight:800;padding:11px 22px;border:0;border-radius:11px;cursor:pointer;text-decoration:none}
+#btnUpdateApply{background:#d97706;color:#fff}
+#btnUpdateRestart{background:#12805c;color:#fff;display:none}
+#btnUpdateLater{background:#e2e8f0;color:#33415e}
+#updateBar button:disabled{background:#cbd5e1;color:#64748b;cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -85,8 +98,18 @@ canvas.darkbg{background:#222}
 <header>
   <div class="logo">Photo<b>Shop</b></div>
   <div class="sub">누끼 · 변환 · 여권사진 · 방송 자막</div>
-  <div class="maker">제작: Jang Juyoung · v1.1.0</div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.2.0</span><button id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
+<div id="updateBar" role="status">
+  <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
+  <div class="umsg" id="updateMsg"></div>
+  <div class="progress" id="updateProg"><i></i></div>
+  <div class="ubtns">
+    <button id="btnUpdateApply">⬇ 지금 업데이트</button>
+    <button id="btnUpdateRestart">↻ 지금 재시작해서 교체</button>
+    <button id="btnUpdateLater">나중에</button>
+  </div>
+</div>
 <nav id="tabs">
   <button data-page="cut" class="on">✂ 누끼 · 변환</button>
   <button data-page="passport">🪪 여권사진</button>

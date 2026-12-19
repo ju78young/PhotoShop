@@ -1105,3 +1105,78 @@ drawAll();
   });
   tryClaim();
 })();
+
+/* ---------- 업데이트 확인 · 종료 ----------
+   실행하면 자동으로 새 버전을 확인하고, 위쪽 [업데이트 확인] 버튼으로
+   언제든 다시 확인할 수 있다. 새 버전이 있으면 받아 두고 재시작 때
+   exe가 교체된다. [종료]는 서버까지 완전히 끈다 (창만 닫으면 서버가
+   살아 있어 다음 실행 때 옛 화면이 뜰 수 있었다). */
+(function updateAndQuit(){
+  const bar=$("updateBar"),title=$("updateTitle"),msg=$("updateMsg"),
+        prog=$("updateProg"),progBar=prog.querySelector("i"),
+        btnCheck=$("btnUpdateCheck"),btnApply=$("btnUpdateApply"),
+        btnRestart=$("btnUpdateRestart"),btnLater=$("btnUpdateLater");
+  let timer=null,dismissed=false;
+  async function api(path,post){
+    const r=await fetch(path,post?{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}:undefined);
+    return r.json();
+  }
+  function render(d){
+    if(!d)return;
+    if(d.current)$("verNow").textContent="v"+d.current;
+    const busy=["checking","downloading"].includes(d.state);
+    btnCheck.disabled=busy;
+    btnCheck.textContent=d.state==="checking"?"확인 중…":"업데이트 확인";
+    const show=!dismissed&&(d.update_available||["downloading","ready","restarting"].includes(d.state));
+    bar.classList.toggle("on",!!show);
+    if(show){
+      title.textContent=d.state==="ready"||d.state==="restarting"
+        ?"업데이트 준비 완료":"새 버전 v"+(d.latest||"")+"가 나왔어요";
+      msg.textContent=d.message||"";
+      prog.style.display=d.state==="downloading"?"block":"none";
+      progBar.style.width=(d.progress||0)+"%";
+      btnApply.style.display=d.state==="ready"||d.state==="restarting"?"none":"";
+      btnApply.disabled=d.state==="downloading";
+      btnApply.textContent=d.state==="downloading"?"받는 중… "+(d.progress||0)+"%":"⬇ 지금 업데이트";
+      btnRestart.style.display=d.state==="ready"?"":"none";
+    }
+    clearInterval(timer);
+    if(busy||d.state==="restarting")timer=setInterval(poll,1000);
+  }
+  async function poll(){try{render(await api("/api/update/status"));}catch(e){}}
+  btnCheck.addEventListener("click",async()=>{
+    dismissed=false;
+    try{
+      const d=await api("/api/update/check",true);render(d);
+      // 확인이 끝나면 결과를 알려 준다 (최신이면 토스트, 새 버전이면 바)
+      const wait=setInterval(async()=>{
+        try{
+          const s=await api("/api/update/status");render(s);
+          if(s.state!=="checking"){
+            clearInterval(wait);
+            if(!s.update_available)toast(s.message||"최신 버전입니다.");
+          }
+        }catch(e){clearInterval(wait);}
+      },800);
+    }catch(e){toast("업데이트를 확인하지 못했습니다.");}
+  });
+  btnApply.addEventListener("click",async()=>{
+    try{const d=await api("/api/update/apply",true);render(d);
+      if(!d.ok)toast(d.message||"업데이트를 시작하지 못했습니다.");}
+    catch(e){toast("업데이트를 시작하지 못했습니다.");}
+  });
+  btnRestart.addEventListener("click",async()=>{
+    if(!confirm("지금 재시작해서 새 버전으로 교체할까요?\n작업 중인 내용은 저장해 두세요."))return;
+    try{const d=await api("/api/update/restart",true);render(d);
+      if(d.ok)toast("재시작하면서 교체합니다. 새 창이 열릴 때까지 기다려 주세요.");
+      else toast(d.message||"재시작하지 못했습니다.");}
+    catch(e){toast("재시작하면서 교체합니다. 새 창이 열릴 때까지 기다려 주세요.");}
+  });
+  btnLater.addEventListener("click",()=>{dismissed=true;bar.classList.remove("on");});
+  $("btnQuit").addEventListener("click",async()=>{
+    if(!confirm("PhotoShop을 종료할까요?\n작업 중인 내용은 저장해 두세요."))return;
+    try{await api("/api/shutdown",true);}catch(e){}
+    document.body.innerHTML="<div style='padding:60px 20px;text-align:center;font-size:22px;font-weight:800'>PhotoShop을 종료했습니다.<br><span style='font-size:16px;color:#5b6b82'>이 창을 닫으세요. 다시 쓰려면 PhotoShop.exe를 실행하세요.</span></div>";
+  });
+  poll();
+})();

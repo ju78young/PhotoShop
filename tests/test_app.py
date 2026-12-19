@@ -221,8 +221,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.1.0", html)
-        self.assertEqual(server.VERSION, "1.1.0")
+        self.assertIn("v1.2.0", html)
+        self.assertEqual(server.VERSION, "1.2.0")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -376,6 +376,109 @@ class TestCgBroadcast(unittest.TestCase):
             self.assertIn(word, html)
         for token in ["/api/cg/start", "/api/cg/frame", "/api/cg/devices", "cgTake"]:
             self.assertIn(token, js)
+
+
+class TestUpdater(unittest.TestCase):
+    def test_version_compare_and_asset(self):
+        self.assertTrue(server.version_newer("1.2.0", "1.0.0"))
+        self.assertTrue(server.version_newer("v1.10.0", "1.2.0"))
+        self.assertFalse(server.version_newer("1.2.0", "1.2.0"))
+        self.assertFalse(server.version_newer("1.1.0", "1.2.0"))
+        asset = server.pick_update_asset([
+            {"name": "PhotoShop.exe", "browser_download_url": "https://x/e"},
+            {"name": "other.zip", "browser_download_url": "https://x/o"},
+            {"name": "PhotoShop-windows.zip", "browser_download_url": "https://x/z"},
+        ])
+        self.assertEqual(asset["name"], "PhotoShop-windows.zip")
+
+    def test_check_download_ready_against_local_release(self):
+        # 가짜 GitHub 릴리즈 서버로 확인->다운로드->준비까지 실제로 돌린다
+        import hashlib, io, os, tempfile, time, zipfile
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("PhotoShop.exe", b"new-exe")
+            z.writestr("ffmpeg.exe", b"must-not-overwrite")
+        payload = buf.getvalue()
+        digest = "sha256:" + hashlib.sha256(payload).hexdigest()
+        holder = {}
+        class Fake(BaseHTTPRequestHandler):
+            def do_GET(self):
+                port = holder["port"]
+                if self.path == "/latest":
+                    body = json.dumps({
+                        "tag_name": "v9.9.9",
+                        "html_url": "https://example.com/r",
+                        "assets": [{"name": "PhotoShop-windows.zip",
+                                    "browser_download_url": f"http://127.0.0.1:{port}/u.zip",
+                                    "size": len(payload), "digest": digest}],
+                    }).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers(); self.wfile.write(body)
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(payload)))
+                    self.end_headers(); self.wfile.write(payload)
+            def log_message(self, *a): pass
+        fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        holder["port"] = fake.server_address[1]
+        threading.Thread(target=fake.serve_forever, daemon=True).start()
+        os.environ["PHOTOSHOP_UPDATE_API_URL"] = f"http://127.0.0.1:{holder['port']}/latest"
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                up = server.Updater(base=td, current="1.2.0",
+                                    api_url=os.environ["PHOTOSHOP_UPDATE_API_URL"])
+                up.check_async(force=True)
+                for _ in range(50):
+                    if up.state in ("available", "error"): break
+                    time.sleep(0.1)
+                self.assertEqual(up.state, "available", up.error)
+                self.assertTrue(up.status()["update_available"])
+                ok, _ = up.apply_async()
+                self.assertTrue(ok)
+                for _ in range(50):
+                    if up.state in ("ready", "error"): break
+                    time.sleep(0.1)
+                self.assertEqual(up.state, "ready", up.error)
+                self.assertEqual(up.progress, 100)
+                extracted = Path(td) / ".update" / "extracted"
+                self.assertTrue((extracted / "PhotoShop.exe").exists())
+                # 사용자 ffmpeg는 업데이트에서 빠져야 한다
+                self.assertFalse((extracted / "ffmpeg.exe").exists())
+                self.assertTrue(up.script and Path(up.script).exists())
+        finally:
+            fake.shutdown()
+            os.environ.pop("PHOTOSHOP_UPDATE_API_URL", None)
+
+    def test_parse_netstat_pids(self):
+        text = ("  TCP    127.0.0.1:8791   0.0.0.0:0   LISTENING   1234\n"
+                "  TCP    127.0.0.1:87910  0.0.0.0:0   LISTENING   9999\n"
+                "  TCP    127.0.0.1:8791   127.0.0.1:50000  ESTABLISHED  5555\n")
+        self.assertEqual(server.parse_netstat_pids(text, 8791), [1234])
+
+    def test_update_and_quit_ui(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for word in ["업데이트 확인", "지금 업데이트", "재시작해서 교체", 'id="btnQuit"']:
+            self.assertIn(word, html)
+        for token in ["/api/update/check", "/api/update/apply",
+                      "/api/update/restart", "/api/shutdown", "btnUpdateCheck"]:
+            self.assertIn(token, js)
+
+    def test_shutdown_endpoint_stops_server(self):
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/shutdown", data=b"{}",
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=5) as r:
+            self.assertTrue(json.loads(r.read())["ok"])
+        t.join(timeout=5)
+        self.assertFalse(t.is_alive())
 
 
 if __name__ == "__main__":
