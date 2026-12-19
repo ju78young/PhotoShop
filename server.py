@@ -16,6 +16,8 @@ exe가 그냥 꺼져서 화면이 옛 버전(v1.0.0 등)으로 남아 있었다.
 주인 창이 살아 있으면 새 탭을 열지 않고, 주소로 새 창을 열면 화면이
 막히며 [이 창에서 사용하기]로 넘겨받을 수 있다.
 """
+import datetime
+import email.utils
 import hashlib
 import ipaddress
 import json
@@ -35,7 +37,7 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 PORT = 8791
 
 UPDATE_API_URL = os.environ.get(
@@ -972,12 +974,159 @@ def open_app_window(url: str) -> bool:
     if browser:
         try:
             subprocess.Popen(
-                [browser, f"--app={url}", "--window-size=1440,920"],
+                [browser, f"--app={url}", "--start-maximized", "--window-size=1920,1040"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return True
         except Exception:
             pass
     return webbrowser.open(url)
+
+
+# ---------- 네이버 시계 연동 ----------
+NAVER_CLOCK_URL = os.environ.get("PHOTOSHOP_NAVER_CLOCK_URL", "https://www.naver.com/")
+
+
+def parse_http_date(value: str):
+    """HTTP Date 헤더를 epoch 밀리초로. 못 읽으면 None."""
+    try:
+        dt = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    return int(dt.timestamp() * 1000)
+
+
+def naver_clock_epoch(url: str = None, timeout: float = 5.0):
+    """네이버 서버 응답의 Date 헤더로 서버 시간을 가져온다.
+
+    반환: (epoch_ms, source). 실패하면 이 컴퓨터 시간과 "pc".
+    """
+    target = url or NAVER_CLOCK_URL
+    try:
+        req = urllib.request.Request(
+            target, headers={"User-Agent": "PhotoShop/1.3"}, method="HEAD")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            epoch = parse_http_date(resp.headers.get("Date") or "")
+        if epoch:
+            return epoch, "naver"
+    except Exception:
+        pass
+    return int(time.time() * 1000), "pc"
+
+
+# ---------- 바탕화면 바로가기 ----------
+def desktop_dir(env=None, home=None) -> Path:
+    env = os.environ if env is None else env
+    home = Path.home() if home is None else Path(home)
+    for key in ("USERPROFILE",):
+        base = env.get(key)
+        if base:
+            for cand in (Path(base) / "Desktop", Path(base) / "OneDrive" / "Desktop",
+                         Path(base) / "바탕 화면"):
+                if cand.exists():
+                    return cand
+            return Path(base) / "Desktop"
+    return home / "Desktop"
+
+
+def shortcut_target(executable=None, frozen=None):
+    """바로가기가 가리킬 실행 파일. exe로 빌드됐으면 그 exe."""
+    exe = executable or sys.executable
+    is_frozen = bool(getattr(sys, "_MEIPASS", None)) if frozen is None else frozen
+    return exe, is_frozen
+
+
+def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=None):
+    """바탕화면에 PhotoShop 바로가기(.lnk)를 만든다.
+
+    윈도우에서는 PowerShell의 WScript.Shell로 진짜 .lnk를 만들고,
+    실패하면 .url 바로가기로 대신한다. 반환: (ok, message, path)
+    """
+    desk = Path(desktop) if desktop else desktop_dir()
+    try:
+        desk.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return False, f"바탕화면 폴더를 찾지 못했습니다: {exc}", ""
+    exe, is_frozen = shortcut_target(executable, frozen)
+    lnk = desk / "PhotoShop.lnk"
+    if os.name == "nt" or runner is not None:
+        # 작은따옴표 이스케이프 (PowerShell)
+        def q(v):
+            return "'" + str(v).replace("'", "''") + "'"
+        args = "" if is_frozen else q(str(Path(__file__).resolve()))
+        script = (
+            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(" + q(lnk) + ");"
+            "$s.TargetPath=" + q(exe) + ";"
+            + ("$s.Arguments=" + args + ";" if args else "")
+            + "$s.WorkingDirectory=" + q(Path(exe).parent) + ";"
+            "$s.Description='PhotoShop - 방송용 이미지 편집기';"
+            "$s.IconLocation=" + q(exe) + ";"
+            "$s.Save()"
+        )
+        run = runner or (lambda cmd: subprocess.run(
+            cmd, capture_output=True, text=True, timeout=20))
+        try:
+            result = run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                          "-Command", script])
+            if getattr(result, "returncode", 1) == 0 and lnk.exists():
+                return True, "바탕화면에 PhotoShop 바로가기를 만들었습니다", str(lnk)
+        except Exception:
+            pass
+    # 대체: .url 바로가기 (윈도우가 아니거나 .lnk 생성 실패 시)
+    url_file = desk / "PhotoShop.url"
+    try:
+        url_file.write_text(
+            "[InternetShortcut]\r\nURL=http://127.0.0.1:%d/\r\n" % PORT,
+            encoding="utf-8")
+    except OSError as exc:
+        return False, f"바로가기를 만들지 못했습니다: {exc}", ""
+    if os.name == "nt":
+        return True, "바탕화면에 PhotoShop 바로가기를 만들었습니다", str(url_file)
+    return True, "바탕화면에 PhotoShop 바로가기를 만들었습니다", str(url_file)
+
+
+# ---------- 저장 경로 ----------
+def default_save_dir(home=None) -> Path:
+    home = Path.home() if home is None else Path(home)
+    for cand in (home / "Downloads" / "PhotoShop", home / "PhotoShop"):
+        try:
+            cand.mkdir(parents=True, exist_ok=True)
+            return cand
+        except OSError:
+            continue
+    return home
+
+
+def safe_save_name(name: str) -> str:
+    name = Path(str(name or "image")).name.strip()
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)
+    return name or "image.png"
+
+
+def save_file_to_dir(data: bytes, name: str, directory: str = ""):
+    """지정한 폴더(비우면 기본 저장 폴더)에 저장하고 전체 경로를 돌려준다."""
+    folder = Path(directory).expanduser() if str(directory or "").strip() else default_save_dir()
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        return False, f"저장 폴더를 만들지 못했습니다: {folder} ({exc})", ""
+    target = folder / safe_save_name(name)
+    # 같은 이름이 있으면 덮어쓰지 않고 (1), (2)를 붙인다
+    if target.exists():
+        stem, suffix = target.stem, target.suffix
+        for i in range(1, 1000):
+            cand = folder / f"{stem} ({i}){suffix}"
+            if not cand.exists():
+                target = cand
+                break
+    try:
+        target.write_bytes(data)
+    except OSError as exc:
+        return False, f"저장하지 못했습니다: {target} ({exc})", ""
+    return True, f"저장했습니다: {target}", str(target)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -1017,6 +1166,13 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path == "/api/update/status":
             self.updater.ensure_checked()
             self._send_json(self.updater.status())
+            return
+        if self.path == "/api/save-dir":
+            self._send_json({"ok": True, "dir": str(default_save_dir())})
+            return
+        if self.path == "/api/clock":
+            epoch, source = naver_clock_epoch()
+            self._send_json({"ok": True, "epoch_ms": epoch, "source": source})
             return
         if self.path == "/api/cg/status":
             self._send_json({"ok": True, **CG.status()})
@@ -1071,9 +1227,19 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/cg/devices", "/api/cg/start", "/api/cg/stop",
             "/api/cg/clear",
             "/api/update/check", "/api/update/apply", "/api/update/restart",
-            "/api/shutdown",
-        ) and not self.path.startswith("/api/cg/frame"):
+            "/api/shutdown", "/api/shortcut",
+        ) and not self.path.startswith(("/api/cg/frame", "/api/save?")):
             self.send_error(404)
+            return
+        if self.path.startswith("/api/save?"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            length = int(self.headers.get("Content-Length") or 0)
+            data = self.rfile.read(length) if length else b""
+            ok, msg, path = save_file_to_dir(
+                data, (qs.get("name") or ["image.png"])[0],
+                (qs.get("dir") or [""])[0])
+            self._send_json({"ok": ok, "message": msg, "path": path},
+                            status=200 if ok else 500)
             return
         if self.path.startswith("/api/cg/frame"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -1092,6 +1258,11 @@ class Handler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
         except (ValueError, UnicodeDecodeError):
             data = {}
+        if self.path == "/api/shortcut":
+            ok, msg, path = create_desktop_shortcut()
+            self._send_json({"ok": ok, "message": msg, "path": path},
+                            status=200 if ok else 500)
+            return
         if self.path == "/api/shutdown":
             self._send_json({"ok": True, "message": "PhotoShop을 종료합니다."})
             self._schedule_shutdown()

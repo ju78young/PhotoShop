@@ -3,6 +3,7 @@ import re
 import subprocess
 import threading
 import unittest
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -84,7 +85,7 @@ class TestStatic(unittest.TestCase):
     def test_tabs_and_templates(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
-        for page in ["cut", "passport", "news", "fun", "thumb", "scenes"]:
+        for page in ["cut", "passport", "news", "fun", "thumb", "broadcast"]:
             self.assertIn(f'id="page-{page}"', html)
         for shape in ["lower", "breaking", "name", "interview", "info", "ticker"]:
             self.assertIn(f'value="{shape}"', html)
@@ -221,8 +222,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.2.0", html)
-        self.assertEqual(server.VERSION, "1.2.0")
+        self.assertIn("v1.3.0", html)
+        self.assertEqual(server.VERSION, "1.3.0")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -428,7 +429,7 @@ class TestUpdater(unittest.TestCase):
         os.environ["PHOTOSHOP_UPDATE_API_URL"] = f"http://127.0.0.1:{holder['port']}/latest"
         try:
             with tempfile.TemporaryDirectory() as td:
-                up = server.Updater(base=td, current="1.2.0",
+                up = server.Updater(base=td, current="1.3.0",
                                     api_url=os.environ["PHOTOSHOP_UPDATE_API_URL"])
                 up.check_async(force=True)
                 for _ in range(50):
@@ -480,6 +481,174 @@ class TestUpdater(unittest.TestCase):
         t.join(timeout=5)
         self.assertFalse(t.is_alive())
 
+
+class TestV130LayoutBroadcast(unittest.TestCase):
+    def test_layout_no_scroll_bottom_and_monitor(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("height:100dvh;overflow:hidden", html)
+        self.assertIn("1920×1080", html)
+        self.assertIn("QHD 2560×1440", html)
+        self.assertIn('id="monitorPreset"', html)
+        for bid in ["bottomCut", "bottomNews", "bottomFun", "bottomThumb", "bottomBroadcast"]:
+            self.assertIn(f'id="{bid}"', html)
+        self.assertIn("moveToBottom", js)
+        self.assertIn(".layout>.panel{overflow:hidden", html)
+        self.assertIn(".bottombar{overflow:hidden", html)
+        # 여권사진은 상단 탭에 없고 누끼·변환 안에서 들어간다
+        self.assertNotIn('data-page="passport"', html)
+        self.assertIn('id="btnGoPassport"', html)
+        # 장면·방송송출 통합: 탭 하나, 목록 좌측
+        self.assertIn('data-page="broadcast"', html)
+        self.assertNotIn('data-page="scenes"', html)
+        self.assertNotIn('data-page="cg"', html)
+        self.assertIn('id="page-broadcast"', html)
+        self.assertIn("layout broadcast", html)
+
+    def test_region_cut_core(self):
+        out = run_node("""
+const d=new Uint8ClampedArray([1,2,3,255, 1,2,3,255, 1,2,3,255]);
+applyRegionMask(d,new Uint8Array([255,0,128]),"keep");
+const keep=[d[3],d[7],d[11]];
+const d2=new Uint8ClampedArray([1,2,3,255, 1,2,3,255]);
+applyRegionMask(d2,new Uint8Array([255,0]),"erase");
+console.log(JSON.stringify({keep,erase:[d2[3],d2[7]]}));
+""")
+        self.assertEqual(json.loads(out), {"keep": [255, 0, 128], "erase": [0, 255]})
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("영역 긁어서 그 부분만 남기기", html)
+        self.assertIn("영역 긁어서 그 부분 지우기", html)
+        self.assertIn("applyRegionMask", js)
+
+    def test_overlay_gif_clock_ticker(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for word in ["GIF", "네이버 시계 연동", "스크롤 흘리기", "방송사 시계"]:
+            self.assertIn(word, html)
+        for token in ["drawBroadcastOverlay", "composeBroadcast", "/api/clock",
+                      "ovLogoFile", "ovTickerText"]:
+            self.assertIn(token, js)
+        # PNG/TGA 선택 내보내기
+        self.assertIn("파일 형식 (PNG / TGA 선택)", html)
+        self.assertIn('value="tga"', html)
+
+    def test_clock_parse_and_fallback(self):
+        epoch = server.parse_http_date("Sat, 19 Dec 2026 05:15:20 GMT")
+        self.assertEqual(epoch, 1797657320000)
+        self.assertIsNone(server.parse_http_date("not a date"))
+        self.assertIsNone(server.parse_http_date(""))
+        epoch2, source = server.naver_clock_epoch("http://127.0.0.1:1/", timeout=0.3)
+        self.assertEqual(source, "pc")
+        self.assertGreater(epoch2, 0)
+
+    def test_clock_endpoint(self):
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            import os
+            os.environ["PHOTOSHOP_NAVER_CLOCK_URL"] = "http://127.0.0.1:1/"
+            # 모듈 상수는 import 때 정해지므로 직접 함수로 확인하고,
+            # 엔드포인트 형식만 검사한다 (네트워크 상태와 무관하게 ok)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/clock", timeout=10) as r:
+                data = json.loads(r.read())
+            self.assertTrue(data["ok"])
+            self.assertIn(data["source"], ("naver", "pc"))
+            self.assertGreater(data["epoch_ms"], 0)
+        finally:
+            srv.shutdown()
+
+
+class TestShortcut(unittest.TestCase):
+    def test_shortcut_button_and_api(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn('id="btnShortcut"', html)
+        self.assertIn("바로가기 만들기", html)
+        self.assertIn("/api/shortcut", js)
+
+    def test_create_shortcut_fallback_file(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            ok, msg, path = server.create_desktop_shortcut(desktop=td)
+            self.assertTrue(ok, msg)
+            self.assertTrue(Path(path).exists())
+            self.assertIn("바로가기", msg)
+
+    def test_create_shortcut_windows_lnk_via_runner(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            calls = []
+            class R:
+                returncode = 0
+            def fake_runner(cmd):
+                calls.append(cmd)
+                # PowerShell이 .lnk를 만든 것처럼 흉내
+                (Path(td) / "PhotoShop.lnk").write_bytes(b"lnk")
+                return R()
+            ok, msg, path = server.create_desktop_shortcut(
+                desktop=td, executable=r"C:\PhotoShop\PhotoShop.exe",
+                frozen=True, runner=fake_runner)
+            self.assertTrue(ok, msg)
+            self.assertTrue(path.endswith("PhotoShop.lnk"))
+            script = calls[0][-1]
+            self.assertIn("WScript.Shell", script)
+            self.assertIn("PhotoShop.exe", script)
+            self.assertIn("CreateShortcut", script)
+
+    def test_desktop_dir_onedrive(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            desk = Path(td) / "OneDrive" / "Desktop"
+            desk.mkdir(parents=True)
+            self.assertEqual(
+                server.desktop_dir(env={"USERPROFILE": td}, home=td), desk)
+
+
+class TestSavePath(unittest.TestCase):
+    def test_save_path_visible_ui(self):
+        html=(ROOT/"static"/"index.html").read_text(encoding="utf-8")
+        js=(ROOT/"static"/"app.js").read_text(encoding="utf-8")
+        self.assertIn("저장 경로",html)
+        self.assertIn('id="saveDir"',html)
+        self.assertIn("/api/save-dir",js)
+        self.assertIn("/api/save?name=",html)
+
+    def test_save_file_to_dir_and_no_overwrite(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            ok,msg,path=server.save_file_to_dir(b"abc","뉴스자막.png",td)
+            self.assertTrue(ok,msg)
+            self.assertEqual(Path(path).read_bytes(),b"abc")
+            self.assertIn(td,path)
+            ok2,_,path2=server.save_file_to_dir(b"def","뉴스자막.png",td)
+            self.assertTrue(ok2)
+            self.assertNotEqual(path,path2)
+            self.assertIn("(1)",path2)
+            # 경로 탈출 방지
+            ok3,_,path3=server.save_file_to_dir(b"x","../evil.png",td)
+            self.assertTrue(ok3)
+            self.assertEqual(Path(path3).parent,Path(td))
+
+    def test_save_endpoint(self):
+        import tempfile
+        srv=server.make_server(0);port=srv.server_address[1]
+        th=threading.Thread(target=srv.serve_forever,daemon=True);th.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/save-dir") as r:
+                self.assertTrue(json.loads(r.read())["dir"])
+            with tempfile.TemporaryDirectory() as td:
+                req=urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/save?name=a.png&dir="+urllib.parse.quote(td),
+                    data=b"png-bytes",method="POST")
+                with urllib.request.urlopen(req) as r:
+                    data=json.loads(r.read())
+                self.assertTrue(data["ok"])
+                self.assertEqual(Path(data["path"]).read_bytes(),b"png-bytes")
+        finally:
+            srv.shutdown()
 
 if __name__ == "__main__":
     unittest.main()

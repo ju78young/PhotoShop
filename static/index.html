@@ -13,19 +13,30 @@
 @font-face{font-family:"Noto Sans KR";src:url("fonts/NotoSansKR-Bold.woff2") format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:"Noto Sans KR";src:url("fonts/NotoSansKR-Black.woff2") format("woff2");font-weight:900;font-display:swap}
 @font-face{font-family:"Nanum Gothic";src:url("fonts/NanumGothic-Bold.woff2") format("woff2");font-weight:700;font-display:swap}
-:root{--bg:#eef2f7;--card:#fff;--ink:#14213d;--muted:#5b6b82;--line:#d7e0ec;--blue:#1769d6;--blue2:#0d4fa8;--red:#d92d20;--green:#12805c;--yellow:#f5b301;--radius:14px}
-*{box-sizing:border-box}body{margin:0;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px}
-header{display:flex;align-items:center;gap:14px;padding:12px 18px 0;flex-wrap:wrap}
+:root{--panelw:330px;--bottomh:178px;--bg:#eef2f7;--card:#fff;--ink:#14213d;--muted:#5b6b82;--line:#d7e0ec;--blue:#1769d6;--blue2:#0d4fa8;--red:#d92d20;--green:#12805c;--yellow:#f5b301;--radius:14px}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+body[data-monitor="qhd"]{--panelw:400px;--bottomh:220px;font-size:18px}
+body[data-monitor="small"]{--panelw:290px;--bottomh:150px;font-size:15px}
+header{display:flex;align-items:center;gap:12px;padding:8px 16px 0;flex-wrap:wrap;flex:0 0 auto}
 .logo{font-size:26px;font-weight:900;letter-spacing:-.5px}.logo b{color:var(--blue)}
 .sub{color:var(--muted);font-size:14px}.maker{margin-left:auto;color:var(--muted);font-size:13px}
-nav{display:flex;gap:8px;padding:12px 18px 0;flex-wrap:wrap}
+nav{display:flex;gap:8px;padding:8px 16px 0;flex-wrap:wrap;flex:0 0 auto}
 nav button{font:inherit;font-weight:800;font-size:17px;padding:12px 22px;border:2px solid var(--line);border-bottom:none;border-radius:12px 12px 0 0;background:#dde6f2;color:var(--muted);cursor:pointer;min-height:48px}
 nav button.on{background:var(--card);color:var(--ink);border-color:var(--line)}
 nav button:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9ec5ff;outline-offset:2px}
-main{margin:0 18px 18px;background:var(--card);border:2px solid var(--line);border-radius:0 var(--radius) var(--radius) var(--radius);padding:16px}
-.page{display:none}.page.on{display:block}
-.layout{display:grid;grid-template-columns:360px 1fr;gap:16px;align-items:start}
-@media(max-width:900px){.layout{grid-template-columns:1fr}}
+main{margin:0 16px 14px;background:var(--card);border:2px solid var(--line);border-radius:0 var(--radius) var(--radius) var(--radius);padding:12px;flex:1 1 auto;min-height:0;overflow:hidden}
+.page{display:none;height:100%;min-height:0}.page.on{display:block}
+.layout{display:grid;grid-template-columns:var(--panelw) minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--bottomh);gap:12px;height:100%;min-height:0}
+.layout>.panel{grid-row:1/3;overflow-y:auto;min-height:0}
+.layout>.stage{min-height:0;min-width:0}
+.bottombar{grid-column:2;border:1.5px solid var(--line);border-radius:var(--radius);padding:10px 14px;background:#fbfcfe;overflow-y:auto;min-height:0}
+.bottombar h3{margin:0 0 6px;font-size:16px}
+.bottombar .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px 18px;align-items:end}
+.layout.broadcast{grid-template-columns:340px minmax(0,1fr)}
+.layout.broadcast>.panel{grid-row:1/2}
+.layout.broadcast>.bottombar{grid-column:1/3}
+body[data-monitor="qhd"] .layout.broadcast{grid-template-columns:420px minmax(0,1fr)}
+@media(max-width:900px){.layout{grid-template-columns:250px minmax(0,1fr)}}
 .panel{border:1.5px solid var(--line);border-radius:var(--radius);padding:14px;background:#fbfcfe}
 .panel h3{margin:2px 0 10px;font-size:17px}.panel h3:not(:first-child){margin-top:18px}
 label{display:block;font-size:14px;font-weight:700;color:var(--muted);margin:10px 0 4px}
@@ -41,9 +52,9 @@ button.big{width:100%;font-size:18px;padding:15px}
 button:disabled{opacity:.45;cursor:not-allowed}
 .drop{border:2.5px dashed #a9c2e2;border-radius:var(--radius);padding:22px 12px;text-align:center;color:var(--muted);font-weight:700;background:#f4f8ff;cursor:pointer}
 .drop.over{border-color:var(--blue);background:#e3efff;color:var(--blue2)}
-.stage{border:1.5px solid var(--line);border-radius:var(--radius);padding:12px;background:#fff;min-height:420px;display:flex;flex-direction:column;gap:10px}
+.stage{border:1.5px solid var(--line);border-radius:var(--radius);padding:10px;background:#fff;display:flex;flex-direction:column;gap:8px;overflow:hidden}
 .stage .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:14px;font-weight:700}
-canvas.view{max-width:100%;height:auto;margin:auto;border-radius:8px;box-shadow:0 2px 14px rgba(20,33,61,.16);
+canvas.view{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;margin:auto;flex:1 1 auto;min-height:0;border-radius:8px;box-shadow:0 2px 14px rgba(20,33,61,.16);
  background:repeating-conic-gradient(#d9dee7 0% 25%,#f4f6fa 0% 50%) 0 0/22px 22px;touch-action:none}
 canvas.darkbg{background:#222}
 .hint{font-size:13.5px;color:var(--muted);line-height:1.55}
@@ -70,7 +81,7 @@ canvas.darkbg{background:#222}
 .queue img{width:100%;height:86px;object-fit:contain;background:repeating-conic-gradient(#d9dee7 0% 25%,#f4f6fa 0% 50%) 0 0/16px 16px;border-radius:7px}
 .queue figcaption{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:5px 0}
 .queue button{width:100%;font:inherit;font-weight:800;font-size:13px;padding:7px;border-radius:8px;border:1.5px solid var(--blue);background:#fff;color:var(--blue);cursor:pointer}
-.scenes{display:flex;flex-direction:column;gap:7px;max-height:430px;overflow:auto;margin-top:10px}
+.scenes{display:flex;flex-direction:column;gap:7px;overflow:auto;margin-top:10px;min-height:0;flex:1}
 .scene{display:flex;gap:8px;align-items:center;border:1.5px solid var(--line);border-radius:11px;padding:8px 10px;background:#fff;cursor:pointer}
 .scene.on{border-color:var(--blue);background:#e8f1fe}
 .scene b{color:var(--blue2);min-width:44px}.scene span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700}
@@ -81,7 +92,7 @@ canvas.darkbg{background:#222}
 .maker button{font:inherit;font-weight:800;font-size:14px;padding:8px 14px;border-radius:9px;border:2px solid var(--blue);background:#fff;color:var(--blue);cursor:pointer;margin-left:8px;min-height:40px}
 .maker button:hover{background:#e8f1fe}
 .maker #btnQuit{border-color:#f0b8b3;color:var(--red)}
-#updateBar{display:none;margin:12px 18px 0;padding:14px 16px;border:2px solid #d97706;border-radius:14px;background:#fff7e8}
+#updateBar{display:none;margin:10px 16px 0;flex:0 0 auto;padding:14px 16px;border:2px solid #d97706;border-radius:14px;background:#fff7e8}
 #updateBar.on{display:block}
 #updateBar .utitle{font-size:19px;font-weight:900;color:#92400e}
 #updateBar .umsg{font-size:15px;color:#5b4a2f;margin-top:4px;line-height:1.5}
@@ -92,13 +103,62 @@ canvas.darkbg{background:#222}
 #btnUpdateLater{background:#e2e8f0;color:#33415e}
 #updateBar button:disabled{background:#cbd5e1;color:#64748b;cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* v1.3.0 한 화면 맞춤: 모든 창 작업창·메뉴 스크롤 없음 (1920x1080/QHD) */
+:root{--panelw:360px;--bottomh:252px}
+body{font-size:15px}
+body[data-monitor="qhd"]{--panelw:430px;--bottomh:300px;font-size:16px}
+body[data-monitor="small"]{--panelw:320px;--bottomh:220px;font-size:14px}
+header{flex-wrap:nowrap;padding:6px 14px 0;gap:10px}
+.logo{font-size:24px;white-space:nowrap}.sub{white-space:nowrap;font-size:13px}
+.maker{white-space:nowrap;font-size:12.5px}
+.maker button{min-height:36px;padding:6px 11px;font-size:13.5px;margin-left:6px}
+#saveDir{width:310px!important}
+.sub{display:none}
+nav{padding:6px 14px 0}
+nav button{font-size:16px;padding:9px 20px;min-height:42px}
+main{margin:0 14px 12px;padding:10px}
+.layout{gap:10px}
+.layout>.panel{overflow:hidden;padding:10px 12px}
+.bottombar{overflow:hidden;padding:8px 12px}
+.bottombar .cols{align-items:start;gap:4px 16px}
+.layout.broadcast{grid-template-rows:minmax(0,1fr) 322px}
+body[data-monitor="qhd"] .layout.broadcast{grid-template-rows:minmax(0,1fr) 330px}
+#bottomBroadcast .cols{grid-template-columns:repeat(6,minmax(0,1fr))}
+.scenes{overflow-x:hidden}
+.scene small{display:none}
+.panel h3{font-size:16px;margin:0 0 7px}
+.panel h3:not(:first-child){margin-top:12px}
+.bottombar h3{font-size:15px;margin:0 0 4px}
+label{font-size:13px;margin:6px 0 2px}
+input[type=text],textarea,select{padding:7px 9px;border-radius:9px}
+textarea{min-height:48px}
+input[type=range]{height:24px}
+button.act{padding:9px 13px;min-height:40px;border-radius:10px}
+button.big{font-size:16px;padding:11px}
+.drop{padding:13px 10px}
+.hint{font-size:12.5px;line-height:1.4}
+.panel .hint:not([id]),.bottombar .hint:not([id]){display:none}
+.presets{grid-template-columns:repeat(3,1fr);gap:6px}
+.presets button{padding:7px 4px;min-height:38px;font-size:14px}
+.swatches button{width:38px;height:38px}
+.chk{margin:7px 0;font-size:14px}.chk input{width:19px;height:19px}
+.queue{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));max-height:96px;overflow:auto;margin-top:6px}
+.queue img{height:58px}
+.scenes{overflow:auto}
+.scene{padding:6px 8px;gap:6px}
+.scene b{min-width:36px}.scene span{min-width:0}.scene small{white-space:nowrap}
+.scene button{padding:4px 7px;white-space:nowrap}
+.stage{padding:8px}
+#btnCgTake{padding:14px!important}
+@media(max-height:820px){:root{--bottomh:220px}.layout.broadcast{grid-template-rows:minmax(0,1fr) 252px}}
 </style>
 </head>
 <body>
 <header>
   <div class="logo">Photo<b>Shop</b></div>
-  <div class="sub">누끼 · 변환 · 여권사진 · 방송 자막</div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.2.0</span><button id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="sub">누끼 · 변환 · 방송 자막</div><label style="margin:0">모니터 <select id="monitorPreset" style="width:auto;padding:7px" title="화면 크기에 맞게 작업창과 메뉴 크기를 조절합니다"><option value="auto">자동 맞춤</option><option value="fhd">1920×1080</option><option value="qhd">QHD 2560×1440</option><option value="small">1366×768</option></select></label>
+  <div class="maker"><label style="margin:0" title="저장한 파일이 들어가는 폴더입니다">저장 경로 <input type="text" id="saveDir" style="width:300px;padding:7px" placeholder="저장 폴더 경로"></label><button id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button> 제작: Jang Juyoung · <span id="verNow">v1.3.0</span><button id="btnShortcut" title="바탕화면에 PhotoShop 바로가기를 만듭니다">바로가기 만들기</button><button id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
@@ -112,12 +172,10 @@ canvas.darkbg{background:#222}
 </div>
 <nav id="tabs">
   <button data-page="cut" class="on">✂ 누끼 · 변환</button>
-  <button data-page="passport">🪪 여권사진</button>
   <button data-page="news">📰 뉴스자막</button>
   <button data-page="fun">🎉 예능자막</button>
   <button data-page="thumb">🖼 썸네일</button>
-  <button data-page="scenes">🎬 장면 (최대 500장)</button>
-  <button data-page="cg">📡 방송송출 (덱링크 Fill/Key)</button>
+  <button data-page="broadcast">📡 방송송출 (장면 최대 500장)</button>
 </nav>
 <main>
 
@@ -139,8 +197,14 @@ canvas.darkbg{background:#222}
     <p class="hint" id="aiStatus"></p>
     <label>AI 경계 민감도 <span class="val" id="aiSensVal">50</span></label>
     <input type="range" id="aiSens" min="10" max="90" value="50">
-    <h3>손으로 다듬기 (배경 클릭)</h3>
-    <p class="hint">미리보기에서 <b>지울 배경을 클릭</b>하세요. 그 색과 비슷한 부분이 투명해집니다.</p>
+    <h3>손으로 다듬기</h3>
+    <label>누끼 방식</label>
+    <select id="cutMode">
+      <option value="click">배경 클릭해서 지우기</option>
+      <option value="keep">영역 긁어서 그 부분만 남기기</option>
+      <option value="erase">영역 긁어서 그 부분 지우기</option>
+    </select>
+    <p class="hint">미리보기에서 <b>지울 배경을 클릭</b>하거나, 영역 방식을 골라 <b>마우스로 긁어 영역을 표시</b>하세요.</p>
     <label>허용 범위 <span class="val" id="tolVal">32</span></label>
     <input type="range" id="tol" min="0" max="100" value="32">
     <label>가장자리 부드럽게 <span class="val" id="feaVal">12</span></label>
@@ -150,7 +214,6 @@ canvas.darkbg{background:#222}
       <button class="act ghost" id="btnUndo">↩ 되돌리기</button>
       <button class="act ghost" id="btnReset">원본으로</button>
     </div>
-    <h3>3. 배경 채우기 (선택)</h3>
     <div class="swatches" id="bgSwatches">
       <button data-bg="transparent" title="투명" style="background:repeating-conic-gradient(#c9d2df 0% 25%,#fff 0% 50%) 0 0/14px 14px"></button>
       <button data-bg="#ffffff" title="흰색" style="background:#fff"></button>
@@ -159,23 +222,23 @@ canvas.darkbg{background:#222}
       <button data-bg="#00b140" title="크로마 그린" style="background:#00b140"></button>
       <button data-bg="#0047bb" title="크로마 블루" style="background:#0047bb"></button>
     </div>
-    <h3>4. 저장 · 변환</h3>
     <label>크기 (가로 px, 비우면 원본)</label>
     <div class="row"><input type="text" id="outW" inputmode="numeric" placeholder="예: 1920"><span class="fix hint" id="sizeInfo"></span></div>
     <label>파일 형식</label>
     <select id="fmt"><option value="png">PNG (투명 유지)</option><option value="tga">TGA (투명 유지 · 방송 CG용)</option><option value="jpeg">JPG</option><option value="webp">WEBP</option></select>
     <button class="act big" id="btnSaveCut" style="margin-top:12px">💾 저장하기</button>
-    <h3>여러 장 AI 자동 누끼 · 하나하나 저장</h3>
     <p class="hint">파일을 여러 개 고르거나 웹페이지에서 가져온 이미지를 전부 AI 누끼 따서, 아래 목록에서 <b>한 장씩 따로 저장</b>하거나 전부 차례로 저장합니다.</p>
     <button class="act ghost big" id="btnBatch">파일 여러 개 골라 AI 누끼</button>
     <input type="file" id="fileBatch" accept="image/*,.tga" multiple hidden>
     <button class="act big" id="btnSaveAllCut" style="margin-top:8px" disabled>전부 하나하나 저장하기</button>
     <div class="queue" id="cutQueue"></div>
+    <button class="act ghost big" id="btnGoPassport">🪪 여권사진 만들기</button>
   </div>
   <div class="stage">
     <div class="bar"><span id="cutInfo">사진을 열어 주세요</span><span style="margin-left:auto" class="hint">체커무늬 = 투명</span></div>
     <canvas class="view" id="cvCut" width="960" height="540"></canvas>
   </div>
+  <div class="bottombar" id="bottomCut"><h3>기본 설정 (아래 메뉴)</h3><div class="cols"></div></div>
  </div>
 </section>
 
@@ -183,6 +246,7 @@ canvas.darkbg{background:#222}
 <section class="page" id="page-passport">
  <div class="layout">
   <div class="panel">
+    <button class="act ghost" id="btnBackCut">← 누끼 · 변환으로</button>
     <h3>1. 사진 열기</h3>
     <div class="drop" id="dropPass">사진 끌어다 놓기 / 눌러서 고르기</div>
     <input type="file" id="filePass" accept="image/*,.tga" hidden>
@@ -208,6 +272,7 @@ canvas.darkbg{background:#222}
     <div class="bar"><span>여권사진 미리보기 (35×45mm)</span></div>
     <canvas class="view" id="cvPass" width="413" height="531" style="width:min(413px,90%)"></canvas>
   </div>
+  <div class="bottombar" id="bottomPass"><h3>기본 설정 (아래 메뉴)</h3><div class="cols"></div></div>
  </div>
 </section>
 
@@ -263,6 +328,7 @@ canvas.darkbg{background:#222}
     <div class="bar"><span>뉴스자막 미리보기 · 1920×1080</span><span class="hint" style="margin-left:auto">체커무늬 = 투명 (영상 위에 얹는 CG)</span></div>
     <canvas class="view" id="cvNews" width="1920" height="1080"></canvas>
   </div>
+  <div class="bottombar" id="bottomNews"><h3>기본 설정 — 폰트 · 색상 · 글자 크기</h3><div class="cols"></div></div>
  </div>
 </section>
 
@@ -306,6 +372,7 @@ canvas.darkbg{background:#222}
     <div class="bar"><span>예능자막 미리보기 · 1920×1080</span><span class="hint" style="margin-left:auto">저장은 투명 배경</span></div>
     <canvas class="view darkbg" id="cvFun" width="1920" height="1080"></canvas>
   </div>
+  <div class="bottombar" id="bottomFun"><h3>기본 설정 — 폰트 · 색상 · 글자 크기</h3><div class="cols"></div></div>
  </div>
 </section>
 
@@ -345,26 +412,27 @@ canvas.darkbg{background:#222}
     <div class="bar"><span>썸네일 미리보기 · 1280×720 (유튜브)</span></div>
     <canvas class="view" id="cvThumb" width="1280" height="720"></canvas>
   </div>
+  <div class="bottombar" id="bottomThumb"><h3>기본 설정 — 폰트 · 색상 · 글자 크기</h3><div class="cols"></div></div>
  </div>
 </section>
-<!-- ============ 장면 ============ -->
-<section class="page" id="page-scenes">
- <div class="layout">
+<!-- ============ 방송송출 (장면 통합) ============ -->
+<section class="page" id="page-broadcast">
+ <div class="layout broadcast">
   <div class="panel">
     <h3>장면 목록 <span class="val" id="sceneCount">0 / 500장</span></h3>
-    <p class="hint">뉴스자막·예능자막·썸네일 탭에서 <b>[장면에 추가]</b>를 누르면 1장부터 500장까지 순서대로 쌓입니다. 장면을 누르면 그 탭으로 돌아가 <b>장마다 편집</b>할 수 있고, 고친 내용은 자동 저장됩니다.</p>
-    <div class="row">
+    <p class="hint">왼쪽 목록에서 장면을 고르면 <b>PVW(준비)</b>, TAKE를 누르면 <b>PGM(송출)</b>으로 나갑니다. <b>편집</b>을 누르면 그 장면을 고칠 수 있고 자동 저장됩니다. 뉴스·예능·썸네일 탭에서 [장면에 추가]로 1장부터 500장까지 쌓으세요.</p>
+    <div class="scenes" id="sceneList"></div>
+    <div class="row" style="margin-top:8px">
       <button class="act ghost" id="btnSceneDup">선택 장면 복제</button>
       <button class="act warn" id="btnSceneClear">전부 지우기</button>
     </div>
-    <h3>한꺼번에 내보내기</h3>
-    <label>파일 형식</label>
+    <h3>저장 목록 내보내기</h3>
+    <label>파일 형식 (PNG / TGA 선택)</label>
     <select id="sceneFmt"><option value="png">PNG (투명 유지)</option><option value="tga">TGA (투명 유지 · 방송 CG용)</option><option value="jpeg">JPG</option></select>
-    <button class="act big" id="btnSceneExport" style="margin-top:12px">📦 전부 내보내기 (ZIP, 001부터 순서대로)</button>
+    <button class="act big" id="btnSceneExport" style="margin-top:10px">📦 전부 내보내기 (ZIP, 001부터 순서대로)</button>
     <button class="act ghost big" id="btnSceneExportEach" style="margin-top:8px">하나하나 차례로 저장하기</button>
     <div class="progress" id="sceneProg"><i></i></div>
     <p class="hint" id="sceneStatus"></p>
-    <h3>장면 파일 저장 · 불러오기</h3>
     <div class="row">
       <button class="act ghost" id="btnSceneSaveFile">장면 목록 파일로 저장</button>
       <button class="act ghost" id="btnSceneLoadFile">파일에서 불러오기</button>
@@ -372,15 +440,35 @@ canvas.darkbg{background:#222}
     <input type="file" id="sceneFile" accept=".json,application/json" hidden>
   </div>
   <div class="stage">
-    <div class="bar"><span>장면 순서 (↑↓로 순서 바꾸기, 눌러서 편집)</span></div>
-    <div class="scenes" id="sceneList"></div>
+    <div class="bar"><span style="color:var(--green)">● PVW 준비</span><span id="cgPvwName"></span>
+      <span style="margin-left:auto;color:var(--red)">● PGM 송출</span><span id="cgPgmName">없음</span></div>
+    <canvas class="view" id="cvCgPvw" width="1920" height="1080"></canvas>
   </div>
- </div>
-</section>
-<!-- ============ 방송송출 (문자발생기) ============ -->
-<section class="page" id="page-cg">
- <div class="layout">
-  <div class="panel">
+  <div class="bottombar" id="bottomBroadcast">
+    <h3>방송송출 설정 · 로고 · 시계 · 스크롤</h3>
+    <div class="cols">
+      <div>
+        <label class="chk"><input type="checkbox" id="ovLogoOn" checked> 로고 표시 (GIF 움짤 가능)</label>
+        <input type="file" id="ovLogoFile" accept="image/gif,image/png,image/webp,image/jpeg" style="width:100%">
+        <div class="row"><div><label>로고 위치</label><select id="ovLogoPos"><option value="tr">오른쪽 위</option><option value="tl">왼쪽 위</option><option value="br">오른쪽 아래</option><option value="bl">왼쪽 아래</option></select></div>
+        <div><label>로고 크기 <span class="val" id="ovLogoSizeVal">180</span></label><input type="range" id="ovLogoSize" min="60" max="420" value="180"></div></div>
+        <p class="hint" id="ovLogoStatus">GIF를 넣으면 로고만 계속 돕니다.</p>
+      </div>
+      <div>
+        <label class="chk"><input type="checkbox" id="ovClockOn"> 방송사 시계 표시</label>
+        <label>시계 위치</label>
+        <select id="ovClockPos"><option value="tr">오른쪽 위</option><option value="tl">왼쪽 위</option><option value="br">오른쪽 아래</option></select>
+        <button class="act ghost" id="btnClockSync" style="margin-top:8px">네이버 시계 연동</button>
+        <p class="hint" id="clockStatus">네이버 서버 시간과 맞춰 표시합니다.</p>
+      </div>
+      <div>
+        <label class="chk"><input type="checkbox" id="ovTickerOn"> 하단 스크롤 흘리기</label>
+        <label>스크롤 글자</label>
+        <input type="text" id="ovTickerText" value="UBC 울산방송입니다. 시청해 주셔서 감사합니다.">
+        <label>스크롤 속도 <span class="val" id="ovTickerSpeedVal">5</span></label>
+        <input type="range" id="ovTickerSpeed" min="1" max="12" value="5">
+      </div>
+      <div id="cgSettingsBox">
     <h3>덱링크 출력 설정</h3>
     <p class="hint">장면 자막을 <b>Video(Fill)</b>와 <b>Key(알파)</b> 신호로 나눠 덱링크 SDI 두 포트로 내보냅니다. 스위처 DSK에 Fill/Key로 물리면 문자발생기로 쓸 수 있습니다. 덱링크 포함 ffmpeg와 Blackmagic Desktop Video가 필요합니다.</p>
     <label>ffmpeg 경로 (비우면 앱 폴더·PATH에서 찾음)</label>
@@ -424,12 +512,7 @@ canvas.darkbg{background:#222}
     </div>
     <p class="hint">아래 장면 목록에서 고른 장면이 <b>PVW(준비)</b>, TAKE를 누르면 <b>PGM(송출)</b>으로 나갑니다. 장면이 없으면 뉴스·예능 탭에서 [장면에 추가]부터 하세요.</p>
   </div>
-  <div class="stage">
-    <div class="bar"><span style="color:var(--green)">● PVW 준비</span><span id="cgPvwName"></span>
-      <span style="margin-left:auto;color:var(--red)">● PGM 송출</span><span id="cgPgmName">없음</span></div>
-    <canvas class="view" id="cvCgPvw" width="1920" height="1080"></canvas>
-    <div class="bar"><span>장면 고르기 (눌러서 PVW, TAKE로 송출)</span></div>
-    <div class="scenes" id="cgSceneList"></div>
+    </div>
   </div>
  </div>
 </section>
@@ -448,7 +531,23 @@ canvas.darkbg{background:#222}
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2600);}
-function download(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
+async function download(blob,name){
+  // 저장 경로가 보이면 그 폴더에 바로 저장하고 전체 경로를 알려 준다.
+  const dirEl=document.getElementById("saveDir");
+  const dir=dirEl?dirEl.value.trim():"";
+  try{
+    const r=await fetch("/api/save?name="+encodeURIComponent(name)+"&dir="+encodeURIComponent(dir),
+      {method:"POST",headers:{"Content-Type":"application/octet-stream"},body:blob});
+    const d=await r.json();
+    if(d.ok){toast("저장했습니다: "+d.path);return d.path;}
+    throw new Error(d.message||"저장 실패");
+  }catch(err){
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    toast("브라우저 다운로드 폴더에 저장했습니다: "+name);
+    return name;
+  }
+}
 function baseName(name){return (name||"image").replace(/\.[^.]+$/,"")||"image";}
 
 /* CORE START - 순수 함수 (테스트 대상) */
@@ -559,6 +658,14 @@ function applyMask(data,mask,sens){
   return data;
 }
 function sigmoid(v){return 1/(1+Math.exp(-v));}
+/* 영역 누끼: mask(0~255) 안쪽만 남기거나(keep) 안쪽을 지운다(erase). */
+function applyRegionMask(data,mask,mode){
+  for(let i=0;i<mask.length;i++){
+    const m=mask[i]/255;
+    data[i*4+3]=Math.round(data[i*4+3]*(mode==="keep"?m:1-m));
+  }
+  return data;
+}
 /* ZIP (무압축 store) 만들기 — 장면 한꺼번에 내보내기용 */
 const CRC_TABLE=(()=>{const t=new Uint32Array(256);
   for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}
