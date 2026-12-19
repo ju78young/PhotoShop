@@ -152,13 +152,61 @@ button.big{font-size:16px;padding:11px}
 .stage{padding:8px}
 #btnCgTake{padding:14px!important}
 @media(max-height:820px){:root{--bottomh:220px}.layout.broadcast{grid-template-rows:minmax(0,1fr) 252px}}
+
+/* v1.4.0 장면 플레이리스트: 썸네일 목록 + PVW/PGM 모니터 (Play-Recoder 방식) */
+.layout.broadcast{grid-template-columns:440px minmax(0,1fr)}
+body[data-monitor="qhd"] .layout.broadcast{grid-template-columns:520px minmax(0,1fr)}
+.layout.broadcast>.panel{display:flex;flex-direction:column}
+.scenes{gap:8px}
+.scene{display:block;padding:8px;cursor:pointer}
+.scene .srow{display:flex;gap:10px;align-items:center}
+.scene img.thumb{width:128px;height:72px;flex:0 0 auto;object-fit:cover;border-radius:8px;border:2px solid var(--line);background:#1b2740}
+.scene .sinfo{flex:1;min-width:0}
+.scene .stitle{font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scene .skind{color:var(--muted);font-size:12.5px;font-weight:700;margin-top:3px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.scene .sbtns{display:flex;gap:6px;margin-top:8px}
+.scene .sbtns button{flex:1;padding:7px 4px;font-size:13px}
+.scene .sbtns button.play{background:var(--red);border-color:var(--red);color:#fff;flex:1.4}
+.scene.on{border-color:var(--green);background:#e9f7f1;box-shadow:inset 0 0 0 1px var(--green)}
+.scene.pgmrow{border-color:var(--red);background:#fdecea;box-shadow:inset 0 0 0 1px var(--red)}
+.scene.on.pgmrow{box-shadow:inset 0 0 0 1px var(--red),inset 6px 0 0 var(--green)}
+.badge{font-size:11.5px;font-weight:900;padding:2px 8px;border-radius:99px;color:#fff}
+.badge.pvw{background:var(--green)}.badge.pgm{background:var(--red)}
+.monitors{display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1 1 auto;min-height:0}
+.monitor{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
+.monitor .mbar{display:flex;gap:8px;align-items:center;font-weight:900;font-size:15px;white-space:nowrap;overflow:hidden}
+.monitor .mbar .mname{color:var(--muted);font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.monitor.pvw .mbar{color:var(--green)}.monitor.pgm .mbar{color:var(--red)}
+.monitor canvas.view{border:3px solid var(--line);width:100%}
+.monitor.pvw canvas.view{border-color:var(--green)}
+.monitor.pgm canvas.view{border-color:var(--red)}
+.takerow{display:flex;gap:10px;align-items:stretch;flex:0 0 auto}
+.takerow #btnCgTake{flex:2}
+.takerow button{flex:1}
+
+/* 좌측 플레이리스트 · 우측 작업창 · 3단(아래) 기본 설정, 경계 끌어서 간격 조절 */
+:root{--playlistw:440px;--bcast-bottomh:322px}
+body[data-monitor="qhd"]{--playlistw:520px;--bcast-bottomh:330px}
+.layout{position:relative}
+.layout.broadcast{grid-template-columns:var(--playlistw) minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--bcast-bottomh)}
+.layout>.bottombar{grid-row:2}
+.split-v,.split-h{position:absolute;z-index:6;background:transparent}
+.split-v{top:0;bottom:0;width:12px;margin-left:-6px;cursor:col-resize}
+.split-h{left:0;right:0;height:12px;margin-top:-6px;cursor:row-resize}
+.split-v::after,.split-h::after{content:"";position:absolute;background:#b9c9de;border-radius:99px;opacity:0;transition:opacity .15s}
+.split-v::after{left:5px;top:12%;bottom:12%;width:3px}
+.split-h::after{top:5px;left:12%;right:12%;height:3px}
+.split-v:hover::after,.split-h:hover::after,.split-v.drag::after,.split-h.drag::after{opacity:1;background:var(--blue)}
+#bottomBroadcast .cols{grid-template-columns:1fr 1fr 1fr 1.15fr 1.7fr}
+#cgSettingsBox .cgcols{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+@media(max-height:820px){:root{--bcast-bottomh:252px}}
 </style>
 </head>
 <body>
 <header>
   <div class="logo">Photo<b>Shop</b></div>
   <div class="sub">누끼 · 변환 · 방송 자막</div><label style="margin:0">모니터 <select id="monitorPreset" style="width:auto;padding:7px" title="화면 크기에 맞게 작업창과 메뉴 크기를 조절합니다"><option value="auto">자동 맞춤</option><option value="fhd">1920×1080</option><option value="qhd">QHD 2560×1440</option><option value="small">1366×768</option></select></label>
-  <div class="maker"><label style="margin:0" title="저장한 파일이 들어가는 폴더입니다">저장 경로 <input type="text" id="saveDir" style="width:300px;padding:7px" placeholder="저장 폴더 경로"></label><button id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button> 제작: Jang Juyoung · <span id="verNow">v1.3.0</span><button id="btnShortcut" title="바탕화면에 PhotoShop 바로가기를 만듭니다">바로가기 만들기</button><button id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker"><label style="margin:0" title="저장한 파일이 들어가는 폴더입니다">저장 경로 <input type="text" id="saveDir" style="width:300px;padding:7px" placeholder="저장 폴더 경로"></label><button id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button> 제작: Jang Juyoung · <span id="verNow">v1.4.0</span><button id="btnShortcut" title="바탕화면에 PhotoShop 바로가기를 만듭니다">바로가기 만들기</button><button id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
@@ -175,7 +223,7 @@ button.big{font-size:16px;padding:11px}
   <button data-page="news">📰 뉴스자막</button>
   <button data-page="fun">🎉 예능자막</button>
   <button data-page="thumb">🖼 썸네일</button>
-  <button data-page="broadcast">📡 방송송출 (장면 최대 500장)</button>
+  <button data-page="broadcast">📡 방송송출</button>
 </nav>
 <main>
 
@@ -419,33 +467,33 @@ button.big{font-size:16px;padding:11px}
 <section class="page" id="page-broadcast">
  <div class="layout broadcast">
   <div class="panel">
-    <h3>장면 목록 <span class="val" id="sceneCount">0 / 500장</span></h3>
-    <p class="hint">왼쪽 목록에서 장면을 고르면 <b>PVW(준비)</b>, TAKE를 누르면 <b>PGM(송출)</b>으로 나갑니다. <b>편집</b>을 누르면 그 장면을 고칠 수 있고 자동 저장됩니다. 뉴스·예능·썸네일 탭에서 [장면에 추가]로 1장부터 500장까지 쌓으세요.</p>
+    <h3>장면 플레이리스트 <span class="val" id="sceneCount">0장</span></h3>
+    <p class="hint" style="display:block">장면을 누르면 <b>PVW 스탠바이</b>, <b>TAKE</b>를 누르면 <b>PGM 송출</b>되고 다음 장면이 자동으로 스탠바이됩니다. <b>▶ 송출</b>은 그 장면을 바로 내보냅니다.</p>
     <div class="scenes" id="sceneList"></div>
     <div class="row" style="margin-top:8px">
       <button class="act ghost" id="btnSceneDup">선택 장면 복제</button>
       <button class="act warn" id="btnSceneClear">전부 지우기</button>
     </div>
-    <h3>저장 목록 내보내기</h3>
-    <label>파일 형식 (PNG / TGA 선택)</label>
-    <select id="sceneFmt"><option value="png">PNG (투명 유지)</option><option value="tga">TGA (투명 유지 · 방송 CG용)</option><option value="jpeg">JPG</option></select>
-    <button class="act big" id="btnSceneExport" style="margin-top:10px">📦 전부 내보내기 (ZIP, 001부터 순서대로)</button>
-    <button class="act ghost big" id="btnSceneExportEach" style="margin-top:8px">하나하나 차례로 저장하기</button>
-    <div class="progress" id="sceneProg"><i></i></div>
-    <p class="hint" id="sceneStatus"></p>
-    <div class="row">
-      <button class="act ghost" id="btnSceneSaveFile">장면 목록 파일로 저장</button>
-      <button class="act ghost" id="btnSceneLoadFile">파일에서 불러오기</button>
-    </div>
-    <input type="file" id="sceneFile" accept=".json,application/json" hidden>
   </div>
   <div class="stage">
-    <div class="bar"><span style="color:var(--green)">● PVW 준비</span><span id="cgPvwName"></span>
-      <span style="margin-left:auto;color:var(--red)">● PGM 송출</span><span id="cgPgmName">없음</span></div>
-    <canvas class="view" id="cvCgPvw" width="1920" height="1080"></canvas>
+    <div class="monitors">
+      <div class="monitor pvw">
+        <div class="mbar">● PVW 스탠바이 <span class="mname" id="cgPvwName"></span></div>
+        <canvas class="view" id="cvCgPvw" width="1920" height="1080"></canvas>
+      </div>
+      <div class="monitor pgm">
+        <div class="mbar">● PGM 송출 <span class="mname" id="cgPgmName">없음</span></div>
+        <canvas class="view" id="cvCgPgm" width="1920" height="1080"></canvas>
+      </div>
+    </div>
+    <div class="takerow">
+      <button class="act big" id="btnCgTake" style="font-size:24px">TAKE (스페이스바)</button>
+      <button class="act ghost big" id="btnCgNext">다음 장면 TAKE</button>
+      <button class="act ghost big" id="btnCgClear">화면 비우기 (투명)</button>
+    </div>
   </div>
   <div class="bottombar" id="bottomBroadcast">
-    <h3>방송송출 설정 · 로고 · 시계 · 스크롤</h3>
+    <h3>기본 설정 · 로고 · 시계 · 스크롤 · 내보내기 · 덱링크 <span class="hint" style="display:inline">(경계를 끌면 간격 조절, 두 번 누르면 기본값)</span></h3>
     <div class="cols">
       <div>
         <label class="chk"><input type="checkbox" id="ovLogoOn" checked> 로고 표시 (GIF 움짤 가능)</label>
@@ -468,49 +516,58 @@ button.big{font-size:16px;padding:11px}
         <label>스크롤 속도 <span class="val" id="ovTickerSpeedVal">5</span></label>
         <input type="range" id="ovTickerSpeed" min="1" max="12" value="5">
       </div>
+      <div>
+        <h3>저장 목록 내보내기</h3>
+        <label>파일 형식 (PNG / TGA 선택)</label>
+        <select id="sceneFmt"><option value="png">PNG (투명 유지)</option><option value="tga">TGA (투명 유지 · 방송 CG용)</option><option value="jpeg">JPG</option></select>
+        <button class="act big" id="btnSceneExport" style="margin-top:8px">📦 전부 내보내기 (ZIP, 001부터)</button>
+        <button class="act ghost big" id="btnSceneExportEach" style="margin-top:6px">하나하나 차례로 저장하기</button>
+        <div class="progress" id="sceneProg"><i></i></div>
+        <p class="hint" id="sceneStatus"></p>
+        <div class="row">
+          <button class="act ghost" id="btnSceneSaveFile">목록 파일 저장</button>
+          <button class="act ghost" id="btnSceneLoadFile">파일에서 불러오기</button>
+        </div>
+        <input type="file" id="sceneFile" accept=".json,application/json" hidden>
+      </div>
       <div id="cgSettingsBox">
     <h3>덱링크 출력 설정</h3>
-    <p class="hint">장면 자막을 <b>Video(Fill)</b>와 <b>Key(알파)</b> 신호로 나눠 덱링크 SDI 두 포트로 내보냅니다. 스위처 DSK에 Fill/Key로 물리면 문자발생기로 쓸 수 있습니다. 덱링크 포함 ffmpeg와 Blackmagic Desktop Video가 필요합니다.</p>
+    <div class="cgcols"><div>
     <label>ffmpeg 경로 (비우면 앱 폴더·PATH에서 찾음)</label>
     <input type="text" id="cgFfmpeg" placeholder="예: C:\ffmpeg\bin\ffmpeg.exe">
     <button class="act ghost big" id="btnCgDevices" style="margin-top:8px">덱링크 장치 찾기</button>
-    <label>Fill 포트 (Video)</label>
-    <input type="text" id="cgFill" list="cgDeviceList" placeholder="예: DeckLink Duo (1)">
-    <label>Key 포트 (Key)</label>
-    <input type="text" id="cgKey" list="cgDeviceList" placeholder="예: DeckLink Duo (2)">
+    <div class="row"><div><label>Fill 포트 (Video)</label>
+    <input type="text" id="cgFill" list="cgDeviceList" placeholder="예: DeckLink Duo (1)"></div>
+    <div><label>Key 포트 (Key)</label>
+    <input type="text" id="cgKey" list="cgDeviceList" placeholder="예: DeckLink Duo (2)"></div></div>
     <datalist id="cgDeviceList"></datalist>
-    <label>방송 포맷</label>
+    </div><div>
+    <div class="row"><div><label>방송 포맷</label>
     <select id="cgFormat">
       <option value="1080i59.94">1080i59.94 (방송 표준)</option>
       <option value="1080p29.97">1080p29.97</option>
       <option value="1080p59.94">1080p59.94</option>
       <option value="720p59.94">720p59.94</option>
-    </select>
-    <label>Fill 방식</label>
+    </select></div>
+    <div><label>Fill 방식</label>
     <select id="cgShaped">
       <option value="shaped">Shaped (프리멀티플라이 · 기본)</option>
       <option value="straight">Straight (원본 색 그대로)</option>
-    </select>
-    <label class="chk"><input type="checkbox" id="cgInvert"> Key 반전 (스위처 설정에 따라)</label>
-    <div class="row">
-      <button class="act" id="btnCgStart">📡 송출 켜기</button>
-      <button class="act warn" id="btnCgStop">송출 끄기</button>
-    </div>
-    <p class="hint" id="cgStatus">송출 꺼짐</p>
-    <h3>TAKE</h3>
-    <label>전환</label>
+    </select></div></div>
+    <div class="row"><div><label>TAKE 전환</label>
     <select id="cgFade">
       <option value="0">컷 (즉시)</option>
       <option value="300">페이드 0.3초</option>
       <option value="500" selected>페이드 0.5초</option>
       <option value="1000">페이드 1초</option>
-    </select>
-    <button class="act big" id="btnCgTake" style="margin-top:10px;font-size:22px;padding:20px">TAKE (스페이스바)</button>
+    </select></div>
+    <label class="chk" style="align-self:end"><input type="checkbox" id="cgInvert"> Key 반전</label></div>
     <div class="row" style="margin-top:8px">
-      <button class="act ghost" id="btnCgNext">다음 장면 TAKE</button>
-      <button class="act ghost" id="btnCgClear">화면 비우기 (투명)</button>
+      <button class="act" id="btnCgStart">📡 송출 켜기</button>
+      <button class="act warn" id="btnCgStop">송출 끄기</button>
     </div>
-    <p class="hint">아래 장면 목록에서 고른 장면이 <b>PVW(준비)</b>, TAKE를 누르면 <b>PGM(송출)</b>으로 나갑니다. 장면이 없으면 뉴스·예능 탭에서 [장면에 추가]부터 하세요.</p>
+    <p class="hint" id="cgStatus">송출 꺼짐</p>
+    </div></div>
   </div>
     </div>
   </div>

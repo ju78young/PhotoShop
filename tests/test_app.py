@@ -222,8 +222,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.3.0", html)
-        self.assertEqual(server.VERSION, "1.3.0")
+        self.assertIn("v1.4.0", html)
+        self.assertEqual(server.VERSION, "1.4.0")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -279,11 +279,28 @@ class TestAiAndScenesStatic(unittest.TestCase):
             self.assertTrue((ROOT / "static" / "fonts" / font).stat().st_size > 50000)
         self.assertTrue((ROOT / "static" / "fonts" / "OFL.txt").exists())
 
-    def test_scenes_500_and_export(self):
+    def test_scene_playlist_thumbnails_and_export(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
-        self.assertIn("최대 500장", html)
+        # 최대 장수 표기는 화면에 없어야 한다 (내부 상한만 유지)
+        self.assertNotIn("최대 500장", html)
+        self.assertNotIn("500장까지", html)
+        self.assertNotIn("최대 500장", js)
         self.assertIn("SCENE_MAX=500", js)
+        # Play-Recoder식 썸네일 플레이리스트 + PVW/PGM 모니터
+        self.assertIn("장면 플레이리스트", html)
+        self.assertIn('id="cvCgPvw"', html)
+        self.assertIn('id="cvCgPgm"', html)
+        self.assertIn("PVW 스탠바이", html)
+        self.assertIn("PGM 송출", html)
+        for token in ["sceneThumb", "sceneThumbCache", "takeScene",
+                      "▶ 송출", "PGM 송출 중", "drawCgPgm",
+                      "state.cgPreview=target+1",
+                      # 좌측 플레이리스트·우측 작업창·3단 기본 설정, 간격 조절
+                      "layoutSplitters", "split-v", "split-h",
+                      "photoshop-layout-size", "--playlistw", "--bcast-bottomh"]:
+            self.assertIn(token, js)
+        self.assertIn("기본 설정 · 로고 · 시계 · 스크롤 · 내보내기 · 덱링크", html)
         self.assertIn("makeZip", js)
         self.assertIn("장면에 추가", html)
         self.assertIn("내 템플릿으로 저장", html)
