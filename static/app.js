@@ -96,6 +96,7 @@ $("btnBackCut").addEventListener("click",()=>showPage("cut"));
       const br=bottom.getBoundingClientRect();
       sh.style.top=(br.top-lr.top-5)+"px";
       sh.style.left=(br.left-lr.left)+"px";
+      sh.style.width=br.width+"px";sh.style.right="auto";
     }
   }
   document.querySelectorAll(".layout").forEach(layout=>{
@@ -1006,8 +1007,93 @@ function sceneThumb(scene){
 if(document.fonts&&document.fonts.ready){
   document.fonts.ready.then(()=>{sceneThumbCache.clear();renderScenes();});
 }
+/* 목록 최소 20줄: 목록 높이에 맞춰 한 줄 높이를 조절한다 (22~40px) */
+function fitSceneRows(){
+  const box=$("sceneList");
+  if(!box||!box.clientHeight)return;
+  const h=Math.max(22,Math.min(40,Math.floor((box.clientHeight-2*19)/20)));
+  box.style.setProperty("--scene-row-h",h+"px");
+  box.classList.toggle("compact",h<30);
+  const lh=$("lhThumb");
+  if(lh)lh.style.width=((h-8)*16/9)+"px";
+}
+if(window.ResizeObserver)new ResizeObserver(()=>fitSceneRows()).observe($("sceneList"));
+window.addEventListener("resize",fitSceneRows);
+
+/* ---------- 급한 수정: 방송송출 화면에서 선택 장면을 바로 고친다 ---------- */
+const QUICK_FIELDS={
+  news:[["nLabel","라벨",0.55],["nTitle","제목",2.2],["nSub","부제",1.5],
+        ["nName","이름",0.8],["nRole","직함",0.8]],
+  fun:[["fText","자막 글자",1]],
+  thumb:[["tTitle","큰 제목",2.4],["tBadge","배지",0.8]],
+};
+let quickBuiltFor="";
+function ensureQuickLoaded(i){
+  if(state.quickLoaded===i||!state.scenes[i])return;
+  state.editingScene=-1;              // 불러오는 동안 자동저장 리스너가 끼지 않게
+  applyScene(state.scenes[i]);
+  state.editingScene=i;state.quickLoaded=i;
+}
+let quickTimer=null;
+function quickInput(e){
+  const i=state.cgCursor,scene=state.scenes[i];
+  if(!scene)return;
+  ensureQuickLoaded(i);
+  scene.fields[e.target.dataset.field]=e.target.value;
+  persistScenes();
+  const ed=$(e.target.dataset.field);
+  if(ed&&ed.type!=="checkbox")ed.value=e.target.value;
+  $("quickName").textContent=(i+1)+"번 · "+sceneTitle(scene);
+  drawCgPvw();                        // PVW/PGM에 입력 즉시 반영
+  clearTimeout(quickTimer);
+  quickTimer=setTimeout(()=>{
+    renderScenes();
+    if(state.cgRunning&&state.cgPgm===i&&state.scenes[i])
+      sendCgFrame(composeBroadcast(state.scenes[i]),0).then(cgStatusText).catch(()=>{});
+  },180);
+}
+function renderQuickEdit(){
+  const box=$("quickFields");if(!box)return;
+  const i=state.cgCursor||0,scene=state.scenes[i];
+  $("quickName").textContent=scene?(i+1)+"번 · "+sceneTitle(scene):"선택 장면 없음";
+  const key=scene?i+":"+scene.type:"";
+  if(key===quickBuiltFor&&box.children.length){
+    box.querySelectorAll("[data-field]").forEach(el=>{
+      if(document.activeElement!==el)el.value=scene.fields[el.dataset.field]||"";
+    });
+    return;
+  }
+  quickBuiltFor=key;box.innerHTML="";
+  if(!scene){
+    box.style.gridTemplateColumns="1fr";
+    box.innerHTML='<p class="hint" style="display:block;margin:4px 0">장면을 추가하면 여기서 바로 고칠 수 있습니다.</p>';
+    return;
+  }
+  const defs=QUICK_FIELDS[scene.type];
+  box.style.gridTemplateColumns=defs.map(d=>d[2]+"fr").join(" ");
+  for(const [field,label] of defs){
+    const wrap=document.createElement("div");wrap.className="qfield";
+    const lab=document.createElement("label");lab.textContent=label;
+    const el=document.createElement(
+      ["nTitle","fText","tTitle"].includes(field)?"textarea":"input");
+    if(el.tagName==="INPUT")el.type="text";
+    el.id="q-"+field;el.dataset.field=field;
+    el.value=scene.fields[field]||"";
+    el.addEventListener("focus",()=>ensureQuickLoaded(i));
+    el.addEventListener("input",quickInput);
+    wrap.append(lab,el);box.appendChild(wrap);
+  }
+}
+function standbyScene(i,announce){
+  if(!state.scenes[i])return;
+  state.cgCursor=i;state.cgPreview=i;
+  renderScenes();drawCgPvw();
+  if(announce)toast("스탠바이 — "+(i+1)+"번 장면 PVW (스페이스바를 누르면 TAKE 송출)");
+}
 function renderScenes(){
+  fitSceneRows();
   $("sceneCount").textContent=state.scenes.length+"장";
+  if(typeof renderQuickEdit==="function")renderQuickEdit();
   if(typeof renderCgScenes==="function")renderCgScenes();
   const box=$("sceneList");box.innerHTML="";
   if(!state.scenes.length){
@@ -1015,10 +1101,10 @@ function renderScenes(){
     return;
   }
   state.scenes.forEach((scene,i)=>{
-    const isPvw=i===state.cgPreview,isPgm=i===state.cgPgm;
+    const isPvw=i===state.cgPreview,isPgm=i===state.cgPgm,isCursor=i===(state.cgCursor||0);
     const row=document.createElement("div");
-    row.className="scene"+(isPvw?" on":"")+(isPgm?" pgmrow":"");
-    row.title="누르면 PVW 스탠바이, 두 번 누르면 바로 송출";
+    row.className="scene"+(isPvw?" on":"")+(isPgm?" pgmrow":"")+(isCursor?" cursor":"");
+    row.title="누르면 PVW 스탠바이, 두 번 누르면 바로 송출 (↑↓ 선택 · 엔터 스탠바이 · 스페이스바 TAKE)";
     const srow=document.createElement("div");srow.className="srow";
     const num=document.createElement("b");num.textContent=String(i+1).padStart(3,"0");
     const img=document.createElement("img");img.className="thumb";img.alt="";
@@ -1027,45 +1113,45 @@ function renderScenes(){
     const title=document.createElement("div");title.className="stitle";
     title.textContent=sceneTitle(scene);
     const kind=document.createElement("div");kind.className="skind";
-    kind.append(document.createTextNode(SCENE_DEFS[scene.type].label));
+    const kindLabel=document.createElement("span");kindLabel.className="kindlabel";
+    kindLabel.textContent=SCENE_DEFS[scene.type].label+
+      (scene.cue?" · "+scene.cue:"");kind.appendChild(kindLabel);
     if(isPgm){const b=document.createElement("span");b.className="badge pgm";b.textContent="● PGM 송출 중";kind.appendChild(b);}
     if(isPvw){const b=document.createElement("span");b.className="badge pvw";b.textContent="PVW 스탠바이";kind.appendChild(b);}
     info.append(title,kind);
     srow.append(num,img,info);
     const btns=document.createElement("div");btns.className="sbtns";
-    for(const [label,cls,fn] of [["▶ 송출","play",()=>takeScene(i)],
-        ["편집","",()=>editScene(i)],["↑","",()=>moveScene(i,-1)],
-        ["↓","",()=>moveScene(i,1)],["복제","",()=>dupScene(i)],
-        ["삭제","",()=>delScene(i)]]){
-      const b=document.createElement("button");b.textContent=label;
+    for(const [label,cls,fn,tip] of [["▶ 송출","play",()=>takeScene(i),"이 장면 바로 송출"],
+        ["✎","",()=>editScene(i),"편집 탭에서 자세히 편집"]]){
+      const b=document.createElement("button");b.textContent=label;b.title=tip;
       if(cls)b.className=cls;
       b.addEventListener("click",e=>{e.stopPropagation();fn();});
       btns.appendChild(b);
     }
-    row.append(srow,btns);
-    row.addEventListener("click",()=>{
-      state.cgPreview=i;state.editingScene=i;renderScenes();drawCgPvw();
-    });
+    srow.appendChild(btns);
+    row.appendChild(srow);
+    row.addEventListener("click",()=>standbyScene(i,false));
     row.addEventListener("dblclick",()=>takeScene(i));
     box.appendChild(row);
-    if(isPvw)row.scrollIntoView({block:"nearest"});
+    if(isCursor)row.scrollIntoView({block:"nearest"});
   });
 }
 function takeScene(i){
-  state.cgPreview=i;renderScenes();drawCgPvw();cgTake();
+  state.cgCursor=i;state.cgPreview=i;renderScenes();drawCgPvw();cgTake();
 }
 function moveScene(i,dir){
   const j=i+dir;if(j<0||j>=state.scenes.length)return;
   [state.scenes[i],state.scenes[j]]=[state.scenes[j],state.scenes[i]];
-  for(const k of ["editingScene","cgPreview","cgPgm"]){
+  for(const k of ["editingScene","cgPreview","cgPgm","cgCursor"]){
     if(state[k]===i)state[k]=j;else if(state[k]===j)state[k]=i;
   }
+  state.quickLoaded=-1;
   persistScenes();renderScenes();drawCgPvw();
 }
 function dupScene(i){
   if(state.scenes.length>=SCENE_MAX){toast("장면을 더 추가할 수 없습니다");return;}
   state.scenes.splice(i+1,0,JSON.parse(JSON.stringify(state.scenes[i])));
-  for(const k of ["cgPreview","cgPgm"])if(state[k]>i)state[k]++;
+  for(const k of ["cgPreview","cgPgm","cgCursor"])if(state[k]>i)state[k]++;
   persistScenes();renderScenes();drawCgPvw();
 }
 function delScene(i){
@@ -1074,7 +1160,10 @@ function delScene(i){
   else if(state.editingScene>i)state.editingScene--;
   if(state.cgPgm===i)state.cgPgm=-1;else if(state.cgPgm>i)state.cgPgm--;
   if(state.cgPreview>i)state.cgPreview--;
+  if(state.cgCursor>i)state.cgCursor--;
   state.cgPreview=Math.max(0,Math.min(state.cgPreview,state.scenes.length-1));
+  state.cgCursor=Math.max(0,Math.min(state.cgCursor||0,state.scenes.length-1));
+  state.quickLoaded=-1;
   persistScenes();renderScenes();drawCgPvw();
 }
 function applyScene(scene){
@@ -1086,7 +1175,8 @@ function applyScene(scene){
 }
 function editScene(i){
   const scene=state.scenes[i];if(!scene)return;
-  state.editingScene=i;applyScene(scene);
+  state.cgCursor=i;state.editingScene=-1;applyScene(scene);
+  state.editingScene=i;state.quickLoaded=i;
   document.querySelector('#tabs button[data-page="'+SCENE_DEFS[scene.type].tab+'"]').click();
   renderScenes();
   toast((i+1)+"번 장면 편집 중 — 고치면 자동 저장됩니다");
@@ -1095,6 +1185,7 @@ function addScene(type){
   if(state.scenes.length>=SCENE_MAX){toast("장면을 더 추가할 수 없습니다");return;}
   state.scenes.push(snapshotScene(type));
   state.editingScene=state.scenes.length-1;
+  state.cgCursor=state.scenes.length-1;state.quickLoaded=state.cgCursor;
   persistScenes();renderScenes();
   toast("장면 "+state.scenes.length+"장째 추가했습니다");
 }
@@ -1102,12 +1193,17 @@ $("btnNewsScene").addEventListener("click",()=>addScene("news"));
 $("btnFunScene").addEventListener("click",()=>addScene("fun"));
 $("btnThumbScene").addEventListener("click",()=>addScene("thumb"));
 $("btnSceneDup").addEventListener("click",()=>{
-  if(state.editingScene<0){toast("복제할 장면을 먼저 고르세요");return;}dupScene(state.editingScene);
+  if(!state.scenes.length){toast("복제할 장면이 없습니다");return;}dupScene(state.cgCursor||0);
+});
+$("btnSceneUp").addEventListener("click",()=>moveScene(state.cgCursor||0,-1));
+$("btnSceneDown").addEventListener("click",()=>moveScene(state.cgCursor||0,1));
+$("btnSceneDel").addEventListener("click",()=>{
+  if(state.scenes.length)delScene(state.cgCursor||0);
 });
 $("btnSceneClear").addEventListener("click",()=>{
   if(!state.scenes.length)return;
   if(!confirm("장면 "+state.scenes.length+"장을 전부 지울까요?"))return;
-  state.scenes=[];state.editingScene=-1;state.cgPreview=0;state.cgPgm=-1;persistScenes();renderScenes();drawCgPvw();
+  state.scenes=[];state.editingScene=-1;state.cgPreview=0;state.cgPgm=-1;state.cgCursor=0;state.quickLoaded=-1;persistScenes();renderScenes();drawCgPvw();
 });
 /* 편집 중인 장면은 입력할 때마다 자동 저장 */
 document.addEventListener("input",e=>{
@@ -1170,17 +1266,56 @@ $("sceneFile").addEventListener("change",async e=>{
     const data=JSON.parse(await f.text());
     const scenes=(data.scenes||data).filter(s=>s&&SCENE_DEFS[s.type]).slice(0,SCENE_MAX);
     if(!scenes.length)throw new Error("장면이 없습니다");
-    state.scenes=scenes;state.editingScene=-1;state.cgPreview=0;state.cgPgm=-1;persistScenes();renderScenes();drawCgPvw();
+    state.scenes=scenes;state.editingScene=-1;state.cgPreview=0;state.cgPgm=-1;state.cgCursor=0;state.quickLoaded=-1;persistScenes();renderScenes();drawCgPvw();
     toast("장면 "+scenes.length+"장을 불러왔습니다");
   }catch(err){toast("불러오기 실패: "+err.message);}
 });
 state.scenes=loadStore("photoshop-scenes",[]).filter(s=>s&&SCENE_DEFS[s.type]).slice(0,SCENE_MAX);
 renderScenes();
 
+/* ---------- 자막 불러오기 (파이널컷 프로 · 프리미어) ----------
+   SRT/VTT/FCPXML/프리미어 XML의 자막을 페이지 목록 뒤에 이어 붙인다.
+   글자와 시간만 가져오고, 모양은 지금 고른 뉴스/예능 템플릿을 쓴다.
+   (모션 템플릿 .mogrt 등의 디자인 자체는 재현할 수 없다.) */
+$("btnCaptionImport").addEventListener("click",()=>$("captionFile").click());
+$("captionFile").addEventListener("change",async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    const buf=await f.arrayBuffer();
+    let text=new TextDecoder("utf-8").decode(buf);
+    if((text.match(/�/g)||[]).length>3)
+      text=new TextDecoder("euc-kr").decode(buf);
+    const cues=parseCaptionFile(f.name,text);
+    if(!cues.length)throw new Error(
+      "자막을 찾지 못했습니다. SRT·VTT·FCPXML·프리미어 XML 파일인지 확인하세요");
+    const type=$("captionStyle").value==="fun"?"fun":"news";
+    const room=SCENE_MAX-state.scenes.length;
+    if(room<=0){toast("장면을 더 추가할 수 없습니다");return;}
+    const first=state.scenes.length;
+    for(const cue of cues.slice(0,room)){
+      const scene=snapshotScene(type);
+      const lines=cue.text.split("\n");
+      if(type==="news"){
+        scene.fields.nTitle=lines[0]||"";
+        scene.fields.nSub=lines.slice(1).join(" ")||"";
+      }else scene.fields.fText=cue.text;
+      const t0=formatCueTime(cue.start),t1=formatCueTime(cue.end);
+      if(t0)scene.cue=t0+(t1?"→"+t1:"");
+      state.scenes.push(scene);
+    }
+    persistScenes();
+    standbyScene(first,false);
+    toast("자막 "+Math.min(cues.length,room)+"개를 페이지 목록에 넣었습니다"+
+      (cues.length>room?" (목록이 가득 차 나머지는 제외)":"")+
+      " — 엔터 스탠바이, 스페이스바 TAKE");
+  }catch(err){toast("자막 불러오기 실패: "+err.message);}
+});
+
 
 
 /* ---------- 방송송출 (덱링크 Fill/Key 문자발생기) ---------- */
-state.cgPreview=0;state.cgPgm=-1;state.cgRunning=false;
+state.cgPreview=0;state.cgPgm=-1;state.cgRunning=false;state.cgCursor=0;state.quickLoaded=-1;
+$("sceneList").tabIndex=-1;
 function renderCgScenes(){
   const pv=state.scenes[state.cgPreview];
   const pvw=$("cgPvwName"),pgm=$("cgPgmName");
@@ -1369,6 +1504,9 @@ async function cgPost(path,body){
 }
 function cgStatusText(d){
   state.cgRunning=!!d.running;
+  const lamp=$("cgOnAir");
+  if(lamp){lamp.textContent=d.running?"● ON AIR 송출 중":"송출 꺼짐";
+    lamp.classList.toggle("live",!!d.running);}
   $("cgStatus").textContent=d.running
     ?"● 송출 중 · Fill="+d.fill+" / Key="+d.key+" / "+d.format+" · "+d.frames+"프레임"
     :"송출 꺼짐"+(d.error?" · "+d.error:"");
@@ -1439,6 +1577,7 @@ async function cgTake(keepPgm){
   }
   state.cgPgm=target;
   if(!keepPgm&&target+1<state.scenes.length)state.cgPreview=target+1;
+  state.cgCursor=state.cgPreview;   // 다음 스탠바이 장면으로 선택도 따라간다
   renderScenes();drawCgPvw();
   toast("TAKE — "+(target+1)+"번 장면 PGM"+
     (state.cgRunning?" 송출 중":"에 올렸습니다 (송출 꺼짐)"));
@@ -1454,12 +1593,42 @@ $("btnCgClear").addEventListener("click",async()=>{
   const d=await cgPost("/api/cg/clear",{fade:+$("cgFade").value});
   state.cgPgm=-1;renderScenes();drawCgPvw();cgStatusText(d);toast("화면을 비웠습니다 (투명)");
 });
+/* 자막송출 키: ↑↓ 선택 · 엔터 = 스탠바이만 · 스페이스바 = TAKE 송출
+   급한 수정 칸에서 글자 입력 중 스페이스바는 띄어쓰기, 엔터는 스탠바이 후
+   칸에서 빠져나와 스페이스바로 바로 TAKE할 수 있게 한다. */
 document.addEventListener("keydown",e=>{
-  if(e.code!=="Space")return;
   if(!$("page-broadcast").classList.contains("on"))return;
+  if(e.isComposing)return;
   const tag=(e.target.tagName||"").toLowerCase();
-  if(["input","textarea","select","button"].includes(tag))return;
-  e.preventDefault();cgTake();
+  const editable=["input","textarea","select"].includes(tag)||e.target.isContentEditable;
+  if(editable){
+    if(e.key==="Enter"&&!e.shiftKey&&e.target.closest&&e.target.closest("#quickEdit")){
+      e.preventDefault();
+      standbyScene(state.cgCursor||0,true);   // 스탠바이만, 송출은 안 한다
+      e.target.blur();$("sceneList").focus();
+    }
+    return;
+  }
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"||e.key==="PageDown"||e.key==="PageUp"
+     ||e.key==="Home"||e.key==="End"){
+    if(!state.scenes.length)return;
+    e.preventDefault();
+    const step=e.key==="ArrowDown"?1:e.key==="ArrowUp"?-1
+      :e.key==="PageDown"?10:e.key==="PageUp"?-10:0;
+    state.cgCursor=e.key==="Home"?0:e.key==="End"?state.scenes.length-1
+      :Math.max(0,Math.min(state.scenes.length-1,(state.cgCursor||0)+step));
+    renderScenes();               // 선택만 이동, PVW 스탠바이는 엔터로
+    return;
+  }
+  if(e.key==="Enter"){
+    e.preventDefault();
+    standbyScene(state.cgCursor||0,true);     // 엔터는 스탠바이만
+    return;
+  }
+  if(e.code==="Space"){
+    e.preventDefault();                        // 버튼 눌림/스크롤 대신 TAKE
+    if(!e.repeat)cgTake();
+  }
 });
 setInterval(()=>{if($("page-broadcast").classList.contains("on"))refreshCgStatus();},3000);
 renderCgScenes();

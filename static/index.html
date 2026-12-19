@@ -200,13 +200,49 @@ body[data-monitor="qhd"]{--playlistw:520px;--bcast-bottomh:330px}
 #bottomBroadcast .cols{grid-template-columns:1fr 1fr 1fr 1.15fr 1.7fr}
 #cgSettingsBox .cgcols{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
 @media(max-height:820px){:root{--bcast-bottomh:252px}}
+
+/* v1.5.0 자막송출기: 목록 최소 20줄 + 급한 수정 + 엔터 스탠바이/스페이스 TAKE
+   플레이리스트는 왼쪽 전체 높이, 기본 설정은 오른쪽 작업창 아래 3단 */
+.layout.broadcast>.panel{grid-row:1/3}
+.layout.broadcast>.bottombar{grid-column:2}
+:root{--playlistw:500px}
+body[data-monitor="qhd"]{--playlistw:580px}
+.scenes{gap:2px;margin-top:6px;--scene-row-h:38px}
+.scene{height:var(--scene-row-h);flex:0 0 auto;padding:2px 6px;overflow:hidden;border-radius:8px}
+.scene .srow{gap:7px;height:100%}
+.scene b{min-width:34px;font-size:13px}
+.scene img.thumb{height:calc(var(--scene-row-h) - 8px);width:calc((var(--scene-row-h) - 8px)*16/9);border-radius:5px;border-width:1.5px}
+.scene .sinfo{display:flex;align-items:center;gap:7px;min-width:0}
+.scene .stitle{flex:1;min-width:0;font-size:14px}
+.scene .skind{flex:0 0 auto;margin-top:0;font-size:11.5px;flex-wrap:nowrap}
+.scene .sbtns{flex:0 0 auto;margin-top:0;gap:3px}
+.scene .sbtns button{flex:0 0 auto;min-width:27px;height:calc(var(--scene-row-h) - 10px);padding:1px 5px;font-size:12px;border-radius:6px}
+.scene .sbtns button.play{min-width:44px}
+.scene.cursor{outline:2.5px solid var(--blue);outline-offset:-2.5px}
+.badge{font-size:10.5px;padding:1px 6px}
+.scenes.compact .skind .kindlabel{display:none}
+.scene.on .kindlabel,.scene.pgmrow .kindlabel{display:none}
+.listhead{display:flex;gap:7px;padding:2px 6px;color:var(--muted);font-size:11.5px;font-weight:900}
+.listhead .lh-num{min-width:34px}.listhead .lh-thumb{flex:0 0 auto}
+.listhead .lh-title{flex:1}.listhead .lh-state{flex:0 0 auto}
+.onair{margin-left:auto;font-weight:900;font-size:13px;padding:3px 12px;border-radius:99px;background:#e2e8f0;color:var(--muted);white-space:nowrap}
+.onair.live{background:var(--red);color:#fff}
+.quickedit{flex:0 0 auto;border:2px solid #f5b301;background:#fffaf0;border-radius:12px;padding:7px 10px}
+.quickedit .qhead{display:flex;gap:10px;align-items:center;font-weight:900;font-size:14.5px}
+.quickedit .qhead .qname{color:var(--blue2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quickedit .qhead .qhint{margin-left:auto;color:var(--muted);font-weight:700;font-size:12.5px;white-space:nowrap}
+.quickedit .qfields{display:grid;gap:8px;margin-top:6px}
+.quickedit .qfield label{margin:0 0 2px;font-size:12px}
+.quickedit .qfield textarea,.quickedit .qfield input[type=text]{padding:6px 9px;min-height:0;height:38px;resize:none;font-weight:700;font-size:15px}
+#bottomBroadcast .cols{grid-template-columns:.85fr .75fr .95fr 1.1fr 1.9fr}
+#btnCgStart,#btnCgStop{white-space:nowrap;padding-left:8px;padding-right:8px}
 </style>
 </head>
 <body>
 <header>
   <div class="logo">Photo<b>Shop</b></div>
   <div class="sub">누끼 · 변환 · 방송 자막</div><label style="margin:0">모니터 <select id="monitorPreset" style="width:auto;padding:7px" title="화면 크기에 맞게 작업창과 메뉴 크기를 조절합니다"><option value="auto">자동 맞춤</option><option value="fhd">1920×1080</option><option value="qhd">QHD 2560×1440</option><option value="small">1366×768</option></select></label>
-  <div class="maker"><label style="margin:0" title="저장한 파일이 들어가는 폴더입니다">저장 경로 <input type="text" id="saveDir" style="width:300px;padding:7px" placeholder="저장 폴더 경로"></label><button id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button> 제작: Jang Juyoung · <span id="verNow">v1.4.0</span><button id="btnShortcut" title="바탕화면에 PhotoShop 바로가기를 만듭니다">바로가기 만들기</button><button id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker"><label style="margin:0" title="저장한 파일이 들어가는 폴더입니다">저장 경로 <input type="text" id="saveDir" style="width:300px;padding:7px" placeholder="저장 폴더 경로"></label><button id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button> 제작: Jang Juyoung · <span id="verNow">v1.5.0</span><button id="btnShortcut" title="바탕화면에 PhotoShop 바로가기를 만듭니다">바로가기 만들기</button><button id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
@@ -467,12 +503,23 @@ body[data-monitor="qhd"]{--playlistw:520px;--bcast-bottomh:330px}
 <section class="page" id="page-broadcast">
  <div class="layout broadcast">
   <div class="panel">
-    <h3>장면 플레이리스트 <span class="val" id="sceneCount">0장</span></h3>
-    <p class="hint" style="display:block">장면을 누르면 <b>PVW 스탠바이</b>, <b>TAKE</b>를 누르면 <b>PGM 송출</b>되고 다음 장면이 자동으로 스탠바이됩니다. <b>▶ 송출</b>은 그 장면을 바로 내보냅니다.</p>
+    <h3>페이지 목록 <span class="val" id="sceneCount">0장</span> <span class="hint" style="display:inline">토네이도식 자막송출</span></h3>
+    <p class="hint" style="display:block">↑↓로 고르고 <b>엔터 = 스탠바이만</b>, <b>스페이스바 = TAKE 송출</b> (다음 장면 자동 스탠바이). 급한 수정은 오른쪽 아래 칸에서 바로 고치세요.</p>
+    <div class="row" style="margin:2px 0 6px">
+      <button class="act ghost" id="btnCaptionImport" style="min-height:38px;padding:7px 10px">⬇ 자막 불러오기 (파이널컷·프리미어)</button>
+      <select id="captionStyle" class="fix" style="width:auto;padding:7px" title="불러온 자막을 어떤 자막으로 만들지 고릅니다">
+        <option value="news">뉴스자막으로</option><option value="fun">예능자막으로</option>
+      </select>
+    </div>
+    <input type="file" id="captionFile" accept=".srt,.vtt,.fcpxml,.xml,.txt" hidden>
+    <div class="listhead"><span class="lh-num">번호</span><span class="lh-thumb" id="lhThumb">미리보기</span><span class="lh-title">제목</span><span class="lh-state">상태 · 조작</span></div>
     <div class="scenes" id="sceneList"></div>
     <div class="row" style="margin-top:8px">
-      <button class="act ghost" id="btnSceneDup">선택 장면 복제</button>
-      <button class="act warn" id="btnSceneClear">전부 지우기</button>
+      <button class="act ghost" id="btnSceneUp" title="선택 장면 위로" style="min-height:38px;padding:7px 4px">↑</button>
+      <button class="act ghost" id="btnSceneDown" title="선택 장면 아래로" style="min-height:38px;padding:7px 4px">↓</button>
+      <button class="act ghost" id="btnSceneDup" style="min-height:38px;padding:7px 4px">복제</button>
+      <button class="act ghost" id="btnSceneDel" style="min-height:38px;padding:7px 4px">삭제</button>
+      <button class="act warn" id="btnSceneClear" style="min-height:38px;padding:7px 4px">전부 지우기</button>
     </div>
   </div>
   <div class="stage">
@@ -482,9 +529,14 @@ body[data-monitor="qhd"]{--playlistw:520px;--bcast-bottomh:330px}
         <canvas class="view" id="cvCgPvw" width="1920" height="1080"></canvas>
       </div>
       <div class="monitor pgm">
-        <div class="mbar">● PGM 송출 <span class="mname" id="cgPgmName">없음</span></div>
+        <div class="mbar">● PGM 송출 <span class="mname" id="cgPgmName">없음</span><span class="onair" id="cgOnAir">송출 꺼짐</span></div>
         <canvas class="view" id="cvCgPgm" width="1920" height="1080"></canvas>
       </div>
+    </div>
+    <div class="quickedit" id="quickEdit">
+      <div class="qhead">페이지 편집 (급한 수정) <span class="qname" id="quickName">선택 장면 없음</span>
+      <span class="qhint">입력 즉시 반영 · 엔터 = 스탠바이만 · 스페이스바 = TAKE</span></div>
+      <div class="qfields" id="quickFields"></div>
     </div>
     <div class="takerow">
       <button class="act big" id="btnCgTake" style="font-size:24px">TAKE (스페이스바)</button>
@@ -749,6 +801,102 @@ function makeZip(files){ // files: [{name, data:Uint8Array}]
   const end=new Uint8Array([0x50,0x4B,5,6,...u16(0),...u16(0),
     ...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),...u16(0)]);
   return new Blob([...chunks,...central,end],{type:"application/zip"});
+}
+/* 자막 불러오기: 파이널컷 프로/프리미어에서 내보낸 자막 파일 파싱
+   SRT·WebVTT(양쪽 다 내보내기 가능), FCPXML(파이널컷 제목/캡션),
+   프리미어 XML(Final Cut Pro XML로 내보낸 xmeml) */
+function decodeXmlEntities(t){
+  return String(t||"")
+    .replace(/<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,"")
+    .replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"')
+    .replace(/&apos;/g,"'").replace(/&#(\d+);/g,(m,n)=>String.fromCodePoint(+n))
+    .replace(/&amp;/g,"&").trim();
+}
+function captionTimeToSec(t){
+  const m=String(t||"").trim().match(/(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/);
+  if(!m)return null;
+  return (+(m[1]||0))*3600+(+m[2])*60+(+m[3])+(+m[4].padEnd(3,"0"))/1000;
+}
+function parseSrtVtt(text){
+  const cues=[],blocks=String(text||"").replace(/^\uFEFF/,"")
+    .split(/\r?\n\r?\n+/);
+  for(const block of blocks){
+    const lines=block.split(/\r?\n/).filter(l=>l.trim()!=="");
+    const ti=lines.findIndex(l=>l.includes("-->"));
+    if(ti<0)continue;
+    const [a,b]=lines[ti].split("-->").map(x=>x.trim().split(/\s+/)[0]);
+    const body=lines.slice(ti+1).map(l=>decodeXmlEntities(l)).filter(Boolean).join("\n");
+    if(body)cues.push({text:body,start:captionTimeToSec(a),end:captionTimeToSec(b)});
+  }
+  return cues;
+}
+function fcpxmlTime(v){
+  if(!v)return null;
+  const m=String(v).match(/^([\d.]+)(?:\/([\d.]+))?s$/);
+  if(!m)return null;
+  return (+m[1])/(m[2]?+m[2]:1);
+}
+function parseFcpxml(text){
+  const cues=[],src=String(text||"");
+  const re=/<(title|caption)\b([^>]*)>([\s\S]*?)<\/\1>/g;
+  let m;
+  while((m=re.exec(src))){
+    const attrs=m[2],inner=m[3];
+    const parts=[...inner.matchAll(/<text-style\b[^>]*>([\s\S]*?)<\/text-style>/g)]
+      .map(x=>decodeXmlEntities(x[1])).filter(Boolean);
+    let body=parts.join("\n");
+    if(!body){
+      const tm=inner.match(/<text>([\s\S]*?)<\/text>/);
+      if(tm)body=decodeXmlEntities(tm[1]);
+    }
+    if(!body)continue;
+    const off=(attrs.match(/\boffset="([^"]+)"/)||[])[1];
+    const dur=(attrs.match(/\bduration="([^"]+)"/)||[])[1];
+    const start=fcpxmlTime(off),d=fcpxmlTime(dur);
+    cues.push({text:body,start,end:start!=null&&d!=null?start+d:null});
+  }
+  return cues;
+}
+function parsePremiereXml(text){
+  const cues=[],src=String(text||"");
+  const tb=+(src.match(/<timebase>(\d+)<\/timebase>/)||[])[1]||30;
+  // Essential Graphics/제목 클립: generatoritem 안의 텍스트 값
+  for(const m of src.matchAll(/<generatoritem\b[^>]*>([\s\S]*?)<\/generatoritem>/g)){
+    const inner=m[1];
+    const vals=[...inner.matchAll(/<value>([\s\S]*?)<\/value>/g)]
+      .map(x=>decodeXmlEntities(x[1]))
+      .filter(v=>v&&!/^[\d.\-+]+$/.test(v)&&!/^(true|false)$/i.test(v));
+    const name=decodeXmlEntities((inner.match(/<name>([\s\S]*?)<\/name>/)||[])[1]||"");
+    const body=vals.sort((a,b)=>b.length-a.length)[0]||name;
+    if(!body)continue;
+    const st=+(inner.match(/<start>(\d+)<\/start>/)||[])[1];
+    const en=+(inner.match(/<end>(\d+)<\/end>/)||[])[1];
+    cues.push({text:body,start:isNaN(st)?null:st/tb,end:isNaN(en)?null:en/tb});
+  }
+  if(cues.length)return cues;
+  // 캡션 트랙 클립: clipitem 이름이 자막 글자인 경우
+  for(const m of src.matchAll(/<clipitem\b[^>]*>([\s\S]*?)<\/clipitem>/g)){
+    const inner=m[1];
+    const name=decodeXmlEntities((inner.match(/<name>([\s\S]*?)<\/name>/)||[])[1]||"");
+    if(!name||/\.(mov|mp4|mxf|wav|mp3|png|jpg|jpeg|tga|psd)$/i.test(name))continue;
+    if(!/<mediatype>text<\/mediatype>|caption/i.test(inner))continue;
+    const st=+(inner.match(/<start>(\d+)<\/start>/)||[])[1];
+    const en=+(inner.match(/<end>(\d+)<\/end>/)||[])[1];
+    cues.push({text:name,start:isNaN(st)?null:st/tb,end:isNaN(en)?null:en/tb});
+  }
+  return cues;
+}
+function parseCaptionFile(name,text){
+  const lower=String(name||"").toLowerCase();
+  if(lower.endsWith(".fcpxml"))return parseFcpxml(text);
+  if(lower.endsWith(".xml"))
+    return /<fcpxml[\s>]/.test(text)?parseFcpxml(text):parsePremiereXml(text);
+  return parseSrtVtt(text);
+}
+function formatCueTime(sec){
+  if(sec==null||isNaN(sec))return "";
+  const m=Math.floor(sec/60),s=Math.floor(sec%60);
+  return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
 }
 /* CORE END */
 </script>

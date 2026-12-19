@@ -222,8 +222,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.4.0", html)
-        self.assertEqual(server.VERSION, "1.4.0")
+        self.assertIn("v1.5.0", html)
+        self.assertEqual(server.VERSION, "1.5.0")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -301,6 +301,15 @@ class TestAiAndScenesStatic(unittest.TestCase):
                       "photoshop-layout-size", "--playlistw", "--bcast-bottomh"]:
             self.assertIn(token, js)
         self.assertIn("기본 설정 · 로고 · 시계 · 스크롤 · 내보내기 · 덱링크", html)
+        # v1.5.0: 목록 최소 20줄 + 급한 수정 + 엔터 스탠바이/스페이스 TAKE
+        for token in ["fitSceneRows", "(box.clientHeight-2*19)/20",
+                      "quickEdit", "QUICK_FIELDS", "quickInput",
+                      "standbyScene", "state.cgCursor",
+                      "엔터 = 스탠바이만", "스페이스바 = TAKE"]:
+            self.assertIn(token, js) if token not in html else None
+        self.assertIn('id="quickEdit"', html)
+        self.assertIn("급한 수정", html)
+        self.assertIn("엔터 = 스탠바이만", html)
         self.assertIn("makeZip", js)
         self.assertIn("장면에 추가", html)
         self.assertIn("내 템플릿으로 저장", html)
@@ -666,6 +675,45 @@ class TestSavePath(unittest.TestCase):
                 self.assertEqual(Path(data["path"]).read_bytes(),b"png-bytes")
         finally:
             srv.shutdown()
+
+class TestCaptionImport(unittest.TestCase):
+    def test_parse_srt_vtt_fcpxml_premiere(self):
+        out = run_node(r"""
+const srt="1\n00:00:01,000 --> 00:00:03,500\n울산 태화강\n벚꽃 축제 개막\n\n2\n00:00:04,000 --> 00:00:06,000\n<i>속보</i>입니다\n";
+const vtt="WEBVTT\n\n00:00:01.000 --> 00:00:02.000 align:center\n첫 자막\n";
+const fcp='<fcpxml><resources></resources><library><event><project><sequence><spine>'
+ +'<title ref="r1" offset="30/30s" duration="60/30s"><text><text-style ref="ts1">제목 자막</text-style></text></title>'
+ +'<caption offset="90/30s" duration="30/30s"><text><text-style ref="ts2">캡션 자막</text-style></text></caption>'
+ +'</spine></sequence></project></event></library></fcpxml>';
+const pr='<xmeml><sequence><rate><timebase>30</timebase></rate><media><video><track>'
+ +'<generatoritem><name>Graphic</name><start>30</start><end>90</end>'
+ +'<effect><parameter><parameterid>text</parameterid><value>프리미어 자막</value></parameter></effect>'
+ +'</generatoritem></track></video></media></sequence></xmeml>';
+console.log(JSON.stringify({
+  srt:parseCaptionFile("a.srt",srt), vtt:parseCaptionFile("a.vtt",vtt),
+  fcp:parseCaptionFile("a.fcpxml",fcp), pr:parseCaptionFile("a.xml",pr),
+  t:formatCueTime(65)}));
+""")
+        r = json.loads(out)
+        self.assertEqual(r["srt"][0]["text"], "울산 태화강\n벚꽃 축제 개막")
+        self.assertEqual(r["srt"][0]["start"], 1)
+        self.assertEqual(r["srt"][1]["text"], "속보입니다")
+        self.assertEqual(r["vtt"][0]["text"], "첫 자막")
+        self.assertEqual([c["text"] for c in r["fcp"]], ["제목 자막", "캡션 자막"])
+        self.assertEqual(r["fcp"][0]["start"], 1)
+        self.assertEqual(r["fcp"][0]["end"], 3)
+        self.assertEqual(r["pr"][0]["text"], "프리미어 자막")
+        self.assertEqual(r["pr"][0]["end"], 3)
+        self.assertEqual(r["t"], "01:05")
+
+    def test_caption_import_ui(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        self.assertIn("자막 불러오기 (파이널컷·프리미어)", html)
+        self.assertIn(".srt,.vtt,.fcpxml,.xml", html)
+        for token in ["btnCaptionImport", "parseCaptionFile", "captionStyle"]:
+            self.assertIn(token, js)
+
 
 if __name__ == "__main__":
     unittest.main()
