@@ -267,8 +267,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.6.5", html)
-        self.assertEqual(server.VERSION, "1.6.5")
+        self.assertIn("v1.6.6", html)
+        self.assertEqual(server.VERSION, "1.6.6")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -931,8 +931,9 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.5")
+        self.assertEqual(server.VERSION, "1.6.6")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
         self.assertIn("### v1.6.4", readme)
         self.assertIn("### v1.6.3", readme)
@@ -1088,7 +1089,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.5")
+            self.assertEqual(h["version"], "1.6.6")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -2514,10 +2515,11 @@ class TestV163SceneListLoad(unittest.TestCase):
               await new Promise(r => setTimeout(r, 50));
               window.fetch = realFetch;
               const p = JSON.parse(saved || '{}');
-              return { version: p.version, app: p.app, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
+              return { version: p.version, app: p.app, backupVersion: p.backupVersion, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.5")
+            self.assertEqual(r["version"], "1.6.6")
             self.assertEqual(r["app"], "PhotoShop")
+            self.assertEqual(r["backupVersion"], 1)
             self.assertEqual(r["n"], 3)
             self.assertTrue(r["ids"])
             self.assertEqual(errs, [])
@@ -2818,11 +2820,12 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.5")
+        self.assertEqual(server.VERSION, "1.6.6")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
-        self.assertIn("v1.6.4", html)
+        self.assertIn("v1.6.6", html)
+        self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
         self.assertIn("### v1.6.4", readme)
         # GitHub 저장소·실행 파일명 호환 유지
@@ -3072,9 +3075,10 @@ class TestV164Browser(unittest.TestCase):
               // 시계를 두 위치로 옮겨도 이전 위치에 잔상이 없어야 한다
               document.getElementById('ovClockOn').checked = true; state.overlay.clockOffset = 0;
               setOverlayRect('clock', {x: 100, y: 100, w: 300, h: 120}); drawCgPvw(true);
-              const clockA = __px(cv, 200, 150);
+              // v1.6.6: 시계 글자가 자동 배분되어 가운데가 글자일 수 있으므로 왼쪽 여백(배경)을 검사한다
+              const clockA = __px(cv, 112, 160);
               setOverlayRect('clock', {x: 1400, y: 100, w: 300, h: 120}); drawCgPvw(true);
-              const oldA = __px(cv, 200, 150), newB = __px(cv, 1500, 150);
+              const oldA = __px(cv, 112, 160), newB = __px(cv, 1412, 160);
               setCgPgm(-1); state.cgPgmId = null; state.cgPgmHeld = null; drawCgPvw(true);
               const afterClear = __sum(cv);
               return {whiteBar, afterBlank, blankSum, clockA, oldA, newB, afterClear, previewId: state.cgPreviewId};
@@ -3184,21 +3188,25 @@ class TestV164Browser(unittest.TestCase):
               const r = getOverlayRect('clock', 1920, 1080);
               drawCgPvw(true);
               const pvw = document.getElementById('cvCgPvw');
-              const px = __px(pvw, Math.round(r.x + r.w/2), Math.round(r.y + r.h/2));
               const frame = composeBroadcast(state.scenes[bi], Date.now());
-              const fd = frame.getContext('2d').getImageData(Math.round(r.x + r.w/2), Math.round(r.y + r.h/2), 1, 1).data;
-              return {st, px, framePx: [fd[0], fd[1], fd[2], fd[3]]};
+              const countYellow = (canvas) => { const d = canvas.getContext('2d').getImageData(r.x, r.y, r.w, r.h).data; let n=0;
+                for (let k=0;k<d.length;k+=4) { if (d[k]>200 && d[k+1]>140 && d[k+2]<90 && d[k+3]>0) n++; } return n; };
+              const pxCount = countYellow(pvw), framePxCount = countYellow(frame);
+              return {st, pxCount, framePxCount, area: r.w*r.h};
             }""")
             self.assertEqual(r["st"]["format"], "hm12")
             self.assertEqual(r["st"]["color"], "#ffcc00")
             self.assertAlmostEqual(r["st"]["bgAlpha"], 0.6, places=2)
             self.assertEqual(r["st"]["radius"], 30)
-            self.assertEqual(r["px"][:3], [255, 204, 0])             # 글자색 반영
-            self.assertGreater(r["framePx"][3], 0)                   # 송출 프레임에도 시계가 들어간다
+            # B6: 박스 중앙 1픽셀 대신 박스 내부 글자색 픽셀 개수/비율 검사
+            self.assertGreater(r["pxCount"], 200)                    # 글자색 반영
+            self.assertGreater(r["pxCount"] / r["area"], 0.004)
+            self.assertGreater(r["framePxCount"], 200)               # 송출 프레임에도 시계가 들어간다
             # 2) PGM 작업창에서 시계를 마우스로 끌어 위치 이동 → 좌표 저장
+            #    (글자 행을 잡으면 그 요소만 이동하는 v1.6.6 동작이므로, 상자 배경 왼쪽 위를 잡아 전체 이동)
             pos = page.evaluate("""() => { const r = getOverlayRect('clock', 1920, 1080);
               const cv = document.getElementById('cvCgPgm'); const b = cv.getBoundingClientRect();
-              return {x: b.x + (r.x + r.w/2)/1920*b.width, y: b.y + (r.y + r.h/2)/1080*b.height, before: r}; }""")
+              return {x: b.x + (r.x + 10)/1920*b.width, y: b.y + (r.y + 110)/1080*b.height, before: r}; }""")
             page.mouse.move(pos["x"], pos["y"]); page.mouse.down()
             page.mouse.move(pos["x"] - 150, pos["y"] + 80, steps=6); page.mouse.up()
             page.wait_for_timeout(200)
@@ -3375,9 +3383,11 @@ console.log(JSON.stringify({
                         server.fetch_open_meteo_weather = boom
                         server._WEATHER_CACHE.update(ts=0.0, data=None, last_good=None)
                         fb = server.get_weather(force=True)
-                        self.assertTrue(fb["ok"]); self.assertEqual(fb["source"], "fallback")
+                        self.assertFalse(fb["ok"]); self.assertTrue(fb.get("fallback"))
+                        self.assertEqual(fb["source"], "fallback")
                         self.assertEqual(len(fb["cities"]), len(server.WEATHER_CITIES))
-                        self.assertTrue(all(c["temp"] is not None for c in fb["cities"]))
+                        self.assertTrue(all(c["temp"] is None for c in fb["cities"]))
+                        self.assertTrue(all(c["label"] == "알 수 없음" and c["icon"] == "--" for c in fb["cities"]))
                     finally:
                         server.fetch_open_meteo_weather = old_fetch
                         server._WEATHER_CACHE.update(old_cache)
@@ -3422,7 +3432,8 @@ class TestV165Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.5")
+        self.assertEqual(server.VERSION, "1.6.6")
+        self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
         for token in ['id="btnScrollPlay"', 'id="btnScrollPlayProd"', 'id="scRepeat"',
                       'id="inlineEditor"', 'id="inlineInput"', 'id="inlineFormatBar"', 'id="inlineBold"',
@@ -3863,9 +3874,9 @@ class TestV165Browser(unittest.TestCase):
 
     def test_custom_shape_presets_crud_and_backup(self):
         with _pw_page(viewport=(1920, 1080)) as (page, errs):
-            page.on("dialog", lambda d: d.accept("바뀐 프리셋 이름"))
             page.click('#tabs button[data-page="news"]'); page.wait_for_timeout(300)
             r = page.evaluate("""async () => {
+              const wait = ms => new Promise(r => setTimeout(r, ms));
               state.editingScene = -1;
               state.draftEls = state.draftEls || {}; state.draftEls.news = [];
               document.getElementById('nTitle').value = '저장할 제목';
@@ -3879,40 +3890,65 @@ class TestV165Browser(unittest.TestCase):
               document.querySelector('#newsCustomShapes .mytpl-use').click();
               const appliedTitle = document.getElementById('nTitle').value;
               const appliedAccent = document.getElementById('nAccent').value;
-              // 덮어쓰기 수정
+              // 덮어쓰기: 인앱 확인 모달 — 취소하면 그대로, 확인하면 반영
               document.getElementById('nTitle').value = '덮어쓴 제목';
               document.getElementById('btnOverwriteNewsShape').click();
+              await wait(40);
+              const owModalOpen = !document.getElementById('appModal').hidden;
+              document.getElementById('appModalCancel').click();
+              await wait(30);
+              const afterCancel = customShapesList().find(x=>x.id===saved.id).fields.nTitle;
+              document.getElementById('btnOverwriteNewsShape').click();
+              await wait(40);
+              document.getElementById('appModalOk').click();
+              await wait(40);
               const overwritten = customShapesList().find(x=>x.id===saved.id).fields.nTitle;
-              // 이름 변경 (prompt → '바뀐 프리셋 이름')
+              // 이름 변경: prompt 대신 인앱 입력 모달
               document.getElementById('btnRenameNewsShape').click();
+              await wait(40);
+              const renameInputShown = !document.getElementById('appModalInput').hidden;
+              document.getElementById('appModalInput').value = '바뀐 프리셋 이름';
+              document.getElementById('appModalOk').click();
+              await wait(40);
               const renamed = customShapesList().find(x=>x.id===saved.id).name;
               // 기본 프리셋 복사 편집
               document.getElementById('btnCopyNewsShape').click();
               const copied = customShapesList().filter(x=>x.kind==='news').length;
-              // JSON 백업에 customShapes 포함
+              // JSON 백업에 customShapes·backupVersion 포함
               const realFetch = window.fetch.bind(window); let payload = null;
               window.fetch = (u,o) => { if (String(u).startsWith('/api/save?')) { return o.body.text().then(t => { payload = JSON.parse(t); return {ok:true, json: async()=>({ok:true, path:'C:/t.json'})}; }); } return realFetch(u,o); };
               await saveSceneListFile(); await new Promise(r=>setTimeout(r,40)); window.fetch = realFetch;
-              // 삭제 → localStorage 정리
+              // 삭제: [×] → 인앱 확인 모달 → 확인
               state.customShapeSel.news = saved.id;
-              document.querySelectorAll('#newsCustomShapes .mytpl-del').forEach(b=>{ if(b.closest('.mytpl-row') && b.closest('.mytpl-row').querySelector('.mytpl-use').textContent.includes('바뀐 프리셋 이름')) b.click(); });
+              let delBtn = null;
+              document.querySelectorAll('#newsCustomShapes .mytpl-del').forEach(b=>{ if(b.closest('.mytpl-row') && b.closest('.mytpl-row').querySelector('.mytpl-use').textContent.includes('바뀐 프리셋 이름')) delBtn = b; });
+              delBtn.click();
+              await wait(40);
+              const delModalOpen = !document.getElementById('appModal').hidden;
+              document.getElementById('appModalOk').click();
+              await wait(40);
               const afterDel = customShapesList().some(x=>x.id===saved.id);
               // JSON 불러오기로 다시 복원 (importCustomShapes)
               const imported = importCustomShapes(payload.customShapes);
               const restored = customShapesList().some(x=>x.name==='바뀐 프리셋 이름');
               // localStorage 유지
               const stored = JSON.parse(localStorage.getItem('photoshop-custom-shapes')||'[]').length;
-              return {saved:!!saved, appliedTitle, appliedAccent, overwritten, renamed, copied,
+              return {saved:!!saved, appliedTitle, appliedAccent, owModalOpen, afterCancel, overwritten, renameInputShown, renamed, copied,
                       payloadHas: Array.isArray(payload.customShapes) && payload.customShapes.some(x=>x.name==='바뀐 프리셋 이름'),
-                      afterDel, imported, restored, stored};
+                      backupVersion: payload.backupVersion, delModalOpen, afterDel, imported, restored, stored};
             }""")
             self.assertTrue(r["saved"])
             self.assertEqual(r["appliedTitle"], "저장할 제목")
             self.assertEqual(r["appliedAccent"], "#123456")
+            self.assertTrue(r["owModalOpen"])                      # 덮어쓰기 확인 모달
+            self.assertEqual(r["afterCancel"], "저장할 제목")      # 취소 시 변경 없음
             self.assertEqual(r["overwritten"], "덮어쓴 제목")
+            self.assertTrue(r["renameInputShown"])
             self.assertEqual(r["renamed"], "바뀐 프리셋 이름")
             self.assertEqual(r["copied"], 2)
             self.assertTrue(r["payloadHas"])
+            self.assertEqual(r["backupVersion"], 1)
+            self.assertTrue(r["delModalOpen"])                     # [×] 삭제 확인 모달
             self.assertFalse(r["afterDel"])
             self.assertGreaterEqual(r["imported"], 2)
             self.assertTrue(r["restored"])
@@ -4084,6 +4120,1689 @@ class TestV165Browser(unittest.TestCase):
             else: os.environ["PHOTOSHOP_DATA"] = old_data
             shutil.rmtree(td, ignore_errors=True)
         self.assertEqual(failures, [])
+
+
+# =====================================================================
+# v1.6.6 테스트 — 방송 안정화·버그 일괄 수정 + 뉴스 CG AI 도우미
+# =====================================================================
+class TestV166Core(unittest.TestCase):
+    def test_clock_layout_plan_bounds(self):
+        out = run_node(r"""
+const measure=(t,wt,fs)=>String(t).length*fs*(wt>=900?0.62:0.58);
+const fails=[];let checked=0;
+for(const layout of ['clockDate','dateClock','inline'])
+ for(const fmt of ['hms24','hm12'])
+  for(const wk of [true,false])
+   for(const size of [54,60,80,96]){
+     const time=fmt==='hm12'?'오후 09:30':'09:30:15';
+     const date=wk?'12월 20일 (일)':'12월 20일';
+     const plan=clockLayoutPlan({w:300,h:120,size,layout,time,date,showDate:true,measure});
+     checked++;
+     const rows=plan.rows;
+     const boxes=rows.map(r=>({x0:r.align==='center'?r.x-measure(r.text,r.weight,r.fontSize)/2:r.x,
+       x1:r.align==='center'?r.x+measure(r.text,r.weight,r.fontSize)/2:r.x+measure(r.text,r.weight,r.fontSize),
+       y0:r.y-r.fontSize*0.49,y1:r.y+r.fontSize*0.49,fs:r.fontSize,role:r.role}));
+     for(const b of boxes){
+       if(b.x0<9.5||b.x1>290.5||b.y0<5.5||b.y1>114.5||b.fs<8)fails.push({layout,fmt,wk,size,b});
+     }
+     if(layout==='inline'){
+       if(rows.length!==2)fails.push({layout,fmt,wk,size,msg:'inline rows'});
+       if(Math.abs(rows[0].y-rows[1].y)>0.01)fails.push({layout,fmt,wk,size,msg:'inline y differs'});
+       if(boxes[0].x1>boxes[1].x0+0.01)fails.push({layout,fmt,wk,size,msg:'inline overlap',boxes});
+     }else{
+       if(rows.length!==2)fails.push({layout,fmt,wk,size,msg:'rows count'});
+       if(boxes[0].y1>boxes[1].y0-0.5)fails.push({layout,fmt,wk,size,msg:'vertical overlap',boxes});
+     }
+     const one=clockLayoutPlan({w:300,h:120,size,layout,time,date,showDate:false,measure});
+     if(one.rows.length!==1)fails.push({layout,fmt,wk,size,msg:'nodate rows'});
+   }
+console.log(JSON.stringify({checked,fails:fails.slice(0,5),failsN:fails.length}));
+""")
+        r = json.loads(out)
+        self.assertEqual(r["checked"], 3 * 2 * 2 * 4)
+        self.assertEqual(r["failsN"], 0, r["fails"])
+
+    def test_scroll_band_layout_combinations(self):
+        out = run_node(r"""
+const measure=(t,wt,fs,sp,it)=>{const n=String(t).length;return n*fs*(wt>=900?0.61:0.58)*(it?1.04:1)+Math.max(0,n-1)*Math.abs(sp||0);};
+const rows=[];let fails=[];
+for(const label of ['UBC','속보','대한민국울산광역시긴급속보라벨테스트']){
+ for(const bold of [false,true]) for(const italic of [false,true]) for(const speed of [1,5,10]) for(const repeat of [1,2,5]){
+   const f={label,text:'방송 스크롤 문구 테스트입니다',size:56,speed,bold,italic,spacing:3,dir:'left'};
+   const B=scrollBandLayout(f,measure);
+   const expLabel=label.trim()||'뉴스';
+   const expLabW=Math.max(170,measure(expLabel,900,B.labelFs,3,false)+84);
+   const tw=measure('방송 스크롤 문구 테스트입니다',bold?900:800,56,3,italic);
+   const span=(1920-expLabW)+tw+200;
+   if(B.label!==expLabel||Math.abs(B.labW-expLabW)>0.01||B.tw!==tw||B.span!==span||B.speedPx!==speed*38||B.weight!==(bold?900:800))
+     fails.push({label,bold,italic,speed,repeat,B,expLabW,tw,span});
+   const st0={phase:'playing',startedAt:1000,repeats:repeat};
+   const total=B.span/B.speedPx*1000*repeat;
+   const before=scrollSeqStateAt(st0,1000+total-2,B.span,B.speedPx);
+   const after=scrollSeqStateAt(st0,1000+total+1,B.span,B.speedPx);
+   if(before.phase!=='playing'||after.phase!=='out')fails.push({msg:'out time',label,bold,speed,repeat,before,after,total});
+   rows.push([B.span,B.speedPx,repeat,total]);
+ }
+}
+console.log(JSON.stringify({n:rows.length,fails:fails.slice(0,3),failsN:fails.length}));
+""")
+        r = json.loads(out)
+        self.assertEqual(r["n"], 3 * 2 * 2 * 3 * 3)
+        self.assertEqual(r["failsN"], 0, r["fails"])
+
+    def test_weather_unknown_codes_and_freshness(self):
+        out = run_node(r"""
+const now=1000000000;
+console.log(JSON.stringify({
+  cNone:weatherConditionFor(null), cNeg:weatherConditionFor(-1), cStr:weatherConditionFor('abc'), c4:weatherConditionFor(4),
+  c0:weatherConditionFor(0), c95:weatherConditionFor(95), c48:weatherConditionFor(48),
+  fMissing:weatherFreshness(0,now), fFresh:weatherFreshness(now-29*60000,now), fStale:weatherFreshness(now-31*60000,now),
+  vFresh:weatherViewFor({name:'울산',temp:6.2,label:'맑음',icon:'☀️'},weatherFreshness(now-60000,now)),
+  vStale:weatherViewFor({name:'울산',temp:6.2,label:'맑음',icon:'☀️'},weatherFreshness(now-31*60000,now)),
+  vMissing:weatherViewFor({name:'울산',temp:6.2,label:'맑음',icon:'☀️'},weatherFreshness(0,now)),
+  tNone:weatherTempText(null), tEmpty:weatherTempText('')
+}));
+""")
+        r = json.loads(out)
+        for k in ("cNone", "cNeg", "cStr", "c4"):
+            self.assertEqual(r[k], {"label": "알 수 없음", "icon": "--"}, k)
+        self.assertEqual(r["c0"]["label"], "맑음"); self.assertEqual(r["c95"]["label"], "뇌우"); self.assertEqual(r["c48"]["label"], "안개")
+        self.assertTrue(r["fMissing"]["missing"]); self.assertFalse(r["fMissing"]["fresh"])
+        self.assertTrue(r["fFresh"]["fresh"]); self.assertTrue(r["fStale"]["stale"])
+        self.assertEqual(r["vFresh"]["tempText"], "6.2℃")
+        self.assertEqual(r["vStale"]["tempText"], "--℃")       # 30분 초과 → 가짜/옛 기온 금지
+        self.assertEqual(r["vStale"]["icon"], "--")
+        self.assertEqual(r["vMissing"]["tempText"], "--℃")
+        self.assertEqual(r["tNone"], "--℃"); self.assertEqual(r["tEmpty"], "--℃")
+
+    def test_shortcuts_sanitize_and_surrogate_spans(self):
+        out = run_node(r"""
+const d={standby:'Enter',take:'Space',clear:'Escape',clock:'F7',weather:'F8',logo:'F9'};
+const s=sanitizeShortcuts({standby:'Enter',take:'Enter',clear:'Shift',clock:'F7',weather:'F7',logo:'F8'},d);
+const t='😀😀';
+const ns=normalizeSpans([{start:0,end:2,color:'#ff0000'},{start:1,end:3,color:'#00ff00'}],t.length,t);
+const st=applySpanStyle([],1,3,{color:'#0000ff'},t.length,t);
+const diff=diffTextChange('A😀','A😎');
+const diff2=diffTextChange('😀B','😎B');
+const shifted=shiftSpans([{start:0,end:1,color:'#ff0000'}],diff.pos,diff.removed,diff.inserted,3,'A😎');
+const runs=runsFromSpans('A😎B',[{start:1,end:3,color:'#ff0000'}]);
+const badBoundary=(txt,sp)=>sp.some(x=>{
+  const a=x.start,b=x.end;
+  const aBad=a>0&&txt.charCodeAt(a)>=0xDC00&&txt.charCodeAt(a)<=0xDFFF&&txt.charCodeAt(a-1)>=0xD800&&txt.charCodeAt(a-1)<=0xDBFF;
+  const bBad=b>0&&b<txt.length&&txt.charCodeAt(b)>=0xDC00&&txt.charCodeAt(b)<=0xDFFF&&txt.charCodeAt(b-1)>=0xD800&&txt.charCodeAt(b-1)<=0xDBFF;
+  return aBad||bBad;
+});
+console.log(JSON.stringify({s,ns,st,diff,diff2,shifted,runs:runs.map(r=>[r.text,r.color||null]),
+  bad:badBoundary(t,ns)||badBoundary(t,st)||badBoundary('A😎',shifted)||badBoundary('A😎B',[{start:1,end:3}]),
+  normLegacy:normalizeSpans([{start:0,end:2,color:'#123456'}],5)}));
+""")
+        r = json.loads(out)
+        sc = r["s"]["shortcuts"]
+        self.assertEqual(len(set(sc.values())), 6)               # 중복 없음
+        self.assertEqual(r["s"]["conflicts"][0]["action"], "take")
+        self.assertEqual(sc["take"], "Space"); self.assertEqual(sc["weather"], "F8")
+        # 이모지 중간(1,3)을 자른 구간은 쌍 경계로 스냅되어 반쪽만 칠하지 않는다
+        self.assertFalse(r["bad"])
+        self.assertEqual([(x["start"], x["end"], x["color"]) for x in r["ns"]],
+                         [(0, 4, "#00ff00"), (0, 2, "#ff0000")])
+        self.assertEqual(r["st"][0]["start"], 0); self.assertEqual(r["st"][0]["end"], 4)
+        self.assertEqual(r["diff"], {"pos": 1, "removed": 2, "inserted": 2})
+        self.assertEqual(r["diff2"], {"pos": 0, "removed": 2, "inserted": 2})
+        self.assertEqual(r["shifted"], [{"start": 0, "end": 1, "color": "#ff0000"}])
+        self.assertEqual("".join(x[0] for x in r["runs"]), "A😎B")
+        self.assertEqual(r["runs"][1], ["😎", "#ff0000"])
+        self.assertEqual(r["normLegacy"], [{"start": 0, "end": 2, "color": "#123456"}])
+
+    def test_ai_article_parser_and_rules(self):
+        out = run_node(r"""
+const tags='[하단] 울산시 새 정책 발표\n[속보] 긴급 화재 발생\n[이름] 홍길동 / 울산시장\n[싱크] 첫번째 발언\n[싱크] 두번째 발언\n[정보] 3천억 원 투입\n2026년 시행';
+const tp=parseTaggedArticleCg(tags);
+const planTag=articleToCgPlan(tags,'{"scenes":[{"shape":"lower","title":"AI가 만든 제목"}]}');   // 태그가 있으면 AI 응답보다 태그 우선
+const article='울산시, 신형 전기버스 100대 도입\n울산시는 오는 3월부터 신형 전기버스 100대를 도입한다. 김철수 울산시장은 10일 기자회견을 열고 3천억 원을 투입하겠다고 밝혔다. 시는 2027년까지 충전소 20곳을 설치할 계획이다.';
+const rp=articleToCgRules(article);
+const aiRaw='```json\n{"scenes":[{"shape":"하단","label":"뉴스","title":"AI 제목"},{"shape":"sync","title":"AI 싱크 1"},{"shape":"이름","name":"이영희","role":"기자"},{"shape":"info","title":"• 100대"}]}\n```';
+const aiPlan=articleToCgPlan(article,aiRaw);
+const badPlan=articleToCgPlan(article,'죄송합니다 JSON 이 아닙니다');
+const emptyPlan=articleToCgPlan('',null);
+console.log(JSON.stringify({tp,planTagMode:planTag.mode,planTagShapes:planTag.items.map(i=>i.shape),
+  rp:rp.map(i=>({shape:i.shape,label:i.label,title:i.title,name:i.name,role:i.role})),
+  aiMode:aiPlan.mode,aiItems:aiPlan.items,
+  badMode:badPlan.mode,badN:badPlan.items.length,badNote:badPlan.note,
+  emptyN:emptyPlan.items.length}));
+""")
+        r = json.loads(out)
+        self.assertEqual(r["planTagMode"], "tags")
+        self.assertEqual(r["planTagShapes"], ["lower", "breaking", "name", "sync", "sync", "info"])
+        tp = r["tp"]["items"]
+        self.assertEqual(tp[2]["name"], "홍길동"); self.assertEqual(tp[2]["role"], "울산시장")
+        self.assertEqual(tp[-1]["title"], "• 3천억 원 투입\n• 2026년 시행")
+        shapes = [x["shape"] for x in r["rp"]]
+        self.assertIn("lower", shapes); self.assertIn("name", shapes)
+        self.assertGreaterEqual(shapes.count("sync"), 2)
+        self.assertIn("info", shapes)
+        name = [x for x in r["rp"] if x["shape"] == "name"][0]
+        self.assertEqual(name["name"], "김철수"); self.assertEqual(name["role"], "울산시장")
+        self.assertEqual(r["aiMode"], "ai")
+        self.assertEqual([x["shape"] for x in r["aiItems"]], ["lower", "sync", "name", "info"])
+        self.assertEqual(r["aiItems"][2]["name"], "이영희")
+        self.assertEqual(r["badMode"], "rules-fallback")
+        self.assertGreater(r["badN"], 0)
+        self.assertIn("규칙 파서", r["badNote"])
+        self.assertEqual(r["emptyN"], 0)
+
+    def test_preflight_rules_core(self):
+        out = run_node(r"""
+const scenes=[
+ {type:'news',fields:{nTitle:'12월 20일 (월) 행사 개최 100kmh 역활 씨발 010-1234-5678',nLabel:'뉴스'}},
+ {type:'news',fields:{nTitle:'12월 20일 (일) 행사 개최',nSub:'이 문장은 두 장면에 똑같이 들어갑니다',nName:'홍길동'}},
+ {type:'news',fields:{nTitle:'2026-02-30 잘못된 날짜',nSub:'이 문장은 두 장면에 똑같이 들어갑니다'}},
+ {type:'news',fields:{nTitle:'5 % 상승, 12 kwh 사용, 대박 소식',nLabel:'정보'}}
+];
+const clean=[{type:'news',fields:{nTitle:'울산시, 신형 전기버스 100대 도입',nLabel:'뉴스'}}];
+const f=preflightRulesCheck(scenes,{now:new Date(2026,11,20).getTime()});
+const cleanF=preflightRulesCheck(clean,{now:new Date(2026,11,20).getTime()});
+const ai=parseAiPreflightResponse('```json\n{"findings":[{"sceneIndex":0,"category":"맞춤법","severity":"warn","message":"AI가 찾은 오탈자","suggestion":"고치기"}]}\n```',scenes);
+const merged=mergePreflightFindings(f,ai.findings);
+console.log(JSON.stringify({f:f.map(x=>({i:x.sceneIndex,cat:x.category,msg:x.message,sug:x.suggestion,sev:x.severity})),
+  cleanN:cleanF.length, ai:ai.ok?ai.findings:ai, mergedN:merged.length}));
+""")
+        r = json.loads(out)
+        cats = [x["cat"] for x in r["f"]]
+        for need in ("날짜/요일", "단위 표기", "맞춤법 의심", "방송 부적합/금지어", "중복 문장", "개인정보"):
+            self.assertIn(need, cats, need)
+        date_f = [x for x in r["f"] if x["cat"] == "날짜/요일" and x["i"] == 0][0]
+        self.assertIn("일요일", date_f["msg"]); self.assertEqual(date_f["sug"], "12월 20일 (일)")
+        self.assertTrue(any("존재하지 않는 날짜" in x["msg"] for x in r["f"] if x["i"] == 2))
+        self.assertTrue(any(x["cat"] == "단위 표기" and "km/h" in x["msg"] for x in r["f"] if x["i"] == 0))
+        self.assertTrue(any(x["cat"] == "단위 표기" and "5%" in x["sug"] for x in r["f"] if x["i"] == 3))
+        self.assertTrue(any(x["cat"] == "방송 부적합/금지어" and x["sev"] == "warn" for x in r["f"] if x["i"] == 0))
+        self.assertEqual(r["cleanN"], 0)
+        self.assertTrue(r["ai"])
+        self.assertEqual(r["ai"][0]["sceneIndex"], 0)
+        self.assertGreater(r["mergedN"], len(r["f"]))
+
+    def test_clock_individual_size_and_offsets_plan(self):
+        out = run_node(r"""
+const measure=(t,wt,fs)=>String(t).length*fs*(wt>=900?0.62:0.58);
+const base={w:300,h:120,size:54,layout:'clockDate',time:'09:30:15',date:'12월 20일 (일)',showDate:true,measure};
+const p0=clockLayoutPlan(base);
+const pz=clockLayoutPlan(Object.assign({},base,{dateSize:0,timeDx:0,timeDy:0,dateDx:0,dateDy:0}));
+const p1=clockLayoutPlan(Object.assign({},base,{dateSize:34,timeDx:10,timeDy:-6,dateDx:-12,dateDy:8}));
+const pref=clockLayoutPlan(Object.assign({},base,{dateSize:34}));
+const onlyT=clockLayoutPlan(Object.assign({},base,{timeDx:7,timeDy:-3}));
+const onlyD=clockLayoutPlan(Object.assign({},base,{dateDx:-5,dateDy:4}));
+const inBase=clockLayoutPlan(Object.assign({},base,{w:600,layout:'inline',dateSize:30}));
+const inline=clockLayoutPlan(Object.assign({},base,{w:600,layout:'inline',dateSize:30,timeDx:4,timeDy:-2,dateDx:-3,dateDy:5}));
+const ndBase=clockLayoutPlan(Object.assign({},base,{showDate:false}));
+const nodate=clockLayoutPlan(Object.assign({},base,{showDate:false,timeDx:5,timeDy:5}));
+const byRole=(rows,role)=>rows.find(r=>r.role===role);
+const fin=(p)=>({t:byRole(p.rows,'time'),d:byRole(p.rows,'date')});
+const f0=fin(p0),fz=fin(pz),f1=fin(p1),fr=fin(pref),ft=fin(onlyT),fd=fin(onlyD),ib=fin(inBase),fi=fin(inline),nb=ndBase.rows[0],fn=nodate.rows[0];
+console.log(JSON.stringify({
+  sameDefault: JSON.stringify(p0.rows)===JSON.stringify(pz.rows),
+  baseT:{fs:f0.t.fontSize,x:f0.t.x,y:f0.t.y}, baseD:{fs:f0.d.fontSize,x:f0.d.x,y:f0.d.y},
+  refT:{fs:fr.t.fontSize,x:fr.t.x,y:fr.t.y}, refD:{fs:fr.d.fontSize,x:fr.d.x,y:fr.d.y},
+  adjT:{fs:f1.t.fontSize,x:f1.t.x,y:f1.t.y}, adjD:{fs:f1.d.fontSize,x:f1.d.x,y:f1.d.y},
+  onlyT:{dx:ft.t.x-f0.t.x,dy:ft.t.y-f0.t.y,ddx:ft.d.x-f0.d.x,ddy:ft.d.y-f0.d.y},
+  onlyD:{dx:fd.t.x-f0.t.x,dy:fd.t.y-f0.t.y,ddx:fd.d.x-f0.d.x,ddy:fd.d.y-f0.d.y},
+  inline:{tfs:fi.t.fontSize,dfs:fi.d.fontSize,dx:fi.t.x-ib.t.x,dy:fi.t.y-ib.t.y,ddx:fi.d.x-ib.d.x,ddy:fi.d.y-ib.d.y},
+  nodate:{dx:fn.x-nb.x,dy:fn.y-nb.y,fs:fn.fontSize}
+}));
+""")
+        r = json.loads(out)
+        self.assertTrue(r["sameDefault"])
+        self.assertAlmostEqual(r["baseD"]["fs"], 54 * 0.42, places=1)
+        self.assertAlmostEqual(r["adjT"]["fs"], 54, places=1)
+        self.assertAlmostEqual(r["adjD"]["fs"], 34, places=1)
+        self.assertAlmostEqual(r["adjT"]["x"] - r["refT"]["x"], 10, places=1)
+        self.assertAlmostEqual(r["adjT"]["y"] - r["refT"]["y"], -6, places=1)
+        self.assertAlmostEqual(r["adjD"]["x"] - r["refD"]["x"], -12, places=1)
+        self.assertAlmostEqual(r["adjD"]["y"] - r["refD"]["y"], 8, places=1)
+        self.assertEqual(r["onlyT"], {"dx": 7, "dy": -3, "ddx": 0, "ddy": 0})
+        self.assertEqual(r["onlyD"], {"dx": 0, "dy": 0, "ddx": -5, "ddy": 4})
+        self.assertAlmostEqual(r["inline"]["dfs"], 30, places=1)
+        self.assertAlmostEqual(r["inline"]["dx"], 4, places=1)
+        self.assertAlmostEqual(r["inline"]["dy"], -2, places=1)
+        self.assertAlmostEqual(r["inline"]["ddx"], -3, places=1)
+        self.assertAlmostEqual(r["inline"]["ddy"], 5, places=1)
+        self.assertEqual(r["nodate"], {"dx": 5, "dy": 5, "fs": r["nodate"]["fs"]})
+
+    def test_sync_speaker_name_role_ai_parsing(self):
+        out = run_node(r"""
+const tags='[하단] 울산시 새 정책 발표\n[이름] 홍길동 / 울산시장\n[싱크] 첫번째 발언입니다.\n[싱크] 서남교 울산시 행정부시장 | 이는 울산의 미래입니다.\n[싱크] 김철수 기자: 신형 버스가 도입됩니다.\n[싱크] 박영희 / 부산시 교육감\n두 번째 발언입니다.';
+const tp=parseTaggedArticleCg(tags);
+const article='울산시, 신형 전기버스 100대 도입\n울산시는 오는 3월부터 신형 전기버스 100대를 도입한다. 김철수 울산시장은 10일 기자회견을 열고 3천억 원을 투입하겠다고 밝혔다. 시는 2027년까지 충전소 20곳을 설치할 계획이다.';
+const rp=articleToCgRules(article);
+const aiRaw='```json\n{"scenes":[{"shape":"sync","title":"AI 싱크 1"},{"shape":"이름","name":"이영희","role":"기자"},{"shape":"sync","title":"AI 싱크 2","name":"박민수","role":"부산시장"}]}\n```';
+const ai=parseAiCgResponse(aiRaw);
+console.log(JSON.stringify({tagSync:tp.items.filter(i=>i.shape==='sync').map(i=>({n:i.name,r:i.role,t:i.title})),
+  ruleSync:rp.filter(i=>i.shape==='sync').map(i=>({n:i.name,r:i.role})),
+  aiSync:ai.items.filter(i=>i.shape==='sync').map(i=>({n:i.name,r:i.role,t:i.title}))}));
+""")
+        r = json.loads(out)
+        ts = r["tagSync"]
+        self.assertEqual(len(ts), 4)
+        self.assertEqual((ts[0]["n"], ts[0]["r"]), ("홍길동", "울산시장"))
+        self.assertEqual((ts[1]["n"], ts[1]["r"], ts[1]["t"]), ("서남교", "울산시 행정부시장", "이는 울산의 미래입니다."))
+        self.assertEqual((ts[2]["n"], ts[2]["r"], ts[2]["t"]), ("김철수", "기자", "신형 버스가 도입됩니다."))
+        self.assertEqual((ts[3]["n"], ts[3]["r"], ts[3]["t"]), ("박영희", "부산시 교육감", "두 번째 발언입니다."))
+        self.assertGreaterEqual(len(r["ruleSync"]), 2)
+        for x in r["ruleSync"]:
+            self.assertEqual((x["n"], x["r"]), ("김철수", "울산시장"))
+        self.assertEqual(len(r["aiSync"]), 2)
+        self.assertEqual((r["aiSync"][0]["n"], r["aiSync"][0]["r"]), ("이영희", "기자"))
+        self.assertEqual((r["aiSync"][1]["n"], r["aiSync"][1]["r"]), ("박민수", "부산시장"))
+
+
+class TestV166Server(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.mkdtemp(prefix="ps166_")
+        self.old_data = os.environ.get("PHOTOSHOP_DATA")
+        os.environ["PHOTOSHOP_DATA"] = self.td
+        old_cache = dict(server._WEATHER_CACHE)
+        server._WEATHER_CACHE.update(ts=0.0, data=None, last_good=None, last_good_ts=0.0)
+        server._AI_STATE.update(path=None, config=None)
+        self.srv = server.make_server(0)
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.old_cache = old_cache
+
+    def tearDown(self):
+        self.srv.shutdown()
+        server._WEATHER_CACHE.update(self.old_cache)
+        server._AI_STATE.update(path=None, config=None)
+        if self.old_data is None: os.environ.pop("PHOTOSHOP_DATA", None)
+        else: os.environ["PHOTOSHOP_DATA"] = self.old_data
+        shutil.rmtree(self.td, ignore_errors=True)
+
+    def test_weather_retry_lock_and_validation(self):
+        # 1) 알 수 없는 코드
+        self.assertEqual(server.weather_condition(None), ("알 수 없음", "--"))
+        self.assertEqual(server.weather_condition(-1), ("알 수 없음", "--"))
+        self.assertEqual(server.weather_condition(99), ("뇌우", "⛈️"))
+        # 2) 실패 → ok:False, fallback, 가짜 기온 없음 + 45초 재시도 간격
+        old_fetch = server.fetch_open_meteo_weather
+        calls = {"n": 0}
+        try:
+            def boom(*a, **k):
+                calls["n"] += 1
+                raise OSError("offline")
+            server.fetch_open_meteo_weather = boom
+            t0 = 5000.0
+            fb = server.get_weather(force=True, now=t0)
+            self.assertFalse(fb["ok"]); self.assertTrue(fb["fallback"]); self.assertEqual(fb["source"], "fallback")
+            self.assertTrue(all(c["temp"] is None and c["label"] == "알 수 없음" and c["icon"] == "--" for c in fb["cities"]))
+            again = server.get_weather(now=t0 + 30)             # 45초 안 → 재시도 안 함
+            self.assertTrue(again.get("cached")); self.assertEqual(calls["n"], 1)
+            retry = server.get_weather(now=t0 + 50)             # 45초 지나면 재시도
+            self.assertEqual(calls["n"], 2); self.assertFalse(retry["ok"])
+            # 3) 정상 값이 있으면 실패해도 실제 마지막 값(source=last)을 updated_at 과 stale 로 돌려준다
+            good = [{"id": c["id"], "name": c["name"], "temp": 3.0, "code": 0, "label": "맑음", "icon": "☀️"} for c in server.WEATHER_CITIES]
+            server._WEATHER_CACHE.update(ts=0.0, data=None, last_good=good, last_good_ts=1000.0)
+            last = server.get_weather(force=True, now=1000.0 + 40 * 60)
+            self.assertTrue(last["ok"]); self.assertEqual(last["source"], "last")
+            self.assertEqual(last["updated_at"], 1000)          # 가짜 now 가 아니라 실제 갱신 시각
+            self.assertTrue(last["stale"])                       # 40분 초과
+            self.assertEqual(last["cities"][0]["temp"], 3.0)
+        finally:
+            server.fetch_open_meteo_weather = old_fetch
+            server._WEATHER_CACHE.update(ts=0.0, data=None, last_good=None, last_good_ts=0.0)
+        # 4) 네트워크 호출 중에는 _WEATHER_LOCK 을 잡지 않는다 (동시 요청 직렬화 없음)
+        ev = threading.Event(); started = threading.Event()
+        def slow(*a, **k):
+            started.set(); ev.wait(3)
+            raise OSError("slow offline")
+        try:
+            server.fetch_open_meteo_weather = slow
+            res = {}
+            th = threading.Thread(target=lambda: res.update(r=server.get_weather(force=True, now=9000.0)))
+            th.start()
+            self.assertTrue(started.wait(2))
+            self.assertTrue(server._WEATHER_LOCK.acquire(blocking=False), "network call held _WEATHER_LOCK")
+            server._WEATHER_LOCK.release()
+            ev.set(); th.join(3)
+            self.assertFalse(res["r"]["ok"])
+        finally:
+            server.fetch_open_meteo_weather = old_fetch
+        # 5) 응답 도시 수가 다르면 거짓 성공 대신 오류
+        class FakeResp:
+            def __init__(self, payload): self.payload = payload
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return json.dumps(self.payload).encode("utf-8")
+        old_open = urllib.request.urlopen
+        try:
+            few = [{"current": {"temperature_2m": 1.0, "weather_code": 0}} for _ in range(3)]
+            urllib.request.urlopen = lambda req, timeout=0: FakeResp(few)
+            with self.assertRaises(ValueError):
+                server.fetch_open_meteo_weather()
+            many = [{"current": {"temperature_2m": 1.0, "weather_code": 0}} for _ in range(len(server.WEATHER_CITIES) + 2)]
+            urllib.request.urlopen = lambda req, timeout=0: FakeResp(many)
+            with self.assertRaises(ValueError):
+                server.fetch_open_meteo_weather()
+            ok_items = [{"current": {"temperature_2m": 1.5, "weather_code": None}} for _ in range(len(server.WEATHER_CITIES))]
+            urllib.request.urlopen = lambda req, timeout=0: FakeResp(ok_items)
+            got = server.fetch_open_meteo_weather()
+            self.assertEqual(len(got), len(server.WEATHER_CITIES))
+            self.assertEqual(got[0]["label"], "알 수 없음")      # None 코드는 맑음이 아니다
+        finally:
+            urllib.request.urlopen = old_open
+
+    def test_logo_range_streaming_and_cache(self):
+        webm = b"\x1a\x45\xdf\xa3" + bytes(range(256)) * 40
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/api/logo/upload?name=" + urllib.parse.quote("범위.webm"),
+            data=webm, headers={"Content-Type": "application/octet-stream"}, method="POST")
+        with urllib.request.urlopen(req) as r:
+            u = json.loads(r.read())
+        self.assertTrue(u["ok"]); self.assertEqual(u["size"], len(webm))
+        url = f"http://127.0.0.1:{self.port}" + u["url"]
+        with urllib.request.urlopen(url) as r:
+            self.assertEqual(r.status, 200)
+            self.assertEqual(r.headers.get("Accept-Ranges"), "bytes")
+            self.assertIn("immutable", r.headers.get("Cache-Control", ""))
+            self.assertEqual(r.read(), webm)
+        rq = urllib.request.Request(url, headers={"Range": "bytes=10-19"})
+        with urllib.request.urlopen(rq) as r:
+            self.assertEqual(r.status, 206)
+            self.assertEqual(r.headers.get("Content-Range"), f"bytes 10-19/{len(webm)}")
+            self.assertEqual(r.headers.get("Content-Length"), "10")
+            self.assertEqual(r.read(), webm[10:20])
+        rq = urllib.request.Request(url, headers={"Range": "bytes=-16"})
+        with urllib.request.urlopen(rq) as r:
+            self.assertEqual(r.status, 206); self.assertEqual(r.read(), webm[-16:])
+        rq = urllib.request.Request(url, headers={"Range": f"bytes={len(webm)}-"})
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(rq)
+        self.assertEqual(cm.exception.code, 416)
+        self.assertEqual(cm.exception.headers.get("Content-Range"), f"bytes */{len(webm)}")
+        hq = urllib.request.Request(url, method="HEAD")
+        with urllib.request.urlopen(hq) as r:
+            self.assertEqual(r.status, 200); self.assertEqual(r.headers.get("Content-Length"), str(len(webm)))
+        # 60MB 급도 청크 스트리밍으로 저장(3MB 로 검증) + 잘못된 파일은 .part 정리
+        big = b"\x1a\x45\xdf\xa3" + b"\x00" * (3 * 1024 * 1024)
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/api/logo/upload?name=big.webm",
+            data=big, headers={"Content-Type": "application/octet-stream"}, method="POST")
+        with urllib.request.urlopen(req) as r:
+            ub = json.loads(r.read())
+        self.assertTrue(ub["ok"]); self.assertEqual(ub["size"], len(big))
+        d = server.logo_cache_dir()
+        self.assertFalse(list(d.glob("*.part")), "temporary .part file left behind")
+        self.assertEqual((d / ub["file"]).stat().st_size, len(big))
+        bad = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/api/logo/upload?name=fake.webm",
+            data=b"not-a-webm", headers={"Content-Type": "application/octet-stream"}, method="POST")
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(bad)
+        self.assertEqual(cm.exception.code, 400)
+        self.assertFalse(list(d.glob("*.part")))
+        self.assertIn("Range", (ROOT / "server.py").read_text(encoding="utf-8"))
+
+    def test_ai_endpoints_with_mock_provider(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        seen = []
+        class MockAI(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(("GET", self.path, dict(self.headers)))
+                if self.path == "/api/tags":
+                    return self._json(200, {"models": [{"name": "qwen2.5:7b"}]})
+                if self.path == "/v1/models":
+                    if self.headers.get("Authorization") != "Bearer sk-test-secret":
+                        return self._json(401, {"error": "bad key sk-test-secret"})
+                    return self._json(200, {"data": [{"id": "m"}]})
+                if self.path.startswith("/v1beta/models"):
+                    if "key=sk-test-secret" not in self.path:
+                        return self._json(403, {"error": "no key"})
+                    return self._json(200, {"models": [{"name": "models/gemini-2.0-flash"}]})
+                return self._json(404, {"error": "nope"})
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+                seen.append(("POST", self.path, dict(self.headers), body))
+                def reply(txt): self._json(200, {"message": {"role": "assistant", "content": txt}})
+                if self.path == "/api/chat":
+                    return reply("OK-OLLAMA")
+                if self.path == "/v1/chat/completions":
+                    if self.headers.get("Authorization") != "Bearer sk-test-secret":
+                        return self._json(401, {"error": "bad key sk-test-secret"})
+                    return self._json(200, {"choices": [{"message": {"content": "OK-OPENAI"}}]})
+                if self.path.startswith("/v1beta/models/"):
+                    if "key=sk-test-secret" not in self.path:
+                        return self._json(403, {"error": "no key"})
+                    return self._json(200, {"candidates": [{"content": {"parts": [{"text": "OK-GEMINI"}]}}]})
+                return self._json(404, {"error": "nope"})
+            def _json(self, code, obj):
+                b = json.dumps(obj).encode("utf-8")
+                self.send_response(code); self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+            def log_message(self, *a): pass
+        mock = ThreadingHTTPServer(("127.0.0.1", 0), MockAI)
+        mport = mock.server_address[1]
+        threading.Thread(target=mock.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{mport}"
+        try:
+            def post(path, data):
+                req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}",
+                    data=json.dumps(data).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(req) as r:
+                    return json.loads(r.read())
+            def get(path):
+                with urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}") as r:
+                    return json.loads(r.read())
+            # 기본은 규칙 기반
+            st = get("/api/ai/status")
+            self.assertTrue(st["ok"]); self.assertEqual(st["assistant"]["provider"], "rules")
+            self.assertFalse(st["assistant"]["configured"])
+            self.assertIn("CPUExecutionProvider", st["providers"])       # 기존 ONNX 상태 유지
+            # 규칙 기반 연결 확인
+            t = post("/api/ai/test", {})
+            self.assertTrue(t["ok"]); self.assertIn("규칙", t["message"])
+            # Ollama 설정·확인·채팅
+            cfg = post("/api/ai/config", {"provider": "ollama", "endpoint": base, "model": "qwen2.5:7b"})
+            self.assertTrue(cfg["ok"]); self.assertTrue(cfg["assistant"]["configured"])
+            self.assertEqual(cfg["assistant"]["provider"], "ollama")
+            t = post("/api/ai/test", {})
+            self.assertTrue(t["ok"], t); self.assertIn("Ollama", t["message"])
+            ch = post("/api/ai/chat", {"messages": [{"role": "user", "content": "안녕"}]})
+            self.assertTrue(ch["ok"]); self.assertEqual(ch["text"], "OK-OLLAMA")
+            # OpenAI 호환: 키 저장·비노출·연결·채팅
+            cfg = post("/api/ai/config", {"provider": "openai", "endpoint": base + "/v1", "model": "gpt-x", "apiKey": "sk-test-secret"})
+            self.assertTrue(cfg["ok"]); self.assertTrue(cfg["assistant"]["hasKey"])
+            self.assertNotIn("sk-test-secret", json.dumps(cfg))          # 키가 응답에 나오지 않는다
+            self.assertNotIn("sk-test-secret", json.dumps(get("/api/ai/status")))
+            t = post("/api/ai/test", {})
+            self.assertTrue(t["ok"], t); self.assertNotIn("sk-test-secret", json.dumps(t))
+            ch = post("/api/ai/chat", {"messages": [{"role": "user", "content": "안녕"}]})
+            self.assertTrue(ch["ok"]); self.assertEqual(ch["text"], "OK-OPENAI")
+            # Gemini
+            cfg = post("/api/ai/config", {"provider": "gemini", "endpoint": base + "/v1beta", "model": "gemini-2.0-flash", "apiKey": "sk-test-secret"})
+            self.assertTrue(cfg["ok"])
+            t = post("/api/ai/test", {})
+            self.assertTrue(t["ok"], t); self.assertIn("Gemini", t["message"])
+            ch = post("/api/ai/chat", {"messages": [{"role": "system", "content": "규칙"}, {"role": "user", "content": "안녕"}]})
+            self.assertTrue(ch["ok"]); self.assertEqual(ch["text"], "OK-GEMINI")
+            # 로컬 설정 파일은 0600, 소스에는 키 하드코딩 없음
+            fp = server.ai_config_path()
+            self.assertTrue(fp.exists())
+            self.assertEqual(os.stat(fp).st_mode & 0o777, 0o600)
+            # 다른 제공자로 바꾸면 이전 키를 넘기지 않는다
+            cfg = post("/api/ai/config", {"provider": "ollama", "endpoint": base, "model": "qwen2.5:7b"})
+            self.assertFalse(cfg["assistant"]["hasKey"])
+            # 잘못된 제공자
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                post("/api/ai/config", {"provider": "bogus"})
+            self.assertEqual(cm.exception.code, 400)
+            # 오류 응답에서도 키를 가린다
+            bad_cfg = post("/api/ai/config", {"provider": "openai", "endpoint": base + "/v1", "model": "gpt-x", "apiKey": "wrong-secret"})
+            t = post("/api/ai/test", {})
+            self.assertFalse(t["ok"]); self.assertNotIn("wrong-secret", json.dumps(t))
+            ch = post("/api/ai/chat", {"messages": [{"role": "user", "content": "hi"}]})
+            self.assertFalse(ch["ok"]); self.assertNotIn("wrong-secret", json.dumps(ch))
+        finally:
+            mock.shutdown(); mock.server_close()
+
+    def test_vision_template_endpoint_mock_ai_and_fallback(self):
+        import io, base64
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", (640, 360), (18, 26, 40))
+        d = ImageDraw.Draw(im)
+        d.rectangle([80, 270, 560, 330], fill=(13, 38, 88))
+        d.rectangle([60, 270, 78, 330], fill=(217, 45, 32))
+        d.rectangle([100, 285, 260, 300], fill=(255, 255, 255))
+        d.rectangle([100, 308, 200, 316], fill=(220, 230, 255))
+        buf = io.BytesIO(); im.save(buf, "PNG")
+        img_url = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+        def post(path, data):
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}",
+                data=json.dumps(data).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read().decode("utf-8"))
+
+        # 1) AI 미연결(규칙 기반) → Pillow 색상·하단 영역 분석 폴백
+        code, fb = post("/api/ai/vision-template", {"image": img_url, "kind": "news"})
+        self.assertEqual(code, 200); self.assertTrue(fb["ok"])
+        self.assertEqual(fb["source"], "fallback"); self.assertFalse(fb["aiUsed"])
+        self.assertEqual(fb["kind"], "news")
+        kinds = [e["kind"] for e in fb["elements"]]
+        self.assertIn("rect", kinds); self.assertIn("text", kinds)
+        self.assertIn(fb["suggestedFont"], server.VISION_FONTS)
+        bghex = fb["colors"]["background"]
+        self.assertTrue(bghex.startswith("#"))
+        r_ch, g_ch, b_ch = int(bghex[1:3], 16), int(bghex[3:5], 16), int(bghex[5:7], 16)
+        self.assertGreater(b_ch, r_ch)                        # 감지한 자막 바가 남색 계열
+        self.assertIsNotNone(fb["band"])
+        bx, by, bw, bh = fb["band"]
+        self.assertAlmostEqual(bx, 240, delta=45); self.assertAlmostEqual(by, 816, delta=45)
+        self.assertGreater(bw, 1000); self.assertGreater(bh, 100)
+        text_els = [e for e in fb["elements"] if e["kind"] == "text"]
+        self.assertTrue(text_els and text_els[0]["text"]); self.assertEqual(text_els[0]["color"], "#FFFFFF")
+        # 예능 탭 폴백
+        code, fbf = post("/api/ai/vision-template", {"image": img_url, "kind": "fun"})
+        self.assertEqual(code, 200); self.assertTrue(fbf["ok"]); self.assertEqual(fbf["kind"], "fun")
+        self.assertTrue(any(e["kind"] == "text" and e["font"] == "Black Han Sans" for e in fbf["elements"]))
+        # 잘못된 이미지 → 400
+        code, bad = post("/api/ai/vision-template", {"image": "data:image/png;base64,AAAA", "kind": "news"})
+        self.assertEqual(code, 400); self.assertFalse(bad["ok"])
+
+        # 2) 모의 비전 AI 응답(OpenAI 호환·Gemini·Ollama 멀티모달 요청 형태 확인)
+        seen = []
+        class MockVision(BaseHTTPRequestHandler):
+            def do_POST(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n).decode("utf-8") or "{}")
+                seen.append((self.path, body))
+                ai_json = json.dumps({"suggestedFont": "Black Han Sans", "elements": [
+                    {"kind": "bar", "x": 0.1, "y": 0.7, "w": 0.8, "h": 0.15, "bg": "#123456", "bgAlpha": 0.9, "radius": 12},
+                    {"kind": "text", "x": 200, "y": 800, "w": 1200, "h": 100, "text": "AI가 읽은 제목", "font": "Black Han Sans",
+                     "size": 78, "bold": True, "color": "#ffee00", "align": "center", "shadow": True},
+                    {"kind": "text", "x": 10, "y": 10, "w": 1, "h": 1, "text": "모르는폰트", "font": "NoSuchFont", "size": 9999}
+                ]}, ensure_ascii=False)
+                if self.path == "/v1/chat/completions":
+                    self._json(200, {"choices": [{"message": {"content": ai_json}}]})
+                elif self.path.startswith("/v1beta/models/"):
+                    self._json(200, {"candidates": [{"content": {"parts": [{"text": ai_json}]}}]})
+                elif self.path == "/api/chat":
+                    self._json(200, {"message": {"role": "assistant", "content": ai_json}})
+                else:
+                    self._json(404, {"error": "nope"})
+            def _json(self, code, obj):
+                b = json.dumps(obj).encode("utf-8")
+                self.send_response(code); self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+            def log_message(self, *a): pass
+        mock = ThreadingHTTPServer(("127.0.0.1", 0), MockVision)
+        base = f"http://127.0.0.1:{mock.server_address[1]}"
+        threading.Thread(target=mock.serve_forever, daemon=True).start()
+        try:
+            # OpenAI 호환 비전
+            post("/api/ai/config", {"provider": "openai", "endpoint": base + "/v1", "model": "gpt-vision", "apiKey": "sk-vision"})
+            code, r = post("/api/ai/vision-template", {"image": img_url, "kind": "news"})
+            self.assertEqual(code, 200); self.assertTrue(r["ok"]); self.assertEqual(r["source"], "ai")
+            self.assertTrue(r["aiUsed"]); self.assertEqual(r["provider"], "openai")
+            self.assertEqual(r["suggestedFont"], "Black Han Sans")
+            els = r["elements"]
+            self.assertEqual(len(els), 3)
+            self.assertEqual(els[0]["kind"], "rect")
+            self.assertEqual((els[0]["x"], els[0]["y"], els[0]["w"], els[0]["h"]), (192, 756, 1536, 162))
+            self.assertEqual(els[0]["bg"], "#123456")
+            self.assertEqual(els[1]["text"], "AI가 읽은 제목"); self.assertEqual(els[1]["color"], "#FFEE00")
+            self.assertEqual(els[1]["align"], "center"); self.assertTrue(els[1]["shadow"])
+            self.assertEqual(els[2]["font"], "Pretendard")          # 모르는 폰트는 기본 폰트로
+            self.assertEqual(els[2]["size"], 260)                    # 크기 상한 고정
+            body = seen[-1][1]
+            part = body["messages"][0]["content"][1]
+            self.assertEqual(part["type"], "image_url")
+            self.assertTrue(part["image_url"]["url"].startswith("data:image/png;base64,"))
+            self.assertIn("42종", body["messages"][0]["content"][0]["text"])
+            # Gemini 비전
+            post("/api/ai/config", {"provider": "gemini", "endpoint": base + "/v1beta", "model": "gemini-2.0-flash", "apiKey": "sk-vision"})
+            code, rg = post("/api/ai/vision-template", {"image": img_url, "kind": "fun"})
+            self.assertEqual(code, 200); self.assertTrue(rg["ok"]); self.assertEqual(rg["source"], "ai")
+            self.assertEqual(rg["kind"], "fun")
+            gbody = seen[-1][1]; parts = gbody["contents"][0]["parts"]
+            self.assertEqual(parts[0]["inline_data"]["mime_type"], "image/png")
+            self.assertTrue(parts[0]["inline_data"]["data"])
+            # Ollama 비전
+            post("/api/ai/config", {"provider": "ollama", "endpoint": base, "model": "llava:7b"})
+            code, ro = post("/api/ai/vision-template", {"image": img_url, "kind": "news"})
+            self.assertEqual(code, 200); self.assertTrue(ro["ok"]); self.assertEqual(ro["source"], "ai")
+            obody = seen[-1][1]; self.assertTrue(obody["messages"][0]["images"])
+            # AI가 깨진 응답을 보내면 안전하게 오프라인 분석으로 폴백
+            import http.server as hs
+            old_url = base
+            # 잘못된 JSON을 돌려주는 모의 서버로 교체
+            class BadAI(MockVision):
+                def do_POST(self):
+                    n = int(self.headers.get("Content-Length") or 0); self.rfile.read(n)
+                    self._json(200, {"message": {"role": "assistant", "content": "JSON 아님"}})
+            bad_srv = ThreadingHTTPServer(("127.0.0.1", 0), BadAI)
+            bbase = f"http://127.0.0.1:{bad_srv.server_address[1]}"
+            threading.Thread(target=bad_srv.serve_forever, daemon=True).start()
+            try:
+                post("/api/ai/config", {"provider": "ollama", "endpoint": bbase, "model": "llava:7b"})
+                code, rf = post("/api/ai/vision-template", {"image": img_url, "kind": "news"})
+                self.assertEqual(code, 200); self.assertTrue(rf["ok"]); self.assertEqual(rf["source"], "fallback")
+                self.assertFalse(rf["aiUsed"]); self.assertIn("AI 비전 분석 실패", rf["note"])
+            finally:
+                bad_srv.shutdown(); bad_srv.server_close()
+        finally:
+            mock.shutdown(); mock.server_close()
+
+
+class TestV166Static(unittest.TestCase):
+    def test_v166_tokens_and_docs(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.6")
+        self.assertIn("### v1.6.6", readme)
+        self.assertIn("v1.6.6", html)
+        for token in ['id="appModal"', 'id="appModalInput"', 'id="btnScrollStop"', 'id="scrollSeqStatus"',
+                      'id="weatherDataChip"', 'id="clockDataChip"', 'id="logoDataChip"',
+                      'id="weatherIntervalMin"', 'id="weatherCityChecks"', 'id="btnWeatherAllCities"',
+                      'id="shortcutWarn"', 'id="btnBackupNewsShape"', 'id="btnImportNewsShape"',
+                      'id="shapeBackupFileNews"', 'id="btnBackupFunShape"', 'id="shapeBackupFileFun"',
+                      'id="setAI"', 'id="aiProvider"', 'id="aiEndpoint"', 'id="aiModel"', 'id="aiKey"',
+                      'id="btnAiSave"', 'id="btnAiTest"', 'id="btnAiClearKey"', 'id="aiStatusHint"',
+                      'id="btnAiCg"', 'id="aiCgModal"', 'id="aiArticleInput"', 'id="aiArticleFile"',
+                      'id="aiCgPreview"', 'id="btnAiCgGenerate"', 'id="btnAiCgAdd"',
+                      'id="btnAiPreflight"', 'id="aiPreflightModal"', 'id="aiPreflightList"',
+                      'value="ollama"', 'value="openai"', 'value="gemini"', 'value="rules"',
+                      "로컬 AI (Ollama", "OpenAI 호환 API", "Gemini API", "규칙 기반",
+                      "function scrollBandLayout", "function clockLayoutPlan", "function articleToCgRules",
+                      "function parseTaggedArticleCg", "function parseAiCgResponse", "function articleToCgPlan",
+                      "function preflightRulesCheck", "function parseAiPreflightResponse",
+                      "function weatherViewFor", "function weatherFreshness", "function sanitizeShortcuts",
+                      "function diffTextChange", "function scrollSeqStatusInfo", "function weatherConditionFor"]:
+            self.assertIn(token, html)
+        for token in ["function appModalConfirm", "function appModalPrompt",
+                      "function generateAiCgPlan", "function addAiCgPlanToScenes", "function buildNewsSceneFromCgItem",
+                      "function runPreflight", "function gotoSceneForFix", "function wireAiUI",
+                      "function wirePreflightUI", "function wireAiCgUI", "function thumbCleanCanvas",
+                      "function flattenCanvasOnWhite", "function runThumbSizeEstimate", "function scrollSeqAutoOut",
+                      "function scrollSeqStopNow", "function updateScrollSeqUI", "function updateWeatherStatusUI",
+                      "function updateOverlayDataStatusUI", "function weatherConfig", "function applyWeatherConfig",
+                      "function validateCustomShapesBackup", "function importCustomShapesDetailed",
+                      "function exportCustomShapesBackup", "function scrollFieldsFromAny",
+                      "function weatherBoxModel", "function armWeatherRefresh"]:
+            self.assertIn(token, js)
+        # A5: 구버전 drawScrollScene 중복 정의 제거 — 하나만 남는다
+        self.assertEqual(js.count("function drawScrollScene("), 1)
+        self.assertEqual(js.count("function drawClockBox("), 1)
+        self.assertEqual(js.count("function drawBroadcastOverlay("), 1)
+        self.assertEqual(js.count("function setLogoImage("), 1)
+        # B3: 스크롤 미리보기는 Date.now 기반 (performance.now 와 섞지 않음)
+        self.assertNotIn("drawScrollScene(cv,performance.now()", js)
+        self.assertIn("drawScrollScene(cv,Date.now()", js)
+        # A1/A4: drawScrollScene 과 tick 이 같은 scrollBandLayout 사용
+        self.assertIn("scrollBandLayout(f,scrollMeasureWithCtx(x,famName))", js)
+        self.assertIn("scrollBandLayout(f,scrollMeasureWithCtx(scrollScratch,f.font))", js)
+        # A6: 시간 기반 날씨 순환
+        self.assertIn("Math.floor((+now||Date.now())/ms)", js)
+        self.assertIn("function weatherRotateIndex", js)
+        # A7: QuotaExceededError 처리
+        self.assertIn("QuotaExceededError", js)
+        self.assertIn("handleStoreQuotaError", js)
+        # AI 서버: 키 하드코딩 금지, Range 지원
+        for token in ["def ai_get_config", "def ai_test_connection", "def ai_chat", "AI_PROVIDERS",
+                      "/api/ai/config", "/api/ai/test", "/api/ai/chat", "ai_config.json", "0o600",
+                      "Accept-Ranges", "Content-Range", "save_logo_stream", "WEATHER_RETRY", "last_good_ts"]:
+            self.assertIn(token, src)
+        for bad in ["sk-test-secret", "AIzaSy", "api_key=\"", "api_key = \""]:
+            self.assertNotIn(bad, src)
+        self.assertNotIn("sk-test-secret", js)
+        self.assertNotIn("AIzaSy", js)
+
+    def test_v166_css_and_readme(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        for token in [".app-modal", ".datachip", ".seqchip", ".seqstop", ".pf-item", ".ai-item", ".ai-grid", ".pfbadge"]:
+            self.assertIn(token, html)
+
+    def test_v166_clock_individual_sync_and_logo_tab_static(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for token in ['id="ovClockTimeDx"', 'id="ovClockTimeDy"', 'id="ovClockDateSize"',
+                      'id="ovClockDateDx"', 'id="ovClockDateDy"', 'id="btnClockResetPos"',
+                      "시간 크기", "날짜 크기", "시간 X", "날짜 X", "위치 초기화",
+                      'id="nNameDx"', 'id="nNameDy"', '이름 위치',
+                      'id="page-logo"', 'data-page="logo"', 'id="cvLogo"', 'id="logoAddFile"',
+                      'id="btnLogoAddLive"', 'id="btnLogoAddNotice"', 'id="btnLogoPlay"', 'id="btnLogoStop"',
+                      'id="btnLogoNext"', 'id="lgLoop"', 'id="logoPresetName"', 'id="btnLogoSavePreset"',
+                      'id="logoPresetList"', 'id="logoMasterOn"', 'id="logoPlayStatus"', 'id="lgDuration"',
+                      'id="lgAlpha"', 'id="lgX"', 'id="lgY"', 'id="lgW"', 'id="lgH"', 'id="clockAdjustHint"']:
+            self.assertIn(token, html, token)
+        for token in ["function clockPlanForDesign", "function clockRowBoxes", "function hitClockRow",
+                      "function syncNameMetrics", "function syncNameHit", "function syncNameRectInScene",
+                      "function drawLogoItems", "function drawLogoStage", "function logoPlaylistState",
+                      "function addLogoItem", "function applyLogoPreset", "function saveLogoPreset",
+                      "function logoPlayStart", "function logoPlayNext", "function attachLogoCanvas",
+                      "function wireLogoUI", "photoshop-logo-items", "photoshop-logo-presets",
+                      "photoshop-logo-loop", "nNameDx", "nNameDy"]:
+            self.assertIn(token, js, token)
+
+    def test_v166_fcp_builtin_shapes_and_vision_ui_tokens(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        srv = (ROOT / "server.py").read_text(encoding="utf-8")
+        for token in ["DEFAULT_BUILTIN_SHAPES", "FCP · 브러시 로우어서드", "FCP · 그래피티 스텐실",
+                      "FCP · 모던 플래시 로우어서드", "/tpl/fcp_brush_blue.png", "/tpl/fcp_brush_orange.png",
+                      "/tpl/fcp_spray_lime.png", "photoshop-builtin-shapes-overrides", "function builtinShapesList",
+                      "function applyVisionTemplate", "function visionCloneFromFile", "function wireVisionUI"]:
+            self.assertIn(token, js, token)
+        for token in ['id="btnVisionNews"', 'id="visionFileNews"', 'id="btnVisionFun"', 'id="visionFileFun"',
+                      "📷 스크린샷 복제", "업로드 또는 이미지 붙여넣기(Ctrl+V)"]:
+            self.assertIn(token, html, token)
+        for token in ['"/api/ai/vision-template"', "def ai_vision_chat", "def _vision_fallback_analyze",
+                      "def vision_template_from_image", "def _vision_norm_elements", "VISION_FONTS"]:
+            self.assertIn(token, srv, token)
+        # 경량화한 FCP 자산이 static/tpl에 들어 있고 파일 크기가 작다
+        for fn in ("fcp_brush_blue.png", "fcp_brush_orange.png", "fcp_spray_lime.png"):
+            p = ROOT / "static" / "tpl" / fn
+            self.assertTrue(p.exists(), fn)
+            self.assertLess(p.stat().st_size, 120 * 1024, fn)
+        self.assertEqual(len(server.VISION_FONTS), 42)
+
+
+class TestV166Browser(unittest.TestCase):
+    def test_clock_pixel_no_overlap_all_sizes(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""() => {
+              const now=new Date(2026,11,20,9,30,15).getTime();
+              const fails=[]; let checked=0;
+              document.getElementById('ovClockOn').checked=true;
+              document.getElementById('ovClockColor').value='#ffcc00';
+              document.getElementById('ovClockBg').value='#000000';
+              document.getElementById('ovClockBgAlpha').value='100';
+              document.getElementById('ovClockBorder').checked=false;
+              for(const lay of ['clockDate','dateClock','inline']) for(const fmt of ['hms24','hm12'])
+                for(const wk of [true,false]) for(const sz of [54,60,80,96]){
+                  document.getElementById('ovClockLayout').value=lay;
+                  document.getElementById('ovClockFormat').value=fmt;
+                  document.getElementById('ovClockWeekday').checked=wk;
+                  document.getElementById('ovClockSize').value=String(sz);
+                  const c=mkCanvas(600,240); const x=c.getContext('2d'); x.fillStyle='#000'; x.fillRect(0,0,600,240);
+                  drawClockBox(x,{x:0,y:0,w:600,h:240},now);
+                  const d=x.getImageData(0,0,600,240).data;
+                  const rows=new Array(240).fill(0), cols=new Array(600).fill(0); let n=0;
+                  for(let y=0;y<240;y++)for(let xx=0;xx<600;xx++){const k=(y*600+xx)*4; if(d[k]>120&&d[k+1]>90&&d[k+2]<90){rows[y]++;cols[xx]++;n++;}}
+                  const bands=[]; let inb=false,st=0;
+                  for(let y=0;y<240;y++){const on=rows[y]>0; if(on&&!inb){inb=true;st=y;} if(!on&&inb){inb=false;bands.push([st,y-1]);}}
+                  if(inb)bands.push([st,239]);
+                  let minY=240,maxY=-1,minX=600,maxX=-1;
+                  for(let y=0;y<240;y++)if(rows[y]){minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+                  for(let xx=0;xx<600;xx++)if(cols[xx]){minX=Math.min(minX,xx);maxX=Math.max(maxX,xx);}
+                  checked++;
+                  const twoLines=lay!=='inline';
+                  const ok=n>150 && (!twoLines||bands.length===2) && minY>=8 && maxY<=231 && minX>=8 && maxX<=591;
+                  if(!ok)fails.push({lay,fmt,wk,sz,n,bands:bands.length,minY,maxY,minX,maxX});
+                }
+              return {checked,fails};
+            }""")
+            self.assertEqual(r["checked"], 3 * 2 * 2 * 4)
+            self.assertEqual(r["fails"], [])
+            self.assertEqual(errs, [])
+
+    def test_scroll_status_stop_and_unified_out(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              openPage('broadcast'); state.cgRunning=false;
+              document.getElementById('scFont').value='Black Han Sans';
+              const sc={id:newSceneId(),type:'scroll',tpl:'scroll_lower',
+                fields:Object.assign({},scrollFieldsFromTemplate(SCROLL_TEMPLATES[0]),
+                  {scLabel:'대한민국 울산광역시 속보 라벨',ovTickerText:'굵고 기울인 스크롤 문구 테스트입니다',scRepeat:'5',scBold:true,scItalic:true,scSpacing:4,scSpeed:'10',scSize:'72'})};
+              state.scenes.push(sc); const i=state.scenes.length-1;
+              setCgCursor(i);setCgPreview(i);renderScenes();drawCgPvw();
+              await cgTake();
+              const lead={txt:document.getElementById('scrollSeqStatus').textContent, disabled:document.getElementById('btnScrollStop').disabled};
+              document.getElementById('btnScrollPlay').click();
+              await new Promise(r=>setTimeout(r,120));
+              const playing={txt:document.getElementById('scrollSeqStatus').textContent, disabled:document.getElementById('btnScrollStop').disabled, phase:state.scrollSeq.phase};
+              // 단일 span: tick 과 draw 가 완전히 같은 totalMs 를 쓴다
+              const {B}=scrollMetricsFor(sc.fields);
+              const total=B.span/B.speedPx*1000*5;
+              const t0=state.scrollSeq.startedAt;
+              const justBefore=composeBroadcast(sc,t0+total-40);
+              const wellAfter=composeBroadcast(sc,t0+total+40);   // draw 시점에서 정확히 out → 자동 아웃
+              const afterDraw={phase:state.scrollSeq.phase,status:document.getElementById('scrollSeqStatus').textContent,pgm:state.cgPgmId,
+                alpha:(()=>{const d=wellAfter.getContext('2d').getImageData(0,0,1920,1080).data;let a=0;for(let k=3;k<d.length;k+=4)a+=d[k];return a;})()};
+              const beforeAlpha=(()=>{const d=justBefore.getContext('2d').getImageData(0,900,1920,180).data;let a=0;for(let k=3;k<d.length;k+=4)a+=d[k];return a;})();
+              // 즉시 아웃: 다시 TAKE → 재생 → 정지 버튼
+              state.scenes.push(JSON.parse(JSON.stringify(sc))); const i2=state.scenes.length-1;
+              state.scenes[i2].id=newSceneId();
+              setCgCursor(i2);setCgPreview(i2);renderScenes();drawCgPvw();
+              await cgTake(); document.getElementById('btnScrollPlay').click();
+              await new Promise(r=>setTimeout(r,80));
+              const stopDisabledWhilePlay=document.getElementById('btnScrollStop').disabled;
+              document.getElementById('btnScrollStop').click();
+              await new Promise(r=>setTimeout(r,80));
+              return {lead,playing,span:B.span,speedPx:B.speedPx,total,afterDraw,beforeAlpha,
+                stopDisabledWhilePlay,stopPhase:state.scrollSeq.phase,stopStatus:document.getElementById('scrollSeqStatus').textContent,stopPgm:state.cgPgmId,
+                stopDisabledAfter:document.getElementById('btnScrollStop').disabled,toast:document.getElementById('toast').textContent};
+            }""")
+            self.assertEqual(r["lead"], {"txt": "스크롤: 대기", "disabled": True})
+            self.assertEqual(r["playing"]["phase"], "playing")
+            self.assertIn("재생 1/5회차", r["playing"]["txt"])
+            self.assertFalse(r["playing"]["disabled"])
+            self.assertEqual(r["speedPx"], 380)
+            self.assertGreater(r["beforeAlpha"], 1000)                  # out 직전에는 스크롤 레이어가 그려진다
+            self.assertEqual(r["afterDraw"]["phase"], "out")           # draw 시점에서 정확히 아웃
+            self.assertEqual(r["afterDraw"]["status"], "스크롤: 아웃")
+            self.assertIsNone(r["afterDraw"]["pgm"])
+            self.assertEqual(r["afterDraw"]["alpha"], 0)
+            self.assertTrue(r["stopDisabledWhilePlay"] is False)
+            self.assertEqual(r["stopPhase"], "out")
+            self.assertEqual(r["stopStatus"], "스크롤: 아웃")
+            self.assertIsNone(r["stopPgm"])
+            self.assertTrue(r["stopDisabledAfter"])
+            self.assertIn("즉시 아웃", r["toast"])
+            self.assertEqual(errs, [])
+
+    def test_weather_stale_chip_and_time_based_rotation(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              document.getElementById('ovWeatherOn').checked=true;
+              const cities=[{id:'ulsan',name:'울산',temp:6.2,label:'맑음',icon:'☀️'},
+                            {id:'busan',name:'부산',temp:8.1,label:'구름 조금',icon:'⛅'}];
+              state.weather.cities=cities; state.weather.ok=true; state.weather.source='open-meteo';
+              state.weather.updated=Date.now()-31*60*1000; state.weather.offline=true;
+              document.getElementById('ovWeatherMode').value='fixed';
+              document.getElementById('ovWeatherCity').innerHTML='<option value="ulsan">울산</option>';
+              document.getElementById('ovWeatherCity').value='ulsan';
+              updateWeatherStatusUI();
+              const stale={text:document.getElementById('ovWeatherStatus').textContent,ds:document.getElementById('ovWeatherStatus').dataset.state,
+                chip:document.getElementById('weatherDataChip').textContent,chipDs:document.getElementById('weatherDataChip').dataset.state,
+                model:weatherBoxModel(Date.now())};
+              // 오래된 캐시: 프레임에 가짜 기온 6.2 를 그리지 않고 --℃ 로 표시
+              const c=mkCanvas(1920,1080); drawBroadcastOverlay(c.getContext('2d'),1920,1080,Date.now());
+              const staleDraw=mkCanvas(420,120); drawWeatherBox(staleDraw.getContext('2d'),{x:0,y:0,w:420,h:120},Date.now());
+              const freshImg=staleDraw.toDataURL();
+              state.weather.updated=Date.now()-2*60*1000; state.weather.offline=false; updateWeatherStatusUI();
+              const freshModel=weatherBoxModel(Date.now());
+              const fresh={text:document.getElementById('ovWeatherStatus').textContent,ds:document.getElementById('ovWeatherStatus').dataset.state,
+                chip:document.getElementById('weatherDataChip').textContent,model:freshModel};
+              // 캐시가 아예 없고 오프라인이 되면 --℃ + 데이터 없음
+              state.weather.cities=cities.map(c=>Object.assign({},c,{temp:null,label:'알 수 없음',icon:'--'}));
+              state.weather.ok=false; state.weather.updated=0; state.weather.offline=true; updateWeatherStatusUI();
+              const missing={text:document.getElementById('ovWeatherStatus').textContent,model:weatherBoxModel(Date.now())};
+              // A2: 오프라인/실패 응답이 와도 마지막 정상 캐시를 덮어쓰지 않는다
+              state.weather.cities=cities; state.weather.ok=true; state.weather.updated=Date.now()-2*60*1000; state.weather.source='open-meteo';
+              weatherCacheSave();
+              const realFetch=window.fetch.bind(window);
+              window.fetch=async(u,o)=>{ if(String(u).startsWith('/api/weather')) return {ok:true,json:async()=>({ok:false,fallback:true,source:'fallback',updated_at:0,cities:cities.map(c=>Object.assign({},c,{temp:null,label:'알 수 없음',icon:'--'}))})}; return realFetch(u,o); };
+              await fetchWeather(true,false);
+              window.fetch=realFetch;
+              const kept={temp:state.weather.cities[0].temp,ok:state.weather.ok,offline:state.weather.offline,source:state.weather.source,
+                cacheTemp:(JSON.parse(localStorage.getItem('photoshop-weather-cache')||'{}').cities||[{}])[0].temp,
+                freshNow:weatherFreshnessNow().fresh};
+              const realLS=Storage.prototype.setItem;
+              state.weather.cities=cities.map(c=>Object.assign({},c,{temp:null,label:'알 수 없음',icon:'--'})); state.weather.ok=false; state.weather.updated=0;
+              // A6 시간 기반 순환: 같은 4초 창에서는 안 넘어가고, 건너뛴 시간만큼 정확히 나아간다
+              document.getElementById('ovWeatherMode').value='rotate';
+              state.weather.rotTick=null; state.weather.rotIdx=0;
+              weatherTick(1000000); const a=state.weather.rotIdx;
+              weatherTick(1004000); const b=state.weather.rotIdx;
+              weatherTick(1004500); const c2=state.weather.rotIdx;    // 같은 창(1004000~1007999) → 그대로
+              weatherTick(1016000); const d=state.weather.rotIdx;     // 12초 뒤 → +3
+              return {stale,fresh,missing,rot:[a,b,c2,d],kept};
+            }""")
+            self.assertEqual(r["stale"]["ds"], "stale")
+            self.assertIn("오프라인", r["stale"]["text"]); self.assertIn("오래됨", r["stale"]["text"])
+            self.assertIn("--℃", r["stale"]["text"])
+            self.assertEqual(r["stale"]["chipDs"], "stale"); self.assertIn("--℃", r["stale"]["chip"])
+            self.assertFalse(r["stale"]["model"]["freshness"]["fresh"])
+            self.assertEqual(r["stale"]["model"]["view"]["tempText"], "--℃")   # 가짜 6.2℃ 차단
+            self.assertNotIn("6.2", r["stale"]["model"]["view"]["tempText"])
+            self.assertEqual(r["fresh"]["ds"], "ok")
+            self.assertEqual(r["fresh"]["model"]["view"]["tempText"], "6.2℃")
+            self.assertIn("--℃", r["missing"]["text"])
+            self.assertEqual(r["missing"]["model"]["view"]["tempText"], "--℃")
+            self.assertEqual(r["missing"]["model"]["view"]["label"], "데이터 없음")
+            self.assertEqual([r["rot"][1] - r["rot"][0], r["rot"][2] - r["rot"][1], r["rot"][3] - r["rot"][1]], [1, 0, 3])
+            self.assertEqual(r["kept"]["temp"], 6.2)                 # 마지막 정상 캐시 보존
+            self.assertTrue(r["kept"]["ok"]); self.assertTrue(r["kept"]["offline"])
+            self.assertEqual(r["kept"]["cacheTemp"], 6.2)            # localStorage 캐시도 덮어쓰지 않음
+            self.assertTrue(r["kept"]["freshNow"])
+            self.assertEqual(errs, [])
+
+    def test_quota_toast_and_shortcut_conflict_migration(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""() => {
+              const orig=localStorage.setItem.bind(localStorage);
+              localStorage.setItem=function(){throw new DOMException('quota','QuotaExceededError');};
+              const ok=saveStore('test-q',{big:'x'.repeat(100)});
+              localStorage.setItem=orig;
+              return {ok, last:state.lastStoreError, toast:document.getElementById('toast').textContent, n:state.storeQuotaErrors};
+            }""")
+            self.assertFalse(r["ok"])
+            self.assertIn("QuotaExceededError", r["last"])
+            self.assertIn("저장 공간 부족", r["toast"]); self.assertIn("목록 저장", r["toast"])
+            self.assertGreaterEqual(r["n"], 1)
+            # 저장된 단축키에 중복이 있으면 로드 시 자동 정리 + 경고
+            page.evaluate("""() => localStorage.setItem('photoshop-shortcuts', JSON.stringify({standby:'Enter',take:'Enter',clear:'Escape',clock:'F7',weather:'F7',logo:'F8'}))""")
+            page.reload(wait_until="load"); page.wait_for_timeout(1700)
+            sc = page.evaluate("""() => ({s:SHORTCUTS, stored:JSON.parse(localStorage.getItem('photoshop-shortcuts')||'{}'), warn:document.getElementById('shortcutWarn').textContent, toast:document.getElementById('toast').textContent, conflicts:findShortcutConflicts(SHORTCUTS).length})""")
+            self.assertEqual(len(set(sc["s"].values())), 6)
+            self.assertEqual(sc["conflicts"], 0)
+            self.assertEqual(sc["s"]["weather"], "F8"); self.assertEqual(sc["s"]["logo"], "F9"); self.assertEqual(sc["s"]["take"], "Space")
+            self.assertEqual(sc["stored"], sc["s"])
+            self.assertIn("자동으로 정리", sc["warn"])
+            self.assertIn("겹침", sc["toast"])
+            # 다른 키로 바꾸면 자동으로 자리를 바꾸고 알려 준다
+            swap = page.evaluate("""() => { assignShortcut('take','Escape'); return {s:SHORTCUTS, toast:document.getElementById('toast').textContent}; }""")
+            self.assertEqual(swap["s"]["take"], "Escape"); self.assertEqual(swap["s"]["clear"], "Space")
+            self.assertIn("자리를 바꿨", swap["toast"])
+            self.assertEqual(len(set(swap["s"].values())), 6)
+            self.assertEqual(errs, [])
+
+    def test_thumb_estimate_matches_save_debounce_transparent(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.click('#tabs button[data-page="thumb"]'); page.wait_for_timeout(400)
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              document.getElementById('tTitle').value='썸네일 크기 일치 테스트';
+              // 투명 영역 평탄화: 투명 배경 이미지 모드에서도 흰색으로
+              const tc=mkCanvas(64,64); state.img=tc; document.getElementById('tBgMode').value='image';
+              document.getElementById('tDim').value='0'; document.getElementById('tDim').dispatchEvent(new Event('input'));
+              document.getElementById('tSpeedLines').checked=false;
+              drawThumb();
+              const clean=thumbCleanCanvas(); const cd=clean.getContext('2d').getImageData(4,4,1,1).data;
+              // 디바운스: 20번 연속 스케줄해도 실제 인코딩 실행은 1~2회
+              await wait(700);
+              const baseRuns=state.thumb.estRuns||0;
+              for(let i=0;i<20;i++){ scheduleThumbSizeEstimate(); }
+              let waited=0; while((state.thumb.estRuns||0)<=baseRuns && waited<6000){ await wait(150); waited+=150; }
+              await wait(600);
+              const runs=(state.thumb.estRuns||0)-baseRuns;
+              // 예상 크기와 실제 저장 크기가 같은 깨끗한 캔버스 기준으로 일치
+              const est=Object.assign({},state.thumb.est);
+              const realDownload=window.download; let saved=null;
+              window.download=async(b,n)=>{saved={size:b.size,name:n};return 'x';};
+              const rr=await saveThumbJpg();
+              window.download=realDownload;
+              return {transparent:[cd[0],cd[1],cd[2],cd[3]], runs, est, saveSize:rr&&rr.blob&&rr.blob.size, estSize:est.size,
+                same:!!(rr&&rr.blob&&rr.blob.size===est.size), quality:rr&&rr.quality, scale:rr&&rr.scale, savedName:saved&&saved.name,
+                info:document.getElementById('thumbSizeInfo').textContent};
+            }""")
+            self.assertEqual(r["transparent"], [255, 255, 255, 255])   # 투명 → 흰색 평탄화
+            self.assertGreaterEqual(r["runs"], 1); self.assertLessEqual(r["runs"], 2)
+            self.assertEqual(r["same"], True)                           # 예상 = 실제 저장
+            self.assertIn("예상 JPG 크기", r["info"])
+            self.assertTrue(r["savedName"].endswith(".jpg"))
+            self.assertEqual(errs, [])
+
+    def test_inline_ime_composition_and_emoji_spans(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              openPage('news');
+              const i=state.scenes.findIndex(s=>s.type==='news'&&s.tpl==='lower');
+              loadSceneIntoProd(i); await new Promise(r=>setTimeout(r,150));
+              document.getElementById('nTitle').value='기존';
+              setFieldSpans('news','nTitle',[]);
+              openInlineEditor({page:'news',type:'news',kind:'field',field:'nTitle',inputId:'nTitle',sceneId:null,
+                cv:document.getElementById('cvNews'),lay:null,rect:{x:0,y:0,w:500,h:100},align:'left',fontSize:60,color:'#fff',
+                font:'Pretendard',bold:false,italic:false,rotate:0,value:'기존',spans:[],spansField:'nTitle'});
+              const ta=document.getElementById('inlineInput');
+              // 1) 한글 IME 조합 중에는 장면/persist 반영이 지연된다
+              ta.value='기존한글조합'; ta.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+              ta.value='기존한글'; ta.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
+              const mid=document.getElementById('nTitle').value;
+              const composing=state.inline.composing;
+              ta.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
+              const afterEnd=document.getElementById('nTitle').value;
+              // 2) 이모지(서로게이트 쌍) — 첫 이모지 전체에 빨강 span, 그 뒤 다른 이모지 추가해도 경계 유지
+              ta.value='😀'; ta.dispatchEvent(new Event('input',{bubbles:true}));
+              ta.focus(); ta.setSelectionRange(0,2);
+              document.getElementById('inlineColor').value='#ff0000';
+              document.getElementById('inlineColor').dispatchEvent(new Event('input',{bubbles:true}));
+              const spans1=JSON.parse(JSON.stringify(state.inline.spans));
+              ta.value='😀😎'; ta.dispatchEvent(new Event('input',{bubbles:true}));
+              const spans2=JSON.parse(JSON.stringify(state.inline.spans));
+              const val2=ta.value;
+              const bad=spans2.some(x=>{
+                const aBad=x.start>0&&val2.charCodeAt(x.start)>=0xDC00&&val2.charCodeAt(x.start)<=0xDFFF;
+                const bBad=x.end>0&&x.end<val2.length&&val2.charCodeAt(x.end)>=0xDC00&&val2.charCodeAt(x.end)<=0xDFFF;
+                return aBad||bBad;
+              });
+              const titleVal=document.getElementById('nTitle').value;
+              closeInlineEditor(true);
+              return {mid,composing,afterEnd,spans1,spans2,bad,val2,titleVal,spans:getFieldSpans('news','nTitle')};
+            }""")
+            self.assertEqual(r["mid"], "기존")                 # 조합 중 지연
+            self.assertTrue(r["composing"])
+            self.assertEqual(r["afterEnd"], "기존한글")        # compositionend 에서 반영
+            self.assertEqual(r["spans1"], [{"start": 0, "end": 2, "color": "#ff0000"}])
+            self.assertEqual(r["spans2"], [{"start": 0, "end": 2, "color": "#ff0000"}])
+            self.assertFalse(r["bad"])
+            self.assertEqual(r["val2"], "😀😎")
+            self.assertEqual(r["titleVal"], "😀😎")
+            self.assertEqual(errs, [])
+
+    def test_ai_cg_modal_rules_tags_and_mock_ai_fallback(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.click('#tabs button[data-page="news"]'); page.wait_for_timeout(300)
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const out={};
+              document.getElementById('btnAiCg').click(); await wait(50);
+              out.modalOpen=!document.getElementById('aiCgModal').hidden;
+              // 1) 규칙 파서 (AI 미연결)
+              document.getElementById('aiArticleInput').value='울산시, 신형 전기버스 100대 도입\\n울산시는 오는 3월부터 신형 전기버스 100대를 도입한다. 김철수 울산시장은 10일 기자회견을 열고 3천억 원을 투입하겠다고 밝혔다. 시는 2027년까지 충전소 20곳을 설치할 계획이다.';
+              document.getElementById('btnAiCgGenerate').click(); await wait(150);
+              out.rules={mode:state.aiCg.plan.mode,shapes:state.aiCg.plan.items.map(i=>i.shape),items:document.querySelectorAll('#aiCgPreview .ai-item').length,addDisabled:document.getElementById('btnAiCgAdd').disabled,note:document.getElementById('aiCgStatus').textContent};
+              // 2) 태그 정확 분배
+              document.getElementById('aiArticleInput').value='[하단] 울산시 새 정책 발표\\n[속보] 긴급 화재\\n[이름] 홍길동 / 울산시장\\n[싱크] 첫번째 발언\\n[싱크] 두번째 발언\\n[정보] 3천억 원 투입';
+              document.getElementById('btnAiCgGenerate').click(); await wait(150);
+              out.tags={mode:state.aiCg.plan.mode,shapes:state.aiCg.plan.items.map(i=>i.shape)};
+              const before=state.scenes.length;
+              document.getElementById('btnAiCgAdd').click(); await wait(200);
+              out.added={before,after:state.scenes.length,modalHidden:document.getElementById('aiCgModal').hidden,
+                lastFields:state.scenes.slice(before).map(s=>({tpl:s.tpl,shape:s.fields.nShape,label:s.fields.nLabel,title:s.fields.nTitle,name:s.fields.nName,role:s.fields.nRole}))};
+              // 3) 모의 AI 응답 (aiChat 가 JSON 반환)
+              state.ai={provider:'ollama',providerLabel:'로컬 AI (Ollama)',endpoint:'http://127.0.0.1:11434',model:'mock',hasKey:false,configured:true,providers:[]};
+              const realChat=window.aiChat;
+              window.aiChat=async()=>'```json\\n{"scenes":[{"shape":"lower","label":"뉴스","title":"AI 제목"},{"shape":"sync","title":"AI 싱크"},{"shape":"info","title":"• 100대"}]}\\n```';
+              document.getElementById('btnAiCg').click(); await wait(30);
+              document.getElementById('aiArticleInput').value='기사 본문입니다. 의미 있는 문장입니다.';
+              document.getElementById('btnAiCgGenerate').click(); await wait(200);
+              out.ai={mode:state.aiCg.plan.mode,items:state.aiCg.plan.items.map(i=>[i.shape,i.title,i.source]),badge:document.getElementById('aiCgProviderBadge').textContent};
+              // 4) AI 호출 실패/이상 응답 → 규칙 폴백
+              window.aiChat=async()=>'JSON 아님';
+              document.getElementById('btnAiCgGenerate').click(); await wait(200);
+              out.aiBad={mode:state.aiCg.plan.mode,n:state.aiCg.plan.items.length,note:document.getElementById('aiCgStatus').textContent};
+              window.aiChat=async()=>{throw new Error('연결 실패');};
+              document.getElementById('btnAiCgGenerate').click(); await wait(200);
+              out.aiErr={mode:state.aiCg.plan.mode,n:state.aiCg.plan.items.length,note:document.getElementById('aiCgStatus').textContent};
+              window.aiChat=realChat;
+              document.getElementById('btnAiCgCancel').click();
+              return out;
+            }""")
+            self.assertTrue(r["modalOpen"])
+            self.assertEqual(r["rules"]["mode"], "rules")
+            self.assertEqual(r["rules"]["shapes"], ["lower", "name", "sync", "sync", "sync", "info"])
+            self.assertEqual(r["rules"]["items"], 6)
+            self.assertFalse(r["rules"]["addDisabled"])
+            self.assertIn("규칙", r["rules"]["note"])
+            self.assertEqual(r["tags"], {"mode": "tags", "shapes": ["lower", "breaking", "name", "sync", "sync", "info"]})
+            self.assertEqual(r["added"]["after"] - r["added"]["before"], 6)
+            self.assertTrue(r["added"]["modalHidden"])
+            lf = r["added"]["lastFields"]
+            self.assertEqual([x["shape"] for x in lf], ["lower", "breaking", "name", "sync", "sync", "info"])
+            self.assertEqual(lf[1]["label"], "속보")
+            self.assertEqual(lf[2]["name"], "홍길동"); self.assertEqual(lf[2]["role"], "울산시장")
+            self.assertEqual(lf[-1]["title"], "• 3천억 원 투입")
+            self.assertEqual(r["ai"]["mode"], "ai")
+            self.assertEqual(r["ai"]["items"][0], ["lower", "AI 제목", "ai"])
+            self.assertIn("Ollama", r["ai"]["badge"])
+            self.assertEqual(r["aiBad"]["mode"], "rules-fallback")
+            self.assertGreater(r["aiBad"]["n"], 0)
+            self.assertIn("규칙 파서", r["aiBad"]["note"])
+            self.assertEqual(r["aiErr"]["mode"], "rules-fallback")
+            self.assertIn("연결 실패", r["aiErr"]["note"])
+            self.assertEqual(errs, [])
+
+    def test_ai_preflight_rules_click_to_edit_and_mock_ai(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              state.cgRunning=false;
+              state.scenes=[
+                {id:newSceneId(),type:'news',tpl:'lower',fields:Object.assign({},NEWS_DEFAULTS,{nTitle:'12월 20일 (월) 100kmh 역활 씨발',nLabel:'뉴스'})},
+                {id:newSceneId(),type:'news',tpl:'lower',fields:Object.assign({},NEWS_DEFAULTS,{nTitle:'12월 20일 (일) 정상 제목',nLabel:'뉴스'})}
+              ];
+              persistScenes();renderScenes();
+              document.getElementById('btnAiPreflight').click(); await wait(200);
+              const out={open:!document.getElementById('aiPreflightModal').hidden, n:state.preflight.findings.length,
+                cats:[...new Set(state.preflight.findings.map(f=>f.category))],
+                items:document.querySelectorAll('#aiPreflightList .pf-item').length,
+                badge:document.getElementById('preflightBadge').textContent};
+              // 항목 클릭 → 해당 장면 편집(뉴스 탭)으로 바로 이동
+              document.querySelector('#aiPreflightList .pf-item').click(); await wait(220);
+              out.jump={page:activePage(),editing:state.editingScene,modalHidden:document.getElementById('aiPreflightModal').hidden,
+                prodTitle:state.prodEditing&&state.scenes[state.prodEditing.index]?state.scenes[state.prodEditing.index].fields.nTitle:null};
+              // 모의 AI 검수 결과 합치기
+              openPage('broadcast'); state.ai={provider:'ollama',providerLabel:'로컬 AI (Ollama)',endpoint:'http://127.0.0.1:11434',model:'mock',hasKey:false,configured:true,providers:[]};
+              const realChat=window.aiChat;
+              window.aiChat=async()=>'{"findings":[{"sceneIndex":1,"category":"AI 맞춤법","severity":"warn","message":"AI가 찾은 문장 문제","suggestion":"고치기"}]}';
+              const all=await openPreflightModal(); await wait(100);
+              out.ai={n:all.length,hasAi:all.some(f=>f.source==='ai'),badge:document.getElementById('preflightProviderBadge').textContent,
+                note:document.getElementById('aiPreflightStatus').textContent,items:document.querySelectorAll('#aiPreflightList .pf-item').length};
+              // 결과 없음 표시
+              state.scenes=[{id:newSceneId(),type:'news',tpl:'lower',fields:Object.assign({},NEWS_DEFAULTS,{nTitle:'정상적인 제목입니다',nLabel:'뉴스'})}];
+              window.aiChat=async()=>'{"findings":[]}';
+              const none=await runPreflight(); await wait(60);
+              out.none={n:none.length,okText:document.querySelector('#aiPreflightList .pf-ok')?document.querySelector('#aiPreflightList .pf-ok').textContent:''};
+              window.aiChat=realChat; closePreflightModal();
+              return out;
+            }""")
+            self.assertTrue(r["open"])
+            self.assertGreater(r["n"], 3)
+            for cat in ("날짜/요일", "단위 표기", "맞춤법 의심", "방송 부적합/금지어"):
+                self.assertIn(cat, r["cats"])
+            self.assertEqual(r["items"], r["n"])
+            self.assertEqual(r["badge"], str(r["n"]))
+            self.assertEqual(r["jump"]["page"], "news")
+            self.assertEqual(r["jump"]["editing"], 0)
+            self.assertTrue(r["jump"]["modalHidden"])
+            self.assertIn("12월 20일", r["jump"]["prodTitle"])
+            self.assertTrue(r["ai"]["hasAi"])
+            self.assertIn("Ollama", r["ai"]["badge"])
+            self.assertIn("AI", r["ai"]["note"])
+            self.assertEqual(r["none"]["n"], 0)
+            self.assertIn("문제가 발견되지 않았습니다", r["none"]["okText"])
+            self.assertEqual(errs, [])
+
+    def test_weather_settings_and_backup_summary(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const out={};
+              // C3: 설정 탭에서 갱신 주기·표시 도시 편집
+              const inp=document.getElementById('weatherIntervalMin');
+              inp.value='3'; inp.dispatchEvent(new Event('change',{bubbles:true}));
+              const boxes=[...document.querySelectorAll('#weatherCityChecks input[type=checkbox]')];
+              out.nCitiesAll=boxes.length;
+              boxes.filter(b=>!['ulsan','busan'].includes(b.value)).forEach(b=>{b.checked=false;b.dispatchEvent(new Event('change',{bubbles:true}));});
+              await wait(30);
+              const cfg=weatherConfig();
+              out.cfg=cfg;
+              out.visible=weatherVisibleCities().map(c=>c.id);
+              out.cityOptions=[...document.getElementById('ovWeatherCity').options].map(o=>o.value);
+              document.getElementById('ovWeatherMode').value='rotate';
+              const names=new Set(); for(let k=0;k<6;k++){state.weather.rotIdx=k;names.add(currentWeatherCity().id);}
+              out.rotNames=[...names];
+              out.timer=!!weatherRefreshTimer;
+              out.note=document.getElementById('weatherConfigNote').textContent;
+              // 되돌리기: 전체 도시
+              document.getElementById('btnWeatherAllCities').click(); await wait(20);
+              out.allBack=weatherConfig().cityIds.length;
+              // C4: 프리셋 백업 data에 버전 필드 + 불러오기 요약(추가/덮어씀)
+              state.customShapeSel={news:null,fun:null};
+              localStorage.removeItem('photoshop-custom-shapes');
+              document.getElementById('nShapeName').value='백업 프리셋 A';
+              document.getElementById('nTitle').value='원래 제목';
+              document.getElementById('btnSaveNewsShape').click(); await wait(20);
+              let exported=null; const realDownload=window.download;
+              window.download=async(b,n)=>{exported=JSON.parse(await b.text());return 'x';};
+              document.getElementById('btnBackupNewsShape').click(); await wait(40);
+              window.download=realDownload;
+              out.backup={version:exported&&exported.backupVersion,n:exported&&exported.customShapes&&exported.customShapes.length,kind:exported&&exported.kind};
+              // 추가 1 + 덮어씀 1 요약 토스트
+              const data={backupVersion:1,customShapes:[
+                Object.assign({},exported.customShapes[0],{fields:Object.assign({},exported.customShapes[0].fields,{nTitle:'덮어쓴 제목'})}),
+                Object.assign({},exported.customShapes[0],{id:'cs-new',name:'백업 프리셋 B'})
+              ]};
+              const res=importCustomShapesBackupData(data); await wait(20);
+              out.summary={res,toast:document.getElementById('toast').textContent,
+                aTitle:customShapesList().find(x=>x.name==='백업 프리셋 A').fields.nTitle,
+                hasB:customShapesList().some(x=>x.name==='백업 프리셋 B')};
+              // 잘못된 버전·형식 검증
+              const badV=importCustomShapesBackupData({backupVersion:9,customShapes:[]}); await wait(10);
+              out.badV={ok:badV.ok,error:badV.error,toast:document.getElementById('toast').textContent};
+              const badShape=importCustomShapesBackupData({foo:1}); await wait(10);
+              out.badShape={ok:badShape.ok,error:badShape.error};
+              // 목록 백업 검증: 더 새로운 backupVersion 거부
+              out.listBad=validateSceneData({backupVersion:9,scenes:[{type:'news',fields:{nTitle:'x'}}]});
+              // 목록 불러오기(빈 목록 상태) → 프리셋 요약 포함 토스트
+              state.scenes=[];
+              const payload={app:'PhotoShop',backupVersion:1,version:'1.6.6',scenes:[{id:'s1',type:'news',tpl:'lower',fields:{nTitle:'불러온 제목'}}],customShapes:data.customShapes};
+              const file=new File([JSON.stringify(payload)],'목록.json',{type:'application/json'});
+              await loadSceneListFile(file); await wait(80);
+              out.listLoad={n:state.scenes.length,toast:document.getElementById('toast').textContent,
+                shapesN:customShapesList().filter(x=>x.kind==='news').length};
+              return out;
+            }""")
+            self.assertEqual(r["nCitiesAll"], 10)
+            self.assertEqual(r["cfg"], {"intervalMin": 3, "cityIds": ["ulsan", "busan"]})
+            self.assertEqual(r["visible"], ["ulsan", "busan"])
+            self.assertEqual(r["cityOptions"], ["ulsan", "busan"])
+            self.assertEqual(set(r["rotNames"]), {"ulsan", "busan"})
+            self.assertTrue(r["timer"])
+            self.assertIn("3분마다", r["note"]); self.assertIn("도시 2곳", r["note"])
+            self.assertEqual(r["allBack"], 10)
+            self.assertEqual(r["backup"], {"version": 1, "n": 1, "kind": "custom-shapes"})
+            self.assertEqual(r["summary"]["res"]["added"], 1); self.assertEqual(r["summary"]["res"]["overwritten"], 1)
+            self.assertIn("1개 추가 / 1개 덮어씀", r["summary"]["toast"])
+            self.assertEqual(r["summary"]["aTitle"], "덮어쓴 제목")
+            self.assertTrue(r["summary"]["hasB"])
+            self.assertFalse(r["badV"]["ok"]); self.assertIn("버전", r["badV"]["error"])
+            self.assertIn("실패", r["badV"]["toast"])
+            self.assertFalse(r["badShape"]["ok"])
+            self.assertFalse(r["listBad"]["ok"]); self.assertIn("backupVersion", r["listBad"]["error"])
+            self.assertEqual(r["listLoad"]["n"], 1)
+            self.assertIn("프리셋", r["listLoad"]["toast"])
+            self.assertIn("추가", r["listLoad"]["toast"]); self.assertIn("덮어씀", r["listLoad"]["toast"])
+            self.assertEqual(r["listLoad"]["shapesN"], 2)
+            self.assertEqual(errs, [])
+
+    def test_ai_settings_ui_and_status_api(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              await refreshAiStatus(); fillAiSettingsUI();
+              const out={};
+              out.defaultProvider=document.getElementById('aiProvider').value;
+              out.hint=document.getElementById('aiStatusHint').textContent;
+              out.badges=[document.getElementById('aiCgProviderBadge').textContent,document.getElementById('preflightProviderBadge').textContent];
+              // 제공자 변경 → 기본 엔드포인트·모델 자동 입력
+              const sel=document.getElementById('aiProvider');
+              sel.value='ollama'; sel.dispatchEvent(new Event('change',{bubbles:true}));
+              out.ollama={ep:document.getElementById('aiEndpoint').value,model:document.getElementById('aiModel').value,ph:document.getElementById('aiKey').placeholder};
+              sel.value='gemini'; sel.dispatchEvent(new Event('change',{bubbles:true}));
+              out.gemini={ep:document.getElementById('aiEndpoint').value,model:document.getElementById('aiModel').value};
+              sel.value='openai'; sel.dispatchEvent(new Event('change',{bubbles:true}));
+              out.openai={ep:document.getElementById('aiEndpoint').value,model:document.getElementById('aiModel').value};
+              // 규칙 기반으로 저장 → 상태 API 반영 + 채팅은 규칙 기반 오류
+              sel.value='rules'; sel.dispatchEvent(new Event('change',{bubbles:true}));
+              const saved=await saveAiSettings(false); await wait(60);
+              out.saved=saved; out.savedProvider=state.ai.provider; out.configured=state.ai.configured; out.hint2=document.getElementById('aiStatusHint').textContent;
+              const t=await testAiConnection(); out.ruleTest={ok:t.ok,msg:t.message,hint:document.getElementById('aiTestHint').textContent};
+              const ch=await fetch('/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:'hi'}]})}).then(r=>r.json());
+              out.chatRules=ch;
+              return out;
+            }""")
+            self.assertEqual(r["defaultProvider"], "rules")
+            self.assertIn("규칙 기반", r["hint"])
+            self.assertEqual(r["badges"], ["규칙 기반 (AI 미연결)", "규칙 기반 (AI 미연결)"])
+            self.assertEqual(r["ollama"], {"ep": "http://127.0.0.1:11434", "model": "qwen2.5:7b", "ph": "API 키 (OpenAI 호환·Gemini에 필요)"})
+            self.assertEqual(r["gemini"], {"ep": "https://generativelanguage.googleapis.com/v1beta", "model": "gemini-2.0-flash"})
+            self.assertEqual(r["openai"], {"ep": "https://api.openai.com/v1", "model": "gpt-4o-mini"})
+            self.assertTrue(r["saved"]); self.assertEqual(r["savedProvider"], "rules"); self.assertFalse(r["configured"])
+            self.assertIn("규칙 기반 모드", r["hint2"])
+            self.assertTrue(r["ruleTest"]["ok"]); self.assertIn("규칙", r["ruleTest"]["msg"])
+            self.assertIn("✅", r["ruleTest"]["hint"])
+            self.assertFalse(r["chatRules"]["ok"]); self.assertIn("규칙 기반", r["chatRules"]["error"])
+            self.assertEqual(errs, [])
+
+    def test_clock_individual_controls_drag_autosave_persist(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('broadcast'); state.cgRunning=false;
+              $('ovClockOn').checked=true; $('ovClockOn').dispatchEvent(new Event('input'));
+              $('ovClockColor').value='#ffcc00'; $('ovClockBg').value='#000000'; $('ovClockBgAlpha').value='100';
+              $('ovClockBorder').checked=false; $('ovClockFormat').value='hm24'; $('ovClockWeekday').checked=true;
+              $('ovClockLayout').value='clockDate'; $('ovClockDate').checked=true; $('ovClockSize').value='54';
+              const fire=(id,v)=>{const el=$(id);el.value=String(v);el.dispatchEvent(new Event('input',{bubbles:true}));};
+              fire('ovClockDateSize',34);fire('ovClockTimeDx',0);fire('ovClockTimeDy',0);fire('ovClockDateDx',0);fire('ovClockDateDy',0);
+              const now=new Date(2026,11,20,9,30,15).getTime();
+              const scan2d=(cv,W,H)=>{const d=cv.getContext('2d').getImageData(0,0,W,H).data;const rows=new Array(H).fill(0);let n=0;
+                for(let y=0;y<H;y++)for(let x=0;x<W;x++){const k=(y*W+x)*4;if(d[k]>200&&d[k+1]>150&&d[k+2]<80){rows[y]++;n++;}}
+                const bands=[];let inb=false,st=0;
+                for(let y=0;y<H;y++){const on=rows[y]>0;if(on&&!inb){inb=true;st=y;}if(!on&&inb){inb=false;bands.push([st,y-1]);}}
+                if(inb)bands.push([st,H-1]);
+                return {n,bands:bands.map(([y0,y1])=>{let n2=0,sx=0,sy=0;for(let y=y0;y<=y1;y++)for(let x=0;x<W;x++){const k=(y*W+x)*4;if(d[k]>200&&d[k+1]>150&&d[k+2]<80){n2++;sx+=x;sy+=y;}}return {y0,y1,cx:sx/n2,cy:sy/n2,h:y1-y0+1,n:n2};})};
+              };
+              const drawCanvas=()=>{const c=mkCanvas(600,240);const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,600,240);drawClockBox(x,{x:0,y:0,w:600,h:240},now);return c;};
+              const scanFrame=()=>{const f=composeBroadcast(null,now);const cr=getOverlayRect('clock',1920,1080);const x0=Math.round(cr.x),y0=Math.round(cr.y);const d=f.getContext('2d').getImageData(x0,y0,300,120).data;const rows=new Array(120).fill(0);
+                for(let y=0;y<120;y++)for(let x=0;x<300;x++){const k=(y*300+x)*4;if(d[k]>200&&d[k+1]>150&&d[k+2]<80)rows[y]++;}
+                const bands=[];let inb=false,st=0;
+                for(let y=0;y<120;y++){const on=rows[y]>0;if(on&&!inb){inb=true;st=y;}if(!on&&inb){inb=false;bands.push([st,y-1]);}}if(inb)bands.push([st,119]);
+                return bands.map(([a,b])=>{let n=0,sx=0,sy=0;for(let y=a;y<=b;y++)for(let x=0;x<300;x++){const k=(y*300+x)*4;if(d[k]>200&&d[k+1]>150&&d[k+2]<80){n++;sx+=x;sy+=y;}}return {y0:a,y1:b,cx:sx/n,cy:sy/n};});
+              };
+              const baseDraw=scan2d(drawCanvas(),600,240), baseFrame=scanFrame();
+              fire('ovClockTimeDx',10);fire('ovClockTimeDy',-6);fire('ovClockDateDx',-12);fire('ovClockDateDy',8);
+              const store=JSON.parse(localStorage.getItem('photoshop-overlay'));
+              const adjDraw=scan2d(drawCanvas(),600,240), adjFrame=scanFrame();
+              const adjStore={dateSize:store.dateSize,timeDx:store.timeDx,timeDy:store.timeDy,dateDx:store.dateDx,dateDy:store.dateDy};
+              // 위치 초기화 버튼
+              $('btnClockResetPos').click(); await wait(60);
+              const resetSignals={vals:['ovClockTimeDx','ovClockTimeDy','ovClockDateDx','ovClockDateDy','ovClockDateSize'].map(id=>$(id).value),draw:scan2d(drawCanvas(),600,240),store:JSON.parse(localStorage.getItem('photoshop-overlay'))};
+              // 다시 조절값 저장 → 새로고침 유지 확인용
+              fire('ovClockDateSize',34);fire('ovClockTimeDx',10);fire('ovClockTimeDy',-6);fire('ovClockDateDx',-12);fire('ovClockDateDy',8);
+              return {baseDraw,adjDraw,baseFrame,adjFrame,adjStore,resetVals:resetSignals.vals,resetDraw:resetSignals.draw,resetStore:resetSignals.store};
+            }""")
+            for a, b in [(r["baseDraw"]["bands"], r["adjDraw"]["bands"]), (r["baseFrame"], r["adjFrame"])]:
+                self.assertEqual(len(a), 2); self.assertEqual(len(b), 2)
+            # drawClockBox(600x240) = 상자 300x120 대비 2배, composeBroadcast = 1배
+            bd, ad = r["baseDraw"]["bands"], r["adjDraw"]["bands"]
+            self.assertAlmostEqual(ad[0]["cx"] - bd[0]["cx"], 20, delta=1.5)
+            self.assertAlmostEqual(ad[0]["cy"] - bd[0]["cy"], -12, delta=1.5)
+            self.assertAlmostEqual(ad[1]["cx"] - bd[1]["cx"], -24, delta=1.5)
+            self.assertAlmostEqual(ad[1]["cy"] - bd[1]["cy"], 16, delta=1.5)
+            bf, af = r["baseFrame"], r["adjFrame"]
+            self.assertAlmostEqual(af[0]["cx"] - bf[0]["cx"], 10, delta=1.5)
+            self.assertAlmostEqual(af[0]["cy"] - bf[0]["cy"], -6, delta=1.5)
+            self.assertAlmostEqual(af[1]["cx"] - bf[1]["cx"], -12, delta=1.5)
+            self.assertAlmostEqual(af[1]["cy"] - bf[1]["cy"], 8, delta=1.5)
+            self.assertEqual(r["adjStore"], {"dateSize": 34, "timeDx": 10, "timeDy": -6, "dateDx": -12, "dateDy": 8})
+            self.assertEqual(r["resetVals"], ["0", "0", "0", "0", "0"])
+            rb = r["resetDraw"]["bands"]
+            self.assertEqual(len(rb), 2)
+            self.assertAlmostEqual(rb[0]["cx"], bd[0]["cx"], delta=1.0)
+            self.assertAlmostEqual(rb[1]["cy"], bd[1]["cy"], delta=1.0)
+            self.assertEqual(r["resetStore"]["timeDx"], 0); self.assertEqual(r["resetStore"]["dateSize"], 0)
+            # 새로고침 후에도 localStorage 수치 유지
+            page.reload(); page.wait_for_timeout(1200)
+            v = page.evaluate("""() => ({on:document.getElementById('ovClockOn').checked,
+              vals:['ovClockDateSize','ovClockTimeDx','ovClockTimeDy','ovClockDateDx','ovClockDateDy'].map(id=>document.getElementById(id).value)}) """)
+            self.assertTrue(v["on"])
+            self.assertEqual(v["vals"], ["34", "10", "-6", "-12", "8"])
+            # PVW에서 시간 글자를 직접 끌어 이동 → 즉시 자동 저장
+            d = page.evaluate("""() => {
+              const cv=document.getElementById('cvCgPvw'),r=cv.getBoundingClientRect();
+              const ck=getOverlayRect('clock',1920,1080),boxes=clockRowBoxes(ck,Date.now()),tb=boxes.find(b=>b.role==='time');
+              const sx=r.width/1920,sy=r.height/1080;
+              return {x:r.left+(tb.x+tb.w/2)*sx,y:r.top+(tb.y+tb.h/2)*sy,sx,sy,dx:+document.getElementById('ovClockTimeDx').value,dy:+document.getElementById('ovClockTimeDy').value};
+            }""")
+            page.mouse.move(d["x"], d["y"]); page.mouse.down()
+            page.mouse.move(d["x"] + 20 * d["sx"], d["y"] - 10 * d["sy"], steps=6)
+            page.mouse.up(); page.wait_for_timeout(150)
+            dragged = page.evaluate("""() => { const s=JSON.parse(localStorage.getItem('photoshop-overlay'));
+              return {dx:+document.getElementById('ovClockTimeDx').value,dy:+document.getElementById('ovClockTimeDy').value,sdx:s.timeDx,sdy:s.timeDy,
+                dateDx:+document.getElementById('ovClockDateDx').value,dateDy:+document.getElementById('ovClockDateDy').value}; }""")
+            self.assertAlmostEqual(dragged["dx"], d["dx"] + 20, delta=3)
+            self.assertAlmostEqual(dragged["dy"], d["dy"] - 10, delta=3)
+            self.assertEqual(dragged["sdx"], dragged["dx"]); self.assertEqual(dragged["sdy"], dragged["dy"])
+            self.assertEqual(dragged["dateDx"], -12); self.assertEqual(dragged["dateDy"], 8)
+            page.reload(); page.wait_for_timeout(1000)
+            after = page.evaluate("""() => ({dx:+document.getElementById('ovClockTimeDx').value,dy:+document.getElementById('ovClockTimeDy').value}) """)
+            self.assertEqual(after["dx"], dragged["dx"]); self.assertEqual(after["dy"], dragged["dy"])
+            # 글자 위 휠로 크기 조절 → 자동 저장
+            w = page.evaluate("""() => {
+              const cv=document.getElementById('cvCgPvw'),r=cv.getBoundingClientRect();
+              const ck=getOverlayRect('clock',1920,1080),boxes=clockRowBoxes(ck,Date.now()),tb=boxes.find(b=>b.role==='time');
+              const sx=r.width/1920,sy=r.height/1080;
+              const before=+document.getElementById('ovClockSize').value;
+              cv.dispatchEvent(new WheelEvent('wheel',{clientX:r.left+(tb.x+tb.w/2)*sx,clientY:r.top+(tb.y+tb.h/2)*sy,deltaY:-100,bubbles:true,cancelable:true}));
+              const st=JSON.parse(localStorage.getItem('photoshop-overlay'));
+              return {before,after:+document.getElementById('ovClockSize').value,stored:st.size};
+            }""")
+            self.assertEqual(w["after"], w["before"] + 2); self.assertEqual(w["stored"], w["after"])
+            self.assertEqual(errs, [])
+
+    def test_sync_name_role_render_drag_preset_and_ai_tags(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('news'); await wait(120);
+              applyShapePreset('sync');
+              $('nTitle').value='이는 울산의 미래 모빌리티 제조 혁신, 그리고 미래차 생태계\\n조성에 크게 기여하면서 지역 경제 전반에 큰 활력이 될 것입니다.';
+              $('nName').value='서남교'; $('nRole').value='울산시 행정부시장'; $('nNameDx').value='0'; $('nNameDy').value='0';
+              drawNews();
+              const cv=$('cvNews');
+              const nm=syncNameMetrics(cv.getContext('2d'),collectFields(NEWS_FIELDS),fontFamily('Pretendard'));
+              const imgWith=cv.toDataURL();
+              $('nName').value=''; $('nRole').value=''; drawNews();
+              const imgWithout=cv.toDataURL();
+              $('nName').value='서남교'; $('nRole').value='울산시 행정부시장'; drawNews();
+              const countDark=(x0,y0,w,h)=>{const d=cv.getContext('2d').getImageData(Math.round(x0),Math.round(y0),Math.round(w),Math.round(h)).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]<90&&d[i+1]<100&&d[i+2]<150&&d[i+3]>50)n++;return n;};
+              const darkInBox=countDark(nm.boxX+20,nm.boxY+10,nm.boxW-40,nm.nameH-20);
+              const sc={id:newSceneId(),type:'news',tpl:'sync',fields:Object.assign({},NEWS_DEFAULTS,{nShape:'sync',nTitle:$('nTitle').value,nName:'서남교',nRole:'울산시 행정부시장',nNameDx:'0',nNameDy:'0'}),elements:[]};
+              state.scenes.push(sc); const idx=state.scenes.length-1;
+              editScene(idx); await wait(250);
+              const fr=composeBroadcast(sc,Date.now());
+              const fp=Array.from(fr.getContext('2d').getImageData(Math.round(nm.boxX)+10,Math.round(nm.boxY)+10,1,1).data);
+              const defs=inlineFieldDefs('news').filter(d=>d.field==='nName'||d.field==='nRole').map(d=>({f:d.field,x:d.rect.x,y:d.rect.y,w:d.rect.w,h:d.rect.h}));
+              // AI [싱크] 태그 → 장면 필드 nName/nRole 까지 채움
+              const tagPlan=parseTaggedArticleCg('[싱크] 서남교 울산시 행정부시장 | 이는 울산의 미래입니다.');
+              const built=buildNewsSceneFromCgItem(tagPlan.items[0]);
+              // 드래그 좌표(작업창 안 이름 박스 중심)
+              const rect=syncNameRectInScene(collectFields(NEWS_FIELDS));
+              const b=cv.getBoundingClientRect(),L=sceneLayout(state.scenes[idx]);
+              const q=sceneToCanvasXY(rect.x+rect.w/2,rect.y+rect.h/2,L,1920,1080);
+              return {imgDiff:imgWith!==imgWithout,darkInBox,nm:{x:nm.boxX,y:nm.boxY,w:nm.boxW,h:nm.nameH},framePix:fp,defs,
+                built:{tpl:built.tpl,nName:built.fields.nName,nRole:built.fields.nRole,nTitle:built.fields.nTitle},
+                pt:{x:b.left+q.x*b.width/1920,y:b.top+q.y*b.height/1080},sx:b.width/1920,sy:b.height/1080,scale:L.scale,idx,sceneId:sc.id};
+            }""")
+            self.assertTrue(r["imgDiff"])
+            self.assertGreater(r["darkInBox"], 40)
+            self.assertEqual(r["framePix"][3], 255)
+            self.assertGreater(r["framePix"][0], 200); self.assertGreater(r["framePix"][1], 200)
+            self.assertEqual([x["f"] for x in r["defs"]], ["nName", "nRole"])
+            self.assertAlmostEqual(r["defs"][0]["y"], r["nm"]["y"] + 8, delta=2)
+            self.assertEqual(r["built"], {"tpl": "sync", "nName": "서남교", "nRole": "울산시 행정부시장", "nTitle": "이는 울산의 미래입니다."})
+            pt = r["pt"]; sc_scale = r["scale"]
+            page.mouse.move(pt["x"], pt["y"]); page.mouse.down()
+            page.mouse.move(pt["x"] + 40 * r["sx"] * sc_scale, pt["y"] + 20 * r["sy"] * sc_scale, steps=6)
+            page.mouse.up(); page.wait_for_timeout(200)
+            d2 = page.evaluate("""async (sid) => {
+              const $=id=>document.getElementById(id);
+              const sc=state.scenes.find(s=>s.id===sid);
+              const out={dx:+$('nNameDx').value,dy:+$('nNameDy').value,sfx:sc&&+sc.fields.nNameDx,sfy:sc&&+sc.fields.nNameDy};
+              $('nShapeName').value='싱크 이름 테스트'; await saveCustomShape('news');
+              const shapes=JSON.parse(localStorage.getItem('photoshop-custom-shapes'));
+              const sh=shapes.find(x=>x&&x.name==='싱크 이름 테스트');
+              out.saved={n:sh.fields.nName,r:sh.fields.nRole,dx:+sh.fields.nNameDx,dy:+sh.fields.nNameDy,shape:sh.baseTpl};
+              out.stored=JSON.parse(localStorage.getItem('photoshop-scenes')).find(s=>s.id===sid).fields;
+              return out;
+            }""", r["sceneId"])
+            self.assertAlmostEqual(d2["dx"], 40, delta=4); self.assertAlmostEqual(d2["dy"], 20, delta=4)
+            self.assertEqual(d2["sfx"], d2["dx"]); self.assertEqual(d2["sfy"], d2["dy"])
+            self.assertEqual((d2["saved"]["n"], d2["saved"]["r"]), ("서남교", "울산시 행정부시장"))
+            self.assertEqual(d2["saved"]["dx"], d2["dx"]); self.assertEqual(d2["saved"]["dy"], d2["dy"])
+            self.assertEqual(d2["saved"]["shape"], "sync")
+            self.assertEqual(int(float(d2["stored"]["nNameDx"])), d2["dx"]); self.assertEqual(int(float(d2["stored"]["nNameDy"])), d2["dy"])
+            # 새로고침 후에도 장면 이름 위치 유지
+            page.reload(); page.wait_for_timeout(1000)
+            p2 = page.evaluate("""(sid) => { const sc=state.scenes.find(s=>s.id===sid); return sc?{dx:+sc.fields.nNameDx,dy:+sc.fields.nNameDy,n:sc.fields.nName,r:sc.fields.nRole}:null; }""", r["sceneId"])
+            self.assertEqual(p2["dx"], d2["dx"]); self.assertEqual(p2["dy"], d2["dy"])
+            self.assertEqual((p2["n"], p2["r"]), ("서남교", "울산시 행정부시장"))
+            self.assertEqual(errs, [])
+
+    def test_logo_tab_multi_playlist_preset_and_broadcast(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(120);
+              const red=makeLogoDataUrl(120,120,(x,w,h)=>{x.fillStyle='#ff0000';x.fillRect(0,0,w,h);});
+              const blue=makeLogoDataUrl(120,120,(x,w,h)=>{x.fillStyle='#0000ff';x.fillRect(0,0,w,h);});
+              addLogoItem(red,'빨강 로고',{x:100,y:100,w:200,h:200,duration:1});
+              addLogoItem(blue,'파랑 로고',{x:500,y:100,w:200,h:200,duration:0});
+              await wait(600);
+              $('logoMasterOn').checked=true; $('logoMasterOn').dispatchEvent(new Event('change'));
+              const px=(cv,x,y)=>Array.from(cv.getContext('2d').getImageData(x,y,1,1).data);
+              const fr1=composeBroadcast(null,Date.now());
+              const both={red:px(fr1,150,150),blue:px(fr1,550,150),master:$('ovLogoOn').checked};
+              const cv=$('cvLogo'); const b=cv.getBoundingClientRect();
+              const pt=(x,y)=>({x:b.left+x*b.width/1920,y:b.top+y*b.height/1080,sx:b.width/1920,sy:b.height/1080});
+              return {both,cvPt:pt(600,200),resizePt:pt(700,300)};
+            }""")
+            self.assertEqual(r["both"]["red"], [255, 0, 0, 255])
+            self.assertEqual(r["both"]["blue"], [0, 0, 255, 255])
+            self.assertTrue(r["both"]["master"])
+            pt = r["cvPt"]
+            page.mouse.move(pt["x"], pt["y"]); page.mouse.down()
+            page.mouse.move(pt["x"] + 40 * pt["sx"], pt["y"] + 20 * pt["sy"], steps=5)
+            page.mouse.up(); page.wait_for_timeout(150)
+            r2 = page.evaluate("""async () => {
+              const $=id=>document.getElementById(id);
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const items=()=>JSON.parse(localStorage.getItem('photoshop-logo-items'));
+              const moved={x:+items()[1].x,y:+items()[1].y,edx:+$('lgX').value,edy:+$('lgY').value};
+              // 모서리 핸들로 비율 유지 크기 조절
+              const cv=$('cvLogo'); const b=cv.getBoundingClientRect();
+              const it=state.logoItems[1];
+              const hx=b.left+(it.x+it.w)*b.width/1920, hy=b.top+(it.y+it.h)*b.height/1080;
+              return {moved,hx,hy,sx:b.width/1920,sy:b.height/1080,w0:it.w,h0:it.h,x0:it.x,y0:it.y};
+            }""")
+            self.assertEqual(r2["moved"]["x"], 540); self.assertEqual(r2["moved"]["y"], 120)
+            page.mouse.move(r2["hx"], r2["hy"]); page.mouse.down()
+            page.mouse.move(r2["hx"] + 100 * r2["sx"], r2["hy"] + 50 * r2["sy"], steps=5)
+            page.mouse.up(); page.wait_for_timeout(150)
+            r3 = page.evaluate("""async () => {
+              const $=id=>document.getElementById(id);
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const px=(cv,x,y)=>Array.from(cv.getContext('2d').getImageData(x,y,1,1).data);
+              const it=state.logoItems[1];
+              const resized={w:it.w,h:it.h,x:it.x,y:it.y};
+              // 플레이리스트: 1초 뒤 다음 항목(파랑, 계속)으로 자동 체인지
+              logoPlayStart();
+              const t0=Date.now();
+              const st0=logoPlaylistState(t0+100),st1=logoPlaylistState(t0+1200),stStay=logoPlaylistState(t0+9000);
+              state.logoPlay.startedAt=t0-1200; logoPlaylistTick(Date.now()); await wait(60);
+              const idxAfter=state.logoPlay.idx;
+              const fr2=composeBroadcast(null,Date.now());
+              const after={red:px(fr2,150,150),blue:px(fr2,550,150)};
+              // 다음 버튼 → 다시 첫 항목, 정지 → 동시 표시
+              $('btnLogoNext').click(); const idxNext=state.logoPlay.idx;
+              logoPlayStop();
+              const fr3=composeBroadcast(null,Date.now());
+              const stopped={red:px(fr3,150,150),blue:px(fr3,550,150)};
+              // 빠른 LIVE 배지 + 공지 배너
+              addQuickLiveBadge(); addQuickNoticeBanner();
+              const names=state.logoItems.map(i=>i.name);
+              const notice=state.logoItems.find(i=>i.name.includes('공지'));
+              // 프로그램별 로고 세트 저장 → 전환
+              $('logoPresetName').value='테스트 세트'; await saveLogoPreset();
+              const presets=JSON.parse(localStorage.getItem('photoshop-logo-presets'));
+              const savedN=presets[0].items.length, savedBx=presets[0].items[1].x, savedBw=presets[0].items[1].w;
+              state.logoItems=[]; state.logoSelected=null; logoItemsSave(); renderLogoList();
+              applyLogoPreset(presets[0]);
+              const afterPreset=state.logoItems.length;
+              // 투명도 50% → 자동 저장
+              state.logoSelected=state.logoItems[0].id; loadLogoEditor();
+              $('lgAlpha').value='50'; $('lgAlpha').dispatchEvent(new Event('input',{bubbles:true}));
+              const savedItems=JSON.parse(localStorage.getItem('photoshop-logo-items'));
+              // F9 끄면 송출 프레임에서 로고 사라짐
+              $('logoMasterOn').checked=false; $('logoMasterOn').dispatchEvent(new Event('change'));
+              const frOff=composeBroadcast(null,Date.now());
+              const offPix=px(frOff,150,150);
+              $('logoMasterOn').checked=true; $('logoMasterOn').dispatchEvent(new Event('change'));
+              return {resized,st0:{idx:st0&&st0.idx,pos:st0&&st0.pos},st1:{idx:st1&&st1.idx,pos:st1&&st1.pos,dur:st1&&st1.dur},stStay:{idx:stStay&&stStay.idx,dur:stStay&&stStay.dur},
+                idxAfter,after,idxNext,stopped,names,noticeDur:notice&&notice.duration,savedN,savedBx,savedBw,afterPreset,alpha:savedItems[0].alpha,offPix,
+                stageNonBlack:(()=>{const cv=$('cvLogo');const d=cv.getContext('2d').getImageData(0,0,1920,1080).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]+d[i+1]+d[i+2]>60)n++;return n;})()};
+            }""")
+            rz = r3["resized"]
+            self.assertEqual(rz["w"], 300); self.assertEqual(rz["h"], 300)
+            self.assertEqual((r3["st0"]["idx"], r3["st0"]["pos"]), (0, 0))
+            self.assertEqual((r3["st1"]["idx"], r3["st1"]["pos"]), (1, 1))
+            self.assertEqual((r3["stStay"]["idx"], r3["stStay"]["dur"]), (1, 0))
+            self.assertEqual(r3["idxAfter"], 1)
+            self.assertEqual(r3["after"]["red"], [0, 0, 0, 0])
+            self.assertEqual(r3["after"]["blue"], [0, 0, 255, 255])
+            self.assertEqual(r3["idxNext"], 0)
+            self.assertEqual(r3["stopped"]["red"], [255, 0, 0, 255])
+            self.assertEqual(r3["stopped"]["blue"], [0, 0, 255, 255])
+            for nm in ("LIVE 배지", "화면해설방송 공지"):
+                self.assertIn(nm, r3["names"])
+            self.assertEqual(r3["noticeDur"], 5)
+            self.assertEqual(r3["savedN"], 4)
+            self.assertEqual(r3["savedBx"], 540); self.assertEqual(r3["savedBw"], 300)
+            self.assertEqual(r3["afterPreset"], 4)
+            self.assertEqual(r3["alpha"], 0.5)
+            self.assertEqual(r3["offPix"], [0, 0, 0, 0])
+            self.assertGreater(r3["stageNonBlack"], 500)
+            self.assertEqual(errs, [])
+
+    def test_fcp_builtin_shape_presets_apply_edit_overwrite_delete(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('news'); await wait(200);
+              const out={};
+              out.userN=customShapesList().length;
+              out.builtinN=builtinShapesList('news').length;
+              out.uiRows=document.querySelectorAll('#newsCustomShapes .mytpl-row.builtin').length;
+              out.isBuiltin=[...document.querySelectorAll('#newsCustomShapes .mytpl-use')].map(b=>b.textContent);
+              const btn=document.querySelector('#newsCustomShapes .mytpl-row.builtin .mytpl-use');
+              btn.click(); await wait(500);
+              const els0=currentElements('news');
+              out.applied={tpl:state.newsTpl,shape:$('nShape').value,nEls:els0.length,
+                kinds:els0.map(e=>e.kind),srcs:els0.map(e=>e.imgSrc||'').filter(Boolean)};
+              const g=gifState('/tpl/fcp_brush_blue.png');
+              out.img={w:g.w,h:g.h,loaded:!!(g.img&&g.img.complete&&g.img.naturalWidth)};
+              const tEl=els0.find(e=>e.kind==='text'); tEl.text='내가 고친 제목';
+              $('btnOverwriteNewsShape').click(); await wait(50);
+              out.modalOverwrite=!$('appModal').hidden;
+              $('appModalOk').click(); await wait(80);
+              const ov=builtinShapesList('news')[0];
+              out.afterOverwrite={text:ov.elements.find(e=>e.kind==='text').text,userN:customShapesList().length,
+                ovStored:!!(JSON.parse(localStorage.getItem('photoshop-builtin-shapes-overrides')||'{}')['builtin-fcp-brush'])};
+              $('btnRenameNewsShape').click(); await wait(40);
+              $('appModalInput').value='내 브러시 프리셋'; $('appModalOk').click(); await wait(60);
+              out.renamed=builtinShapesList('news')[0].name;
+              state.customShapeSel.news='builtin-fcp-brush';
+              $('btnDelNewsShape').click(); await wait(40);
+              $('appModalOk').click(); await wait(60);
+              out.afterDel=builtinShapesList('news').map(b=>b.id);
+              out.remainingUi=document.querySelectorAll('#newsCustomShapes .mytpl-row.builtin').length;
+              return out;
+            }""")
+            self.assertEqual(r["userN"], 0); self.assertEqual(r["builtinN"], 3); self.assertEqual(r["uiRows"], 3)
+            self.assertTrue(r["isBuiltin"][0].startswith("FCP · 브러시"))
+            self.assertEqual(r["applied"]["tpl"], "blank"); self.assertEqual(r["applied"]["shape"], "blank")
+            self.assertEqual(r["applied"]["nEls"], 4)
+            self.assertEqual(r["applied"]["kinds"].count("image"), 2); self.assertEqual(r["applied"]["kinds"].count("text"), 2)
+            self.assertIn("/tpl/fcp_brush_blue.png", r["applied"]["srcs"])
+            self.assertEqual(r["img"], {"w": 900, "h": 210, "loaded": True})
+            self.assertTrue(r["modalOverwrite"])
+            self.assertEqual(r["afterOverwrite"]["text"], "내가 고친 제목"); self.assertEqual(r["afterOverwrite"]["userN"], 0)
+            self.assertTrue(r["afterOverwrite"]["ovStored"])
+            self.assertEqual(r["renamed"], "내 브러시 프리셋")
+            self.assertEqual(r["afterDel"], ["builtin-fcp-graffiti", "builtin-fcp-modern"])
+            self.assertEqual(r["remainingUi"], 2)
+            page.reload(); page.wait_for_timeout(1000)
+            after = page.evaluate("""() => ({ids:builtinShapesList('news').map(b=>b.id), name:(builtinShapesList('news').find(b=>b.id==='builtin-fcp-graffiti')||{}).name,
+              userN:customShapesList().length, uiRows:document.querySelectorAll('#newsCustomShapes .mytpl-row.builtin').length,
+              els:((builtinShapesList('news').find(b=>b.id==='builtin-fcp-graffiti')||{}).elements||[]).length}) """)
+            self.assertEqual(after["ids"], ["builtin-fcp-graffiti", "builtin-fcp-modern"])
+            self.assertEqual(after["userN"], 0); self.assertEqual(after["uiRows"], 2); self.assertEqual(after["els"], 4)
+            self.assertEqual(errs, [])
+
+    def test_vision_screenshot_clone_ui_fallback_and_ai_apply(self):
+        import io, base64, tempfile
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", (640, 360), (18, 26, 40))
+        d = ImageDraw.Draw(im)
+        d.rectangle([80, 270, 560, 330], fill=(13, 38, 88))
+        d.rectangle([60, 270, 78, 330], fill=(217, 45, 32))
+        d.rectangle([100, 285, 260, 300], fill=(255, 255, 255))
+        buf = io.BytesIO(); im.save(buf, "PNG")
+        png = buf.getvalue(); data_url = "data:image/png;base64," + base64.b64encode(png).decode()
+        tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False); tmp.write(png); tmp.close()
+        try:
+            with _pw_page(viewport=(1920, 1080)) as (page, errs):
+                page.click('#tabs button[data-page="news"]'); page.wait_for_timeout(300)
+                self.assertEqual(page.locator("#btnVisionNews").count(), 1)
+                page.set_input_files("#visionFileNews", tmp.name)
+                page.wait_for_function("() => state.lastVisionResult && state.lastVisionResult.ok", timeout=10000)
+                r = page.evaluate("""async (dataUrl) => {
+                  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+                  const $=id=>document.getElementById(id);
+                  const els=currentElements('news');
+                  const out={source:state.lastVisionResult.source,aiUsed:state.lastVisionResult.aiUsed,
+                    tpl:state.newsTpl,shape:$('nShape').value,nEls:els.length,kinds:els.map(e=>e.kind),
+                    font:$('nFont').value,sug:state.lastVisionResult.suggestedFont,
+                    textEl:(els.find(e=>e.kind==='text')||{}).text||'',
+                    rectEl:!!els.find(e=>e.kind==='rect'),
+                    selEl:state.selEl};
+                  // 현재 디자인을 프리셋으로 저장
+                  $('nShapeName').value='스크린샷 복제 테스트';
+                  await saveCustomShape('news');
+                  const saved=customShapesList().find(x=>x.name==='스크린샷 복제 테스트');
+                  out.saved={baseTpl:saved&&saved.baseTpl,nEls:saved&&saved.elements.length,hasRect:saved&&saved.elements.some(e=>e.kind==='rect')};
+                  // AI 비전 응답(모의) 적용
+                  const realFetch=window.fetch.bind(window);
+                  const mock={ok:true,source:'ai',aiUsed:true,kind:'news',suggestedFont:'Black Han Sans',
+                    elements:[{kind:'rect',x:200,y:760,w:1200,h:180,bg:'#112244',bgAlpha:0.9,radius:14},
+                      {kind:'text',x:260,y:790,w:1080,h:100,text:'AI 복제 제목',font:'Black Han Sans',size:72,bold:true,color:'#ffe600',align:'center'}]};
+                  window.fetch=async(u,o)=>{if(String(u).includes('/api/ai/vision-template'))return {ok:true,json:async()=>mock};return realFetch(u,o);};
+                  await visionCloneFromDataUrl('data:image/png;base64,AAAA','news','mock.png');
+                  const els2=currentElements('news');
+                  out.ai={source:state.lastVisionResult.source,n:els2.length,text:(els2.find(e=>e.kind==='text')||{}).text,
+                    font:$('nFont').value,rectBg:(els2.find(e=>e.kind==='rect')||{}).bg};
+                  // 예능 탭도 복제 + 기존 예능 글자 비움
+                  $('fText').value='기존 예능 글자';
+                  await visionCloneFromDataUrl(dataUrl,'fun','fun.png');
+                  const fels=currentElements('fun');
+                  out.fun={n:fels.length,fText:$('fText').value,font:$('fFont').value,
+                    hasText:fels.some(e=>e.kind==='text'&&e.font==='Black Han Sans')};
+                  window.fetch=realFetch;
+                  // 붙여넣기 이벤트 경로
+                  openPage('news'); await wait(80);
+                  const blob=await (await fetch(dataUrl)).blob();
+                  const file=new File([blob],'paste.png',{type:'image/png'});
+                  const ev=new Event('paste',{bubbles:true,cancelable:true});
+                  Object.defineProperty(ev,'clipboardData',{value:{items:[{kind:'file',type:'image/png',getAsFile:()=>file}]}});
+                  document.dispatchEvent(ev); await wait(900);
+                  out.hasPasteHandled=true;
+                  return out;
+                }""", data_url)
+                self.assertEqual(r["source"], "fallback"); self.assertFalse(r["aiUsed"])
+                self.assertEqual(r["tpl"], "blank"); self.assertEqual(r["shape"], "blank")
+                self.assertGreaterEqual(r["nEls"], 4); self.assertTrue(r["rectEl"])
+                self.assertEqual(r["font"], r["sug"]); self.assertIn(r["font"], server.VISION_FONTS)
+                self.assertTrue(r["selEl"])
+                self.assertEqual((r["saved"]["baseTpl"], r["saved"]["hasRect"]), ("blank", True))
+                self.assertGreaterEqual(r["saved"]["nEls"], 4)
+                self.assertEqual(r["ai"]["source"], "ai"); self.assertEqual(r["ai"]["text"], "AI 복제 제목")
+                self.assertEqual(r["ai"]["font"], "Black Han Sans"); self.assertEqual(r["ai"]["rectBg"], "#112244")
+                self.assertEqual(r["fun"]["n"], 2); self.assertEqual(r["fun"]["fText"], "")
+                self.assertTrue(r["fun"]["hasText"])
+                self.assertEqual(errs, [])
+        finally:
+            os.unlink(tmp.name)
 
 
 if __name__ == "__main__":

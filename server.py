@@ -31,6 +31,7 @@ import threading
 import time
 import base64
 import io
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -41,7 +42,7 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.5"
+VERSION = "1.6.6"
 PORT = 8791
 
 UPDATE_API_URL = os.environ.get(
@@ -763,19 +764,25 @@ def logo_cache_dir() -> Path:
     return data_root_dir() / "logos"
 
 
-def save_logo_image(name: str, data: bytes):
-    """뉴스자막·상시 로고(PNG/GIF/JPG/WEBP/영상 WEBM·MP4·MOV)를 데이터 logos 폴더에 저장한다."""
+LOGO_CHUNK_BYTES = 256 * 1024
+LOGO_MIME = {".gif": "image/gif", ".png": "image/png", ".webp": "image/webp",
+             ".webm": "video/webm", ".mp4": "video/mp4", ".mov": "video/quicktime"}
+
+
+def _logo_target(name: str):
+    """로고 업로드 검증(확장자·크기 제한) 과 저장 파일명을 돌려준다."""
     raw_name = Path(str(name or "logo.png")).name
     ext = Path(raw_name).suffix.lower()
     if ext not in LOGO_EXTS:
         raise ValueError("PNG · GIF · JPG · WEBP · WEBM · MP4 · MOV 만 올릴 수 있습니다")
-    if not data:
-        raise ValueError("빈 파일입니다")
     is_video = ext in LOGO_VIDEO_EXTS
     limit = LOGO_MAX_BYTES if is_video else 20 * 1024 * 1024
-    if len(data) > limit:
-        raise ValueError("로고 파일이 너무 큽니다 (최대 %dMB)" % (limit // (1024 * 1024)))
-    head = data[:24]
+    stem = re.sub(r"[^\w가-힣.\-()]+", "_", Path(raw_name).stem).strip(" .") or "logo"
+    fname = stem + "_" + uuid.uuid4().hex[:8] + ext
+    return {"raw_name": raw_name, "ext": ext, "is_video": is_video, "limit": limit, "fname": fname}
+
+
+def _validate_logo_head(ext: str, head: bytes):
     if ext == ".png" and head[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError("PNG 파일이 아닙니다")
     if ext == ".gif" and head[:6] not in (b"GIF87a", b"GIF89a"):
@@ -791,13 +798,66 @@ def save_logo_image(name: str, data: bytes):
         tag = head[4:8]
         if tag not in (b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot"):
             raise ValueError(("MOV" if ext == ".mov" else "MP4") + " 영상 파일이 아닙니다")
+
+
+def _logo_info(t: dict, size: int):
+    return {"file": t["fname"], "url": "/logos/" + urllib.parse.quote(t["fname"]),
+            "gif": t["ext"] == ".gif", "video": t["is_video"], "size": size, "name": t["raw_name"]}
+
+
+def save_logo_image(name: str, data: bytes):
+    """뉴스자막·상시 로고(PNG/GIF/JPG/WEBP/영상 WEBM·MP4·MOV)를 데이터 logos 폴더에 저장한다."""
+    t = _logo_target(name)
+    if not data:
+        raise ValueError("빈 파일입니다")
+    if len(data) > t["limit"]:
+        raise ValueError("로고 파일이 너무 큽니다 (최대 %dMB)" % (t["limit"] // (1024 * 1024)))
+    _validate_logo_head(t["ext"], data[:24])
     d = logo_cache_dir()
     d.mkdir(parents=True, exist_ok=True)
-    stem = re.sub(r"[^\w가-힣.\-()]+", "_", Path(raw_name).stem).strip(" .") or "logo"
-    fname = stem + "_" + uuid.uuid4().hex[:8] + ext
-    (d / fname).write_bytes(data)
-    return {"file": fname, "url": "/logos/" + urllib.parse.quote(fname),
-            "gif": ext == ".gif", "video": is_video, "size": len(data), "name": raw_name}
+    (d / t["fname"]).write_bytes(data)
+    return _logo_info(t, len(data))
+
+
+def save_logo_stream(name: str, rfile, length: int):
+    """60MB 영상 로고를 메모리에 통째로 올리지 않고 청크로 .part 파일에 스트리밍 저장한다."""
+    t = _logo_target(name)
+    if length <= 0:
+        raise ValueError("빈 파일입니다")
+    if length > t["limit"]:
+        raise ValueError("로고 파일이 너무 큽니다 (최대 %dMB)" % (t["limit"] // (1024 * 1024)))
+    d = logo_cache_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    part = d / (t["fname"] + ".part")
+    left = int(length)
+    head = b""
+    total = 0
+    try:
+        with open(part, "wb") as fh:
+            while left > 0:
+                chunk = rfile.read(min(LOGO_CHUNK_BYTES, left))
+                if not chunk:
+                    break
+                if len(head) < 24:
+                    head = (head + chunk)[:24]
+                fh.write(chunk)
+                total += len(chunk)
+                left -= len(chunk)
+        if total != length:
+            raise ValueError("업로드가 중간에 끊겼습니다 (%d/%d 바이트)" % (total, length))
+        _validate_logo_head(t["ext"], head)
+        final = d / t["fname"]
+        try:
+            os.replace(part, final)
+        except OSError:
+            shutil.move(str(part), str(final))
+        return _logo_info(t, total)
+    except Exception:
+        try:
+            part.unlink()
+        except OSError:
+            pass
+        raise
 
 
 def _safe_font_name(name: str) -> str:
@@ -1802,16 +1862,20 @@ WEATHER_FALLBACK = {
     "chuncheon": (-2.0, 0), "jeonju": (3.1, 2),
 }
 WEATHER_TTL = 600.0
+WEATHER_RETRY = 45.0          # 실패 뒤 짧은 재시도 간격(45초) — 매 요청마다 외부 호출하지 않는다
+WEATHER_STALE_AGE = 30 * 60.0  # 30분 초과 데이터는 오래됨(방송 프레임에 가짜 기온 금지)
 _WEATHER_LOCK = threading.Lock()
-_WEATHER_CACHE = {"ts": 0.0, "data": None, "last_good": None}
+_WEATHER_CACHE = {"ts": 0.0, "data": None, "last_good": None, "last_good_ts": 0.0}
 
 
 def weather_condition(code):
-    """WMO 동네예보 코드 → (한글 상태, 기호)."""
+    """WMO 동네예보 코드 → (한글 상태, 기호). 알 수 없는 코드는 맑음이 아니라 '알 수 없음'."""
+    if code is None or code == "":
+        return ("알 수 없음", "--")
     try:
         c = int(code)
     except Exception:
-        c = -1
+        return ("알 수 없음", "--")
     if c == 0:
         return ("맑음", "☀️")
     if c in (1, 2):
@@ -1824,18 +1888,17 @@ def weather_condition(code):
         return ("비", "🌧️")
     if 71 <= c <= 77 or c == 85 or c == 86:
         return ("눈", "❄️")
-    if c >= 95:
+    if 95 <= c <= 99:
         return ("뇌우", "⛈️")
-    return ("맑음", "🌤️")
+    return ("알 수 없음", "--")
 
 
 def weather_fallback_cities():
+    """오프라인일 때 도시 이름만 제공한다. 가짜 기온은 넣지 않는다(temp=None → '--℃')."""
     out = []
     for c in WEATHER_CITIES:
-        t, code = WEATHER_FALLBACK.get(c["id"], (5.0, 3))
-        label, icon = weather_condition(code)
-        out.append({"id": c["id"], "name": c["name"], "temp": t, "code": code,
-                    "label": label, "icon": icon})
+        out.append({"id": c["id"], "name": c["name"], "temp": None, "code": None,
+                    "label": "알 수 없음", "icon": "--"})
     return out
 
 
@@ -1845,49 +1908,717 @@ def fetch_open_meteo_weather(timeout=4.0):
     lons = ",".join(str(c["lon"]) for c in WEATHER_CITIES)
     url = ("https://api.open-meteo.com/v1/forecast?latitude=" + lats + "&longitude=" + lons +
            "&current=temperature_2m,weather_code&timezone=Asia%2FSeoul")
-    req = urllib.request.Request(url, headers={"User-Agent": "LiveCGStudio/1.6.5"})
+    req = urllib.request.Request(url, headers={"User-Agent": "LiveCGStudio/" + VERSION})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         raw = json.loads(r.read().decode("utf-8"))
     items = raw if isinstance(raw, list) else [raw]
+    if len(items) != len(WEATHER_CITIES):
+        raise ValueError("날씨 응답 도시 수가 맞지 않습니다 (%d/%d)" % (len(items), len(WEATHER_CITIES)))
     out = []
     for c, it in zip(WEATHER_CITIES, items):
-        cur = (it or {}).get("current") or {}
+        if not isinstance(it, dict):
+            raise ValueError("날씨 응답 형식이 올바르지 않습니다: " + c["name"])
+        cur = it.get("current") or {}
         temp = cur.get("temperature_2m")
         code = cur.get("weather_code")
         if temp is None:
-            raise ValueError("날씨 응답에 기온이 없습니다")
+            raise ValueError("날씨 응답에 기온이 없습니다: " + c["name"])
         label, icon = weather_condition(code)
         try:
             temp = round(float(temp), 1)
         except Exception:
-            pass
+            temp = None
         out.append({"id": c["id"], "name": c["name"], "temp": temp, "code": code,
                     "label": label, "icon": icon})
-    if not out:
+    if len(out) != len(WEATHER_CITIES):
         raise ValueError("날씨 응답이 비어 있습니다")
     return out
 
 
 def get_weather(force=False, now=None):
+    """날씨 조회. _WEATHER_LOCK 은 캐시 읽기/쓰기에만 짧게 잡고 네트워크 호출 중에는 잡지 않는다.
+
+    실패 시:
+      - 마지막 정상 값이 있으면 그 실제 값을 source='last' 로 돌려준다(updated_at = 실제 갱신 시각, stale 표시).
+      - 정상 값이 없으면 ok=False, fallback=True, source='fallback', 기온은 모두 None(가짜 겨울 기온 금지).
+    """
     now = time.time() if now is None else now
     with _WEATHER_LOCK:
         c = _WEATHER_CACHE
-        if not force and c["data"] and (now - c["ts"]) < WEATHER_TTL:
-            d = dict(c["data"])
-            d["cached"] = True
-            return d
-        try:
-            cities = fetch_open_meteo_weather()
-            data = {"ok": True, "source": "open-meteo", "updated_at": int(now), "cities": cities}
-            _WEATHER_CACHE.update(ts=now, data=data, last_good=cities)
-        except Exception:
+        data = c.get("data")
+        if not force and data:
+            ttl = WEATHER_TTL if data.get("ok") else WEATHER_RETRY
+            if (now - c.get("ts", 0.0)) < ttl:
+                d = dict(data)
+                d["cached"] = True
+                return d
+    try:
+        cities = fetch_open_meteo_weather()
+        if not cities or len(cities) != len(WEATHER_CITIES):
+            raise ValueError("날씨 응답 도시 수가 맞지 않습니다")
+        data = {"ok": True, "source": "open-meteo", "updated_at": int(now), "cities": cities,
+                "stale": False, "fallback": False}
+        with _WEATHER_LOCK:
+            _WEATHER_CACHE.update(ts=now, data=data, last_good=cities, last_good_ts=now)
+        return dict(data)
+    except Exception as exc:
+        with _WEATHER_LOCK:
+            c = _WEATHER_CACHE
             last = c.get("last_good")
-            cities = last if last else weather_fallback_cities()
-            source = "last" if last else "fallback"
-            data = {"ok": True, "source": source, "updated_at": int(now), "cities": cities,
-                    "fallback": source == "fallback"}
+            last_ts = c.get("last_good_ts", 0.0)
+            if last:
+                age = max(0.0, now - last_ts)
+                data = {"ok": True, "source": "last", "updated_at": int(last_ts), "cities": last,
+                        "stale": age > WEATHER_STALE_AGE, "age": int(age), "fallback": False,
+                        "error": str(exc)}
+            else:
+                data = {"ok": False, "source": "fallback", "updated_at": 0,
+                        "cities": weather_fallback_cities(), "stale": True, "fallback": True,
+                        "error": str(exc)}
             _WEATHER_CACHE.update(ts=now, data=data)
         return dict(data)
+
+
+# ---------- 뉴스 CG AI 도우미 (로컬 Ollama · OpenAI 호환 · Gemini · 규칙 기반) ----------
+# API 키는 저장소·소스에 절대 하드코딩하지 않는다. 사용자가 설정 화면에서 입력하면
+# 메모리와 사용자 데이터 폴더(ai_config.json, 가능하면 0600)에만 저장한다.
+AI_PROVIDERS = {
+    "rules": {"label": "규칙 기반 (AI 미연결 시 기본 동작)", "endpoint": "", "model": ""},
+    "ollama": {"label": "로컬 AI (Ollama — 사내 PC 무료/보안)", "endpoint": "http://127.0.0.1:11434", "model": "qwen2.5:7b"},
+    "openai": {"label": "OpenAI 호환 API", "endpoint": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
+    "gemini": {"label": "Gemini API", "endpoint": "https://generativelanguage.googleapis.com/v1beta", "model": "gemini-2.0-flash"},
+}
+_AI_LOCK = threading.Lock()
+_AI_STATE = {"path": None, "config": None}
+
+
+def ai_config_path() -> Path:
+    return data_root_dir() / "ai_config.json"
+
+
+def _ai_default_config():
+    return {"provider": "rules", "endpoint": "", "model": "", "api_key": ""}
+
+
+def ai_get_config():
+    p = ai_config_path()
+    with _AI_LOCK:
+        if _AI_STATE["config"] is None or _AI_STATE["path"] != str(p):
+            cfg = _ai_default_config()
+            try:
+                if p.exists():
+                    raw = json.loads(p.read_text(encoding="utf-8"))
+                    if isinstance(raw, dict) and raw.get("provider") in AI_PROVIDERS:
+                        cfg.update({k: str(raw.get(k) or "") for k in ("provider", "endpoint", "model", "api_key")})
+            except Exception:
+                pass
+            _AI_STATE.update(path=str(p), config=cfg)
+        return dict(_AI_STATE["config"])
+
+
+def ai_set_config(provider, endpoint, model, api_key=None, keep_key=True):
+    if provider not in AI_PROVIDERS:
+        raise ValueError("알 수 없는 AI 제공자입니다: %s" % provider)
+    cfg = ai_get_config()
+    cfg["provider"] = provider
+    defs = AI_PROVIDERS[provider]
+    ep = str(endpoint or "").strip().rstrip("/")
+    if not ep:
+        ep = defs["endpoint"]
+    if ep and not re.match(r"^https?://", ep, re.I):
+        raise ValueError("엔드포인트 URL은 http:// 또는 https:// 로 시작해야 합니다")
+    cfg["endpoint"] = ep
+    cfg["model"] = str(model or "").strip() or defs["model"]
+    if api_key is not None and not keep_key:
+        cfg["api_key"] = str(api_key).strip()
+    p = ai_config_path()
+    with _AI_LOCK:
+        _AI_STATE.update(path=str(p), config=dict(cfg))
+        try:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+            try:
+                os.chmod(p, 0o600)
+            except OSError:
+                pass
+        except OSError:
+            pass
+    return dict(cfg)
+
+
+def ai_public_status(cfg=None):
+    cfg = cfg or ai_get_config()
+    provider = cfg.get("provider") or "rules"
+    if provider not in AI_PROVIDERS:
+        provider = "rules"
+    return {"provider": provider,
+            "providerLabel": AI_PROVIDERS[provider]["label"],
+            "endpoint": cfg.get("endpoint") or AI_PROVIDERS[provider]["endpoint"],
+            "model": cfg.get("model") or AI_PROVIDERS[provider]["model"],
+            "hasKey": bool(cfg.get("api_key")),
+            "configured": provider != "rules",
+            "providers": [{"id": k, "label": v["label"], "defaultEndpoint": v["endpoint"],
+                           "defaultModel": v["model"]} for k, v in AI_PROVIDERS.items()]}
+
+
+def _ai_scrub(msg, key):
+    s = str(msg or "")
+    if key:
+        s = s.replace(key, "***")
+    s = re.sub(r"([?&]key=)[^&\s]+", r"\1***", s)
+    return s
+
+
+def _ai_http_json(url, payload=None, headers=None, timeout=15.0, max_bytes=2 * 1024 * 1024):
+    data = None
+    hdrs = {"User-Agent": "LiveCGStudio/" + VERSION, "Accept": "application/json"}
+    if headers:
+        hdrs.update(headers)
+    if payload is not None:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        hdrs.setdefault("Content-Type", "application/json; charset=utf-8")
+    req = urllib.request.Request(url, data=data, headers=hdrs,
+                                 method="POST" if payload is not None else "GET")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read(max_bytes)
+    txt = raw.decode("utf-8", errors="replace")
+    return json.loads(txt) if txt.strip() else {}
+
+
+def _ai_openai_base(endpoint: str) -> str:
+    ep = str(endpoint or "").strip().rstrip("/")
+    if ep.endswith("/chat/completions"):
+        return ep[:-len("/chat/completions")]
+    if re.search(r"/v\d+[a-z0-9]*$", ep, re.I) or ep.endswith("/openai"):
+        return ep
+    return ep + "/v1"
+
+
+def ai_test_connection(cfg=None):
+    """연결 확인. API 키는 절대 돌려주지 않고, 오류 메시지에서도 가린다."""
+    import socket as _socket
+    cfg = cfg or ai_get_config()
+    provider = cfg.get("provider") or "rules"
+    key = str(cfg.get("api_key") or "")
+    endpoint = str(cfg.get("endpoint") or AI_PROVIDERS.get(provider, {}).get("endpoint") or "").rstrip("/")
+    model = str(cfg.get("model") or AI_PROVIDERS.get(provider, {}).get("model") or "")
+    t0 = time.time()
+    if provider == "rules":
+        return {"ok": True, "provider": provider, "latency_ms": 0,
+                "message": "규칙 기반 모드 — AI 연결 없이 기사 분배와 날짜·단위·금지어·중복 검수가 바로 동작합니다."}
+    if not endpoint:
+        return {"ok": False, "provider": provider, "message": "엔드포인트 URL을 입력하세요."}
+    try:
+        if provider == "ollama":
+            data = _ai_http_json(endpoint + "/api/tags", timeout=5.0)
+            names = [str(m.get("name") or m.get("model") or "") for m in (data.get("models") or []) if isinstance(m, dict)]
+            has = (not model) or any(n == model or n.split(":")[0] == model.split(":")[0] for n in names)
+            msg = "Ollama 연결 OK · 설치된 모델 %d개" % len(names)
+            if names and not has:
+                msg += " · 모델 '%s'이(가) 목록에 없습니다 (ollama pull %s)" % (model, model)
+            return {"ok": True, "provider": provider, "models": names[:40], "modelFound": has,
+                    "latency_ms": int((time.time() - t0) * 1000), "message": msg}
+        if provider == "openai":
+            if not key:
+                return {"ok": False, "provider": provider, "message": "API 키를 입력하세요."}
+            base = _ai_openai_base(endpoint)
+            data = _ai_http_json(base + "/models", headers={"Authorization": "Bearer " + key}, timeout=6.0)
+            n = len(data.get("data") or []) if isinstance(data, dict) else 0
+            return {"ok": True, "provider": provider, "latency_ms": int((time.time() - t0) * 1000),
+                    "message": "OpenAI 호환 API 연결 OK · 모델 %d개 응답" % n}
+        if provider == "gemini":
+            if not key:
+                return {"ok": False, "provider": provider, "message": "API 키를 입력하세요."}
+            data = _ai_http_json(endpoint + "/models?key=" + urllib.parse.quote(key), timeout=6.0)
+            n = len(data.get("models") or []) if isinstance(data, dict) else 0
+            return {"ok": True, "provider": provider, "latency_ms": int((time.time() - t0) * 1000),
+                    "message": "Gemini API 연결 OK · 모델 %d개 응답" % n}
+        return {"ok": False, "provider": provider, "message": "지원하지 않는 제공자입니다."}
+    except urllib.error.HTTPError as exc:
+        body = ""
+        try:
+            body = exc.read(400).decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        hint = ""
+        if exc.code in (401, 403):
+            hint = " (API 키·권한을 확인하세요)"
+        elif exc.code == 404:
+            hint = " (엔드포인트·모델 이름을 확인하세요)"
+        return {"ok": False, "provider": provider, "latency_ms": int((time.time() - t0) * 1000),
+                "message": "연결 실패: HTTP %d%s %s" % (exc.code, hint, _ai_scrub(body[:160], key))}
+    except (urllib.error.URLError, _socket.timeout, TimeoutError, OSError) as exc:
+        return {"ok": False, "provider": provider, "latency_ms": int((time.time() - t0) * 1000),
+                "message": "연결 실패: " + _ai_scrub(getattr(exc, "reason", exc), key)}
+    except Exception as exc:
+        return {"ok": False, "provider": provider, "latency_ms": int((time.time() - t0) * 1000),
+                "message": "연결 확인 오류: " + _ai_scrub(exc, key)}
+
+
+def ai_chat(cfg, messages, timeout=60.0):
+    """제공자별 채팅 호출. 반환: 문자열 응답. 실패 시 ValueError(키 가린 메시지)."""
+    cfg = cfg or ai_get_config()
+    provider = cfg.get("provider") or "rules"
+    key = str(cfg.get("api_key") or "")
+    endpoint = str(cfg.get("endpoint") or AI_PROVIDERS.get(provider, {}).get("endpoint") or "").rstrip("/")
+    model = str(cfg.get("model") or AI_PROVIDERS.get(provider, {}).get("model") or "")
+    msgs = []
+    for m in (messages if isinstance(messages, list) else [])[-20:]:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role") if m.get("role") in ("system", "user", "assistant") else "user"
+        content = str(m.get("content") if m.get("content") is not None else "")[:12000]
+        if content.strip():
+            msgs.append({"role": role, "content": content})
+    if not msgs:
+        raise ValueError("AI에 보낼 내용이 비어 있습니다")
+    if provider == "rules":
+        raise ValueError("규칙 기반 모드입니다 — AI 제공자를 설정하세요")
+    try:
+        if provider == "ollama":
+            if not endpoint or not model:
+                raise ValueError("Ollama 엔드포인트·모델 이름을 입력하세요")
+            data = _ai_http_json(endpoint + "/api/chat",
+                                 {"model": model, "messages": msgs, "stream": False,
+                                  "options": {"temperature": 0.2}}, timeout=timeout)
+            text = ((data.get("message") or {}).get("content") if isinstance(data, dict) else "") or (data.get("response") if isinstance(data, dict) else "")
+        elif provider == "openai":
+            if not endpoint or not model:
+                raise ValueError("OpenAI 호환 엔드포인트·모델 이름을 입력하세요")
+            headers = {"Authorization": "Bearer " + key} if key else {}
+            data = _ai_http_json(_ai_openai_base(endpoint) + "/chat/completions",
+                                 {"model": model, "messages": msgs, "temperature": 0.2, "stream": False},
+                                 headers=headers, timeout=timeout)
+            ch = (data.get("choices") or [{}])[0] if isinstance(data, dict) else {}
+            text = ((ch.get("message") or {}).get("content") if isinstance(ch, dict) else "") or ch.get("text") or ""
+        elif provider == "gemini":
+            if not endpoint or not model:
+                raise ValueError("Gemini 엔드포인트·모델 이름을 입력하세요")
+            sys_txt = "\n".join(m["content"] for m in msgs if m["role"] == "system")
+            contents = []
+            for m in msgs:
+                if m["role"] == "system":
+                    continue
+                contents.append({"role": "model" if m["role"] == "assistant" else "user",
+                                 "parts": [{"text": m["content"]}]})
+            body = {"contents": contents, "generationConfig": {"temperature": 0.2}}
+            if sys_txt:
+                body["systemInstruction"] = {"parts": [{"text": sys_txt}]}
+            url = endpoint + "/models/" + urllib.parse.quote(model, safe="") + ":generateContent"
+            if key:
+                url += "?key=" + urllib.parse.quote(key)
+            data = _ai_http_json(url, body, timeout=timeout)
+            cands = data.get("candidates") or [] if isinstance(data, dict) else []
+            parts = (((cands[0] if cands else {}).get("content") or {}).get("parts") or [])
+            text = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
+        else:
+            raise ValueError("지원하지 않는 AI 제공자입니다")
+    except urllib.error.HTTPError as exc:
+        body = ""
+        try:
+            body = exc.read(400).decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        raise ValueError("AI 호출 실패: HTTP %d %s" % (exc.code, _ai_scrub(body[:200], key)))
+    except (urllib.error.URLError, OSError) as exc:
+        raise ValueError("AI 서버에 연결하지 못했습니다: " + _ai_scrub(getattr(exc, "reason", exc), key))
+    text = str(text or "").strip()
+    if not text:
+        raise ValueError("AI가 빈 응답을 보냈습니다")
+    return text
+
+
+# ---------- v1.6.6: 스크린샷 → 자막 스타일 자동 복제 (비전 AI + 오프라인 색상 분석 폴백) ----------
+VISION_FONTS = [
+    "Pretendard", "Noto Sans KR", "Nanum Gothic", "IBM Plex Sans KR", "Gowun Dodum",
+    "Nanum Gothic Coding", "SUIT", "Spoqa Han Sans Neo", "LINE Seed KR", "Nanum Square Neo",
+    "Noto Serif KR", "Nanum Myeongjo", "Gowun Batang", "Hahmlet", "Song Myung", "Diphylleia",
+    "MaruBuri", "Black And White Picture", "Grandiflora One", "Black Han Sans", "Do Hyeon",
+    "Bagel Fat One", "Gasoek One", "Orbit", "Gugi", "Stylish", "Dokdo", "Single Day", "Moirai One",
+    "Jua", "Nanum Pen Script", "Nanum Brush Script", "Cute Font", "Poor Story", "Yeon Sung",
+    "Gaegu", "Dongle", "Hi Melody", "Gamja Flower", "East Sea Dokdo", "Kirang Haerang", "Sunflower",
+]
+
+
+def _vision_hex(v, default="#ffffff"):
+    s = str(v or "").strip()
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", s):
+        return s.upper()
+    if re.fullmatch(r"#[0-9a-fA-F]{3}", s):
+        return ("#" + "".join(ch * 2 for ch in s[1:])).upper()
+    return default
+
+
+def _vision_font(v, kind="news"):
+    raw = str(v or "").strip()
+    low = raw.lower()
+    for f in VISION_FONTS:
+        if f.lower() == low:
+            return f
+    if raw:
+        mapped = map_font_name(raw)
+        if mapped in VISION_FONTS:
+            return mapped
+    return "Pretendard" if kind == "news" else "Black Han Sans"
+
+
+def _parse_vision_image(image):
+    s = str(image or "").strip()
+    m = re.match(r"^data:(image/[a-zA-Z0-9.+-]+);base64,(.+)$", s, re.S)
+    if m:
+        mime, b64 = m.group(1).lower(), re.sub(r"\s+", "", m.group(2))
+    else:
+        b64, mime = re.sub(r"\s+", "", s), "image/png"
+    if not b64:
+        raise ValueError("이미지 데이터가 비어 있습니다")
+    try:
+        raw = base64.b64decode(b64, validate=False)
+    except Exception as exc:
+        raise ValueError("이미지를 해석하지 못했습니다: %s" % exc)
+    if len(raw) < 32:
+        raise ValueError("이미지 데이터가 너무 작습니다")
+    if len(raw) > 12 * 1024 * 1024:
+        raise ValueError("스크린샷 이미지가 너무 큽니다 (최대 12MB)")
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        mime = "image/png"
+    elif raw[:2] == b"\xff\xd8":
+        mime = "image/jpeg"
+    elif raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        mime = "image/webp"
+    return mime, b64, raw
+
+
+def ai_vision_chat(cfg, prompt, image, timeout=90.0):
+    """스크린샷 이미지를 멀티모달 AI(Gemini / OpenAI 호환 / Ollama 비전 모델)에 보내 응답 텍스트를 받는다."""
+    cfg = cfg or ai_get_config()
+    provider = cfg.get("provider") or "rules"
+    key = str(cfg.get("api_key") or "")
+    endpoint = str(cfg.get("endpoint") or AI_PROVIDERS.get(provider, {}).get("endpoint") or "").rstrip("/")
+    model = str(cfg.get("model") or AI_PROVIDERS.get(provider, {}).get("model") or "")
+    if provider == "rules":
+        raise ValueError("규칙 기반 모드입니다 — AI 비전을 쓰려면 설정에서 제공자를 연결하세요")
+    mime, b64, _raw = _parse_vision_image(image)
+    data_url = "data:%s;base64,%s" % (mime, b64)
+    try:
+        if provider == "ollama":
+            if not endpoint or not model:
+                raise ValueError("Ollama 엔드포인트·모델 이름을 입력하세요")
+            data = _ai_http_json(endpoint + "/api/chat",
+                                 {"model": model, "messages": [{"role": "user", "content": prompt, "images": [b64]}],
+                                  "stream": False, "options": {"temperature": 0.2}}, timeout=timeout,
+                                 max_bytes=4 * 1024 * 1024)
+            text = ((data.get("message") or {}).get("content") if isinstance(data, dict) else "") or (data.get("response") if isinstance(data, dict) else "")
+        elif provider == "openai":
+            if not endpoint or not model:
+                raise ValueError("OpenAI 호환 엔드포인트·모델 이름을 입력하세요")
+            headers = {"Authorization": "Bearer " + key} if key else {}
+            data = _ai_http_json(_ai_openai_base(endpoint) + "/chat/completions",
+                                 {"model": model, "messages": [{"role": "user", "content": [
+                                     {"type": "text", "text": prompt},
+                                     {"type": "image_url", "image_url": {"url": data_url}}]}],
+                                  "temperature": 0.2, "stream": False}, headers=headers, timeout=timeout,
+                                 max_bytes=4 * 1024 * 1024)
+            ch = (data.get("choices") or [{}])[0] if isinstance(data, dict) else {}
+            text = ((ch.get("message") or {}).get("content") if isinstance(ch, dict) else "") or ch.get("text") or ""
+        elif provider == "gemini":
+            if not endpoint or not model:
+                raise ValueError("Gemini 엔드포인트·모델 이름을 입력하세요")
+            body = {"contents": [{"role": "user", "parts": [
+                        {"inline_data": {"mime_type": mime, "data": b64}},
+                        {"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.2}}
+            url = endpoint + "/models/" + urllib.parse.quote(model, safe="") + ":generateContent"
+            if key:
+                url += "?key=" + urllib.parse.quote(key)
+            data = _ai_http_json(url, body, timeout=timeout, max_bytes=4 * 1024 * 1024)
+            cands = data.get("candidates") or [] if isinstance(data, dict) else []
+            parts = (((cands[0] if cands else {}).get("content") or {}).get("parts") or [])
+            text = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict))
+        else:
+            raise ValueError("지원하지 않는 AI 제공자입니다")
+    except urllib.error.HTTPError as exc:
+        body = ""
+        try:
+            body = exc.read(400).decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        raise ValueError("AI 비전 호출 실패: HTTP %d %s" % (exc.code, _ai_scrub(body[:200], key)))
+    except (urllib.error.URLError, OSError) as exc:
+        raise ValueError("AI 서버에 연결하지 못했습니다: " + _ai_scrub(getattr(exc, "reason", exc), key))
+    text = str(text or "").strip()
+    if not text:
+        raise ValueError("AI 비전 응답이 비어 있습니다")
+    return text
+
+
+def _vision_prompt(kind):
+    return ("너는 방송 자막 그래픽 디자이너다. 첨부한 방송 화면 스크린샷의 하단 자막(로우어서드·싱크·제목 바) 스타일을 분석해 "
+            "LiveCG Studio 디자인 요소로 복제하라. 반드시 JSON 하나만 출력한다: "
+            '{"suggestedFont":"Pretendard","elements":[{"kind":"rect|text|sticker","x":0,"y":0,"w":100,"h":100,'
+            '"text":"","font":"Pretendard","size":64,"bold":true,"italic":false,"color":"#ffffff","bg":"#0d2658",'
+            '"bgAlpha":0.95,"radius":16,"borderColor":"#ffffff","borderW":0,"shadow":false,"align":"left","opacity":1,"spacing":0,"rotate":0}]}. '
+            "좌표는 1920×1080 기준 픽셀. 배경 바·박스(rect)와 그 위 텍스트(text)를 모두 포함하고, 스크린샷 글자가 읽히면 적되 모르면 '" +
+            ("제목을 입력하세요" if kind == "news" else "자막 문구를 입력하세요") + "' 같은 편집용 기본 문구를 써라. "
+            "폰트는 다음 42종 내장 한글 폰트 중 가장 어울리는 것 하나만 고르라: " + ", ".join(VISION_FONTS))
+
+
+def _vision_norm_elements(arr, kind):
+    out = []
+    default_font = "Pretendard" if kind == "news" else "Black Han Sans"
+    for it in (arr if isinstance(arr, list) else [])[:14]:
+        if not isinstance(it, dict):
+            continue
+        k = str(it.get("kind") or it.get("type") or "").strip().lower()
+        if k in ("bar", "box", "rectangle", "shape", "background"):
+            k = "rect"
+        if k not in ("text", "rect", "sticker"):
+            continue
+        def num(key, dflt):
+            try:
+                return float(it.get(key, dflt))
+            except Exception:
+                return float(dflt)
+        x, y, w, h = num("x", 0), num("y", 760), num("w", 800), num("h", 120)
+        if abs(x) <= 1.5 and abs(y) <= 1.5 and abs(w) <= 1.5 and abs(h) <= 1.5 and w > 0 and h > 0:
+            x, w, y, h = x * 1920.0, w * 1920.0, y * 1080.0, h * 1080.0
+        w = max(12.0, min(1920.0, w))
+        h = max(10.0, min(1080.0, h))
+        x = max(-200.0, min(1920.0, x))
+        y = max(-200.0, min(1080.0, y))
+        e = {"kind": k, "x": int(round(x)), "y": int(round(y)), "w": int(round(w)), "h": int(round(h)),
+             "text": str(it.get("text") or "")[:80], "font": _vision_font(it.get("font") or it.get("fontFamily"), kind),
+             "size": int(round(max(14.0, min(260.0, num("size", 64))))), "bold": bool(it.get("bold", True)),
+             "italic": bool(it.get("italic", False)), "color": _vision_hex(it.get("color"), "#ffffff"),
+             "bg": _vision_hex(it.get("bg") or it.get("background"), "#0d2658"),
+             "bgAlpha": max(0.0, min(1.0, num("bgAlpha", 0.0 if k != "rect" else 0.95))),
+             "radius": int(round(max(0, min(200, num("radius", 14))))),
+             "borderColor": _vision_hex(it.get("borderColor"), "#ffffff"),
+             "borderW": int(round(max(0, min(40, num("borderW", 0))))),
+             "shadow": bool(it.get("shadow", False)),
+             "align": (str(it.get("align") or "left").lower() if str(it.get("align") or "").lower() in ("left", "center", "right") else "left"),
+             "opacity": max(0.0, min(1.0, num("opacity", 1.0))),
+             "spacing": int(round(max(-4, min(24, num("spacing", 0))))),
+             "rotate": max(-45.0, min(45.0, num("rotate", 0.0))),
+             "outlineColor": "#ffffff", "outlineW": 0, "doubleShadow": False, "highlight": "", "sticker": "", "spans": [], "imgSrc": ""}
+        if k == "text" and not e["text"].strip():
+            e["text"] = "제목을 입력하세요" if kind == "news" else "자막 문구를 입력하세요"
+        if k == "text":
+            e["bgAlpha"] = max(0.0, min(1.0, num("bgAlpha", 0.0)))
+            if it.get("bg") is None:
+                e["bg"] = "#000000"
+        out.append(e)
+    return out
+
+
+def _vision_parse_ai_json(raw, kind):
+    s = str(raw or "").strip()
+    s = s.replace("```json", "").replace("```", "").strip()
+    try:
+        data = json.loads(s)
+    except Exception:
+        m = re.search(r"\{[\s\S]*\}", s)
+        if not m:
+            raise ValueError("AI 응답에서 JSON을 찾지 못했습니다")
+        data = json.loads(m.group(0))
+    if isinstance(data, list):
+        data = {"elements": data}
+    if not isinstance(data, dict):
+        raise ValueError("AI 응답 형식이 올바르지 않습니다")
+    els = data.get("elements") or data.get("designElements") or []
+    norm = _vision_norm_elements(els, kind)
+    if not norm:
+        raise ValueError("AI 응답에 사용할 수 있는 디자인 요소가 없습니다")
+    return {"elements": norm, "suggestedFont": _vision_font(data.get("suggestedFont") or data.get("font"), kind)}
+
+
+def _rgb_hex(r, g, b):
+    return "#%02X%02X%02X" % (max(0, min(255, int(r))), max(0, min(255, int(g))), max(0, min(255, int(b))))
+
+
+def _vision_luminance(hexc):
+    try:
+        r, g, b = int(hexc[1:3], 16), int(hexc[3:5], 16), int(hexc[5:7], 16)
+        return 0.299 * r + 0.587 * g + 0.114 * b
+    except Exception:
+        return 0.0
+
+
+def _vision_fallback_analyze(raw, kind):
+    """Pillow 로 스크린샷 하단 영역의 지배 색·강조색·자막 바 영역을 찾아 편집 가능한 요소 프리셋을 만든다."""
+    kind = "fun" if kind == "fun" else "news"
+    W, H = 1920, 1080
+    notes = []
+    color_bg, color_accent, color_text = ("#0d2658" if kind == "news" else "#101c30"), ("#d92d20" if kind == "news" else "#ffe600"), "#ffffff"
+    band = None
+    suggested = "Pretendard" if kind == "news" else "Black Han Sans"
+    try:
+        from PIL import Image
+        from collections import Counter
+        im = Image.open(io.BytesIO(raw)).convert("RGB")
+        iw, ih = im.size
+        sw = min(240, max(32, iw))
+        sh = max(16, int(round(ih * sw / max(1, iw))))
+        small = im.resize((sw, sh))
+        px = list(small.getdata())
+
+        def q(c):
+            return ((c[0] >> 4) << 8) | ((c[1] >> 4) << 4) | (c[2] >> 4)
+
+        def unq(k):
+            return (((k >> 8) & 15) * 17, ((k >> 4) & 15) * 17, (k & 15) * 17)
+
+        overall = Counter(q(c) for c in px)
+        global_dom = overall.most_common(1)[0][0] if overall else 0
+        y_start = int(sh * 0.48)
+        cur = None
+        best = None
+        for y in range(y_start, sh):
+            row = px[y * sw:(y + 1) * sw]
+            cnt = Counter(q(c) for c in row)
+            dom, dom_n = cnt.most_common(1)[0]
+            cov = dom_n / float(sw)
+            ok = cov >= 0.28 and dom != global_dom
+            if ok:
+                if cur and cur["dom"] == dom:
+                    cur["y1"] = y
+                    cur["rows"].append((y, dom_n))
+                else:
+                    if cur and (not best or (cur["y1"] - cur["y0"]) > (best["y1"] - best["y0"])):
+                        best = cur
+                    cur = {"dom": dom, "y0": y, "y1": y, "rows": [(y, dom_n)]}
+            else:
+                if cur:
+                    if not best or (cur["y1"] - cur["y0"]) > (best["y1"] - best["y0"]):
+                        best = cur
+                    cur = None
+        if cur and (not best or (cur["y1"] - cur["y0"]) > (best["y1"] - best["y0"])):
+            best = cur
+        if best and (best["y1"] - best["y0"] + 1) >= max(4, int(sh * 0.035)):
+            dom = best["dom"]
+            # 수평 범위: 밴드 안에서 dom 색이 차지하는 x 최소/최대
+            xs, cols = [], []
+            for y in range(best["y0"], best["y1"] + 1):
+                for x in range(sw):
+                    c = px[y * sw + x]
+                    if q(c) == dom:
+                        xs.append(x); cols.append(c)
+            if xs:
+                r = sum(c[0] for c in cols) / len(cols)
+                g = sum(c[1] for c in cols) / len(cols)
+                b = sum(c[2] for c in cols) / len(cols)
+                color_bg = _rgb_hex(r, g, b)
+                x0, x1 = min(xs), max(xs)
+                y0, y1 = best["y0"], best["y1"]
+                bx = int(round(x0 / float(sw) * W))
+                by = int(round(y0 / float(sh) * H))
+                bw = int(round((x1 - x0 + 1) / float(sw) * W))
+                bh = int(round((y1 - y0 + 1) / float(sh) * H))
+                if bw >= 120 and bh >= 18:
+                    band = (bx, by, bw, bh)
+                    notes.append("하단 자막 바 영역을 찾았습니다")
+        # 강조색: 하단 영역에서 배경색과 충분히 다른 가장 진한(채도 높은) 색
+        try:
+            br, bg_, bb = int(color_bg[1:3], 16), int(color_bg[3:5], 16), int(color_bg[5:7], 16)
+        except Exception:
+            br = bg_ = bb = 0
+        sat_best = None
+        sat_score = -1.0
+        bot = Counter(q(c) for c in px[y_start * sw:])
+        for k, n in bot.most_common(24):
+            r, g, b = unq(k)
+            dist = abs(r - br) + abs(g - bg_) + abs(b - bb)
+            sat = max(r, g, b) - min(r, g, b)
+            if dist >= 90 and sat >= 40:
+                score = sat * (1.0 + min(3.0, dist / 255.0)) * (1.0 + min(2.0, n / (sw * max(1, sh - y_start) * 0.05 + 1)))
+                if score > sat_score:
+                    sat_score = score; sat_best = (r, g, b)
+        if sat_best:
+            color_accent = _rgb_hex(*sat_best)
+        # 글자색은 배경 밝기에 따른 대비
+        lum = _vision_luminance(color_bg)
+        color_text = "#101C30" if lum > 165 else "#FFFFFF"
+        # 강조색이 아주 강렬하고 배경이 밝으면 임팩트 폰트 추천
+        if kind == "news" and sat_score > 260 and lum > 140:
+            suggested = "Black Han Sans"
+    except Exception as exc:
+        notes.append("이미지 분석을 건너뛰고 기본 배치로 만들었습니다 (%s)" % str(exc)[:60])
+
+    elements = []
+    if kind == "news":
+        if band:
+            bx, by, bw, bh = band
+            # 자막 바가 화면 하단 경계에 붙어 있으면 안전 여백 확보
+            by = min(by, H - bh - 24)
+        else:
+            bx, by, bw, bh = 238, 760, 1557, 190
+        radius = max(6, min(28, int(bh * 0.08)))
+        # 왼쪽 강조 바 + 메인 바
+        elements.append({"kind": "rect", "x": max(24, bx - 62), "y": max(0, by - 8), "w": 168, "h": bh + 16,
+                         "text": "", "font": suggested, "size": 44, "bold": True, "italic": False,
+                         "color": "#ffffff", "bg": color_accent, "bgAlpha": 0.96, "radius": radius,
+                         "borderColor": "#ffffff", "borderW": 0, "shadow": True, "align": "center", "opacity": 1,
+                         "spacing": 0, "rotate": 0, "outlineColor": "#ffffff", "outlineW": 0, "doubleShadow": False,
+                         "highlight": "", "sticker": "", "spans": [], "imgSrc": ""})
+        elements.append({"kind": "rect", "x": bx, "y": by, "w": bw, "h": bh,
+                         "text": "", "font": suggested, "size": 64, "bold": False, "italic": False,
+                         "color": color_text, "bg": color_bg, "bgAlpha": 0.95, "radius": radius,
+                         "borderColor": "#ffffff", "borderW": 0, "shadow": False, "align": "left", "opacity": 1,
+                         "spacing": 0, "rotate": 0, "outlineColor": "#ffffff", "outlineW": 0, "doubleShadow": False,
+                         "highlight": "", "sticker": "", "spans": [], "imgSrc": ""})
+        padx = max(42, int(bw * 0.045))
+        tsize = max(40, min(96, int(bh * 0.44)))
+        elements.append({"kind": "text", "x": bx + padx, "y": by + max(10, int(bh * 0.10)), "w": max(80, bw - padx - 40),
+                         "h": max(30, int(bh * 0.52)), "text": "제목을 입력하세요", "font": suggested, "size": tsize,
+                         "bold": True, "italic": False, "color": color_text, "bg": "#000000", "bgAlpha": 0.0,
+                         "radius": 0, "borderColor": "#101c30", "borderW": 0, "shadow": False, "align": "left",
+                         "opacity": 1, "spacing": 0, "rotate": 0, "outlineColor": "#ffffff", "outlineW": 0,
+                         "doubleShadow": False, "highlight": "", "sticker": "", "spans": [], "imgSrc": ""})
+        if bh >= 120:
+            elements.append({"kind": "text", "x": bx + padx, "y": by + int(bh * 0.58), "w": max(80, bw - padx - 40),
+                             "h": max(24, int(bh * 0.30)), "text": "부제 · 이름", "font": suggested,
+                             "size": max(24, int(tsize * 0.52)), "bold": False, "italic": False,
+                             "color": color_text, "bg": "#000000", "bgAlpha": 0.0, "radius": 0,
+                             "borderColor": "#101c30", "borderW": 0, "shadow": False, "align": "left",
+                             "opacity": 0.9, "spacing": 0, "rotate": 0, "outlineColor": "#ffffff", "outlineW": 0,
+                             "doubleShadow": False, "highlight": "", "sticker": "", "spans": [], "imgSrc": ""})
+    else:
+        # 예능자막: 강조색 큰 글씨 + 외곽선/그림자, 아래 강조 바
+        elements.append({"kind": "rect", "x": 260, "y": 895, "w": 1400, "h": 16, "text": "", "font": suggested,
+                         "size": 40, "bold": True, "italic": False, "color": "#ffffff", "bg": color_accent,
+                         "bgAlpha": 0.95, "radius": 8, "borderColor": "#ffffff", "borderW": 0, "shadow": True,
+                         "align": "center", "opacity": 1, "spacing": 0, "rotate": 0, "outlineColor": "#ffffff",
+                         "outlineW": 0, "doubleShadow": False, "highlight": "", "sticker": "", "spans": [], "imgSrc": ""})
+        elements.append({"kind": "text", "x": 160, "y": 690, "w": 1600, "h": 210, "text": "자막 문구를 입력하세요",
+                         "font": suggested, "size": 150, "bold": True, "italic": False, "color": color_accent,
+                         "bg": "#000000", "bgAlpha": 0.0, "radius": 0, "borderColor": "#111111", "borderW": 14,
+                         "shadow": True, "align": "center", "opacity": 1, "spacing": 0, "rotate": 0,
+                         "outlineColor": "#ffffff", "outlineW": 0, "doubleShadow": False, "highlight": "",
+                         "sticker": "", "spans": [], "imgSrc": ""})
+    return {"ok": True, "source": "fallback", "aiUsed": False, "kind": kind, "elements": elements,
+            "suggestedFont": suggested, "colors": {"background": color_bg, "accent": color_accent, "text": color_text},
+            "band": list(band) if band else None,
+            "note": "AI 미연결 또는 비전 미지원 — 이미지 색상·하단 영역 분석으로 편집 가능한 기본 프리셋을 만들었습니다" + ((" · " + " · ".join(notes)) if notes else "")}
+
+
+def vision_template_from_image(image, kind="news"):
+    kind = "fun" if kind == "fun" else "news"
+    mime, b64, raw = _parse_vision_image(image)   # 잘못된 이미지는 즉시 오류
+    cfg = ai_get_config()
+    if (cfg.get("provider") or "rules") != "rules":
+        try:
+            raw_text = ai_vision_chat(cfg, _vision_prompt(kind), image)
+            parsed = _vision_parse_ai_json(raw_text, kind)
+            return {"ok": True, "source": "ai", "aiUsed": True, "kind": kind,
+                    "elements": parsed["elements"], "suggestedFont": parsed["suggestedFont"],
+                    "colors": {"background": "", "accent": "", "text": ""}, "band": None,
+                    "provider": cfg.get("provider"), "model": cfg.get("model"),
+                    "note": "AI 비전이 스크린샷의 자막 스타일을 " + str(len(parsed["elements"])) + "개 요소로 복제했습니다"}
+        except Exception as exc:
+            fb = _vision_fallback_analyze(raw, kind)
+            fb["note"] = "AI 비전 분석 실패(" + _ai_scrub(exc, cfg.get("api_key"))[:120] + ") — " + fb["note"]
+            fb["aiError"] = _ai_scrub(exc, cfg.get("api_key"))[:200]
+            return fb
+    return _vision_fallback_analyze(raw, kind)
 
 
 def _windows_desktop_from_registry():
@@ -2141,6 +2872,81 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _serve_logo_range(self, head_only=False):
+        """로고 파일을 Range(206 Partial Content) 지원 + 청크 스트리밍으로 전송한다(영상 로고 탐색·루프용)."""
+        path = urllib.parse.unquote(urllib.parse.urlparse(self.path).path)
+        name = Path(path).name
+        fp = logo_cache_dir() / name
+        if not name or not fp.exists() or not fp.is_file():
+            self.send_error(404)
+            return
+        try:
+            size = fp.stat().st_size
+        except OSError:
+            self.send_error(404)
+            return
+        ext = fp.suffix.lower()
+        ctype = LOGO_MIME.get(ext, "image/jpeg")
+        start, end = 0, size - 1
+        status = 200
+        rng = self.headers.get("Range")
+        if rng:
+            m = re.match(r"\s*bytes\s*=\s*(\d*)\s*-\s*(\d*)\s*(?:,.*)?$", str(rng))
+            if not m or (not m.group(1) and not m.group(2)):
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            if not m.group(1):               # bytes=-500 (끝에서부터)
+                n = int(m.group(2) or 0)
+                start = max(0, size - n)
+                end = size - 1
+            else:
+                start = int(m.group(1))
+                end = int(m.group(2)) if m.group(2) else size - 1
+            if end >= size:
+                end = size - 1
+            if start > end or start >= size:
+                self.send_response(416)
+                self.send_header("Content-Range", "bytes */%d" % size)
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            status = 206
+        length = max(0, end - start + 1)
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(length))
+        if status == 206:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        # 파일명이 uuid 로 유일하므로 오래 캐시해도 안전(영상 로고 재생·탐색이 빨라진다)
+        self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.end_headers()
+        if head_only or length == 0:
+            return
+        try:
+            with open(fp, "rb") as fh:
+                fh.seek(start)
+                left = length
+                while left > 0:
+                    chunk = fh.read(min(LOGO_CHUNK_BYTES, left))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
+    def do_HEAD(self):
+        if self.path.startswith("/logos/"):
+            self._serve_logo_range(head_only=True)
+            return
+        super().do_HEAD()
+
     def do_GET(self):
         if self.path in ("/api/health", "/api/version"):
             payload = {"ok": True, "app": "PhotoShop", "version": VERSION}
@@ -2167,7 +2973,11 @@ class Handler(SimpleHTTPRequestHandler):
                 hw = ffmpeg_hwaccels()
             except Exception:
                 hw = []
-            self._send_json({"ok": True, **info, "hwaccels": hw})
+            try:
+                assistant = ai_public_status()
+            except Exception as exc:
+                assistant = {"provider": "rules", "configured": False, "hasKey": False, "error": str(exc)}
+            self._send_json({"ok": True, **info, "hwaccels": hw, "assistant": assistant})
             return
         if self.path.startswith("/api/template-image/"):
             name = Path(urllib.parse.unquote(urllib.parse.urlparse(self.path).path)).name
@@ -2232,21 +3042,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(data)
             return
         if self.path.startswith("/logos/"):
-            name = Path(urllib.parse.unquote(urllib.parse.urlparse(self.path).path)).name
-            fp = logo_cache_dir() / name
-            if not name or not fp.exists() or not fp.is_file():
-                self.send_error(404)
-                return
-            data = fp.read_bytes()
-            ext = fp.suffix.lower()
-            ctype = { ".gif": "image/gif", ".png": "image/png", ".webp": "image/webp",
-                      ".webm": "video/webm", ".mp4": "video/mp4", ".mov": "video/quicktime" }.get(ext, "image/jpeg")
-            self.send_response(200)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(data)
+            self._serve_logo_range()
             return
         if self.path.startswith("/api/fetch?"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
@@ -2280,6 +3076,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/cg/clear",
             "/api/update/check", "/api/update/apply", "/api/update/restart",
             "/api/shutdown", "/api/shortcut", "/api/fonts/add",
+            "/api/ai/config", "/api/ai/test", "/api/ai/chat", "/api/ai/vision-template",
         ) and not self.path.startswith(("/api/cg/frame", "/api/save?", "/api/templates/convert",
                                          "/api/logo/upload")):
             self.send_error(404)
@@ -2287,13 +3084,16 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/logo/upload"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             fname = (qs.get("name") or ["logo.png"])[0]
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
             if length > LOGO_MAX_BYTES:
                 self._send_json({"ok": False, "message": "로고 파일이 너무 큽니다 (최대 %dMB)" % (LOGO_MAX_BYTES // (1024 * 1024))}, status=413)
                 return
-            raw = self.rfile.read(length) if length else b""
             try:
-                info = save_logo_image(fname, raw)
+                # 60MB 영상도 메모리에 통째로 올리지 않고 청크 스트리밍 저장
+                info = save_logo_stream(fname, self.rfile, length)
                 self._send_json({"ok": True, **info})
             except Exception as exc:
                 self._send_json({"ok": False, "message": str(exc)}, status=400)
@@ -2350,6 +3150,64 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as exc:
                 self._send_json({"ok": False, "message": str(exc)}, status=400)
             return
+        if self.path.startswith("/api/ai/"):
+            if not isinstance(data, dict):
+                data = {}
+            if self.path == "/api/ai/config":
+                try:
+                    cur = ai_get_config()
+                    provider = str(data.get("provider") or "rules")
+                    api_key = None
+                    keep = True
+                    if data.get("clearKey"):
+                        api_key, keep = "", False
+                    elif "apiKey" in data and str(data.get("apiKey") or "").strip():
+                        api_key, keep = str(data.get("apiKey")), False
+                    elif data.get("provider") and data.get("provider") != cur.get("provider"):
+                        # 다른 제공자로 바꿀 때는 예전 키를 새 제공자에게 넘기지 않는다
+                        api_key, keep = "", False
+                    ep = data.get("endpoint") if "endpoint" in data else cur.get("endpoint")
+                    mdl = data.get("model") if "model" in data else cur.get("model")
+                    ai_set_config(provider, ep, mdl, api_key=api_key, keep_key=keep)
+                    self._send_json({"ok": True, "assistant": ai_public_status()})
+                except Exception as exc:
+                    self._send_json({"ok": False, "message": str(exc), "assistant": ai_public_status()}, status=400)
+                return
+            if self.path == "/api/ai/test":
+                cfg = ai_get_config()
+                if str(data.get("provider") or "") in AI_PROVIDERS:
+                    cfg["provider"] = str(data.get("provider"))
+                if "endpoint" in data:
+                    cfg["endpoint"] = str(data.get("endpoint") or "").strip().rstrip("/") or AI_PROVIDERS.get(cfg["provider"], {}).get("endpoint", "")
+                if "model" in data:
+                    cfg["model"] = str(data.get("model") or "").strip() or AI_PROVIDERS.get(cfg["provider"], {}).get("model", "")
+                if "apiKey" in data and str(data.get("apiKey") or "").strip():
+                    cfg["api_key"] = str(data.get("apiKey"))
+                if data.get("clearKey"):
+                    cfg["api_key"] = ""
+                res = ai_test_connection(cfg)
+                self._send_json(res)
+                return
+            if self.path == "/api/ai/chat":
+                cfg = ai_get_config()
+                if (cfg.get("provider") or "rules") == "rules":
+                    self._send_json({"ok": False, "error": "규칙 기반 모드입니다 — 설정에서 AI를 연결하거나 규칙 파서를 사용합니다."})
+                    return
+                try:
+                    text = ai_chat(cfg, data.get("messages") or [])
+                    self._send_json({"ok": True, "text": text, "provider": cfg.get("provider"), "model": cfg.get("model")})
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": _ai_scrub(exc, cfg.get("api_key"))})
+                return
+            if self.path == "/api/ai/vision-template":
+                try:
+                    image = str(data.get("image") or data.get("imageBase64") or "")
+                    kind = str(data.get("kind") or "news").lower()
+                    res = vision_template_from_image(image, kind)
+                    self._send_json(res)
+                except Exception as exc:
+                    self._send_json({"ok": False, "message": _ai_scrub(exc, ai_get_config().get("api_key"))}, status=400)
+                return
         if self.path == "/api/shortcut":
             ok, msg, path = create_desktop_shortcut()
             self._send_json({"ok": ok, "message": msg, "path": path},

@@ -1437,6 +1437,9 @@ body[data-monitor="uhd"] .center-strip{font-size:17px!important}
 .clock-design .cinsel input[type=color]{width:40px;height:28px;padding:1px;border-radius:6px;border:1.5px solid #3b4757;background:#101617}
 .clock-design .cinsel input[type=range]{width:86px}
 .clock-design .cchk{margin:0!important}
+.clock-design .cd-pos{gap:4px 6px!important;margin-top:1px;padding-top:4px;border-top:1px dotted #2d3a48}
+.clock-design .cd-pos .cinsel input[type=number]{width:46px}
+.clock-design .cd-pos .cdsep{flex:0 0 auto!important;font-size:11px!important;font-weight:900;color:#8fd0ff;letter-spacing:.2px}
 body[data-monitor="qhd"] .tb-head{font-size:16px!important}
 body[data-monitor="qhd"] .t-bottom .qhead{font-size:17px!important}
 body[data-monitor="qhd"] .t-bottom .qfield label{font-size:13px!important}
@@ -1553,6 +1556,9 @@ body[data-monitor="uhd"] .design-add-row .act,body[data-monitor="uhd"] .design-a
 .prod-detail .dcell input[type=range]{width:100%;height:28px}
 .prod-detail .text-edit-row .w-label{flex:0 1 190px}
 .prod-detail .text-edit-row .w-title{flex:2 1 300px;max-width:none}
+.prod-detail .text-edit-row .w-npos{flex:0 1 150px;max-width:170px}
+.prod-detail .text-edit-row .npos-row{flex-wrap:nowrap!important;gap:4px!important}
+.prod-detail .text-edit-row .npos-row input{width:100%;min-width:0;flex:1 1 0!important}
 .prod-detail .text-style-row .dcell{flex:1 1 150px}
 .prod-detail .accent-row{flex-wrap:nowrap!important;gap:5px!important;align-items:center}
 .prod-detail .accent-row input[type=color]{flex:0 0 auto}
@@ -1959,12 +1965,111 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
 .layout.tornado .weather-box .chk,.layout.tornado .weather-box .insel{color:#dfe8f3!important}
 .layout.tornado .weather-box input[type=number],.layout.tornado .weather-box select{background:#0f1620!important;color:#e8eef5!important;border:1px solid #3a4757!important}
 .layout.tornado .weather-box input[type=color]{background:#0f1620!important;border:1px solid #3a4757!important}
+
+/* ===== v1.6.6: 인앱 모달 · 데이터 상태 칩 · 스크롤 시퀀스 · AI 도우미 ===== */
+.app-modal{position:fixed;inset:0;z-index:90;background:rgba(8,13,22,.66);display:flex;align-items:center;justify-content:center;padding:18px}
+.app-modal[hidden]{display:none!important}
+.app-modal-card{background:#1d242e;color:#e8eef5;border:1px solid #48576b;border-radius:14px;padding:18px 20px;max-width:min(560px,94vw);width:100%;max-height:92vh;overflow:auto;box-shadow:0 18px 54px rgba(0,0,0,.55)}
+.app-modal-card.wide{max-width:min(920px,96vw)}
+.app-modal-card h3{margin:0 0 10px;font-size:19px;color:#fff;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.app-modal-card p{margin:0 0 10px;font-size:13.5px;line-height:1.6;color:#c6d3e3}
+.app-modal-card .hint{color:#93a6bd!important;font-size:12.5px!important;line-height:1.5!important;margin:2px 0 0!important;white-space:normal!important}
+.app-modal-card textarea,.app-modal-card input[type=text],.app-modal-card input[type=password],.app-modal-card input[type=number]{width:100%;background:#101823;color:#eef4fb;border:1px solid #3d4c5f;border-radius:8px;padding:8px 10px;font:inherit;font-size:13.5px}
+.app-modal-card textarea{resize:vertical;min-height:96px}
+.app-modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.app-modal-actions button{background:#2b3848;color:#e8eef5;border:1px solid #48576b;border-radius:9px;padding:9px 16px;font-weight:800;cursor:pointer}
+.app-modal-actions button.primary,.app-modal-actions button:not(.ghost):not(.danger){background:#1769d6;border-color:#2d7ff0;color:#fff}
+.app-modal-actions button.danger{background:#b42318;border-color:#e04235;color:#fff}
+.app-modal-actions button:disabled{opacity:.45;cursor:not-allowed}
+#appModal .app-modal-card{max-width:min(480px,94vw)}
+#appModalMsg{white-space:pre-line}
+#appModalInput{margin-top:4px}
+.ai-sub{font-size:11.5px;font-weight:700;color:#8fd0ff;background:#12253a;border:1px solid #2c4c6b;border-radius:999px;padding:2px 9px}
+.datachip{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:999px;font-size:10.5px;font-weight:800;border:1px solid transparent;background:#12202f;color:#9fb4ca}
+.datachip[data-state="ok"]{background:#0f2e22;color:#72e2a5;border-color:#1f5a40}
+.datachip[data-state="stale"]{background:#3a2a10;color:#ffc46b;border-color:#7a5a22}
+.datachip[data-state="offline"]{background:#3a1515;color:#ff9c8f;border-color:#7a2a24}
+.seqwrap{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
+.center-strip{flex-wrap:nowrap!important;white-space:nowrap!important;overflow:hidden!important;align-items:center}
+.center-strip #centerTip{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.center-strip .cstrip-right{flex:0 0 auto}
+.seqchip{height:15px;line-height:13px;padding:0 6px;border-radius:999px;font-size:9.5px;font-weight:900;background:#12202f;color:#9fb4ca;border:1px solid #2a3a4e;white-space:nowrap}
+.seqchip[data-phase="playing"]{background:#0f2e22;color:#72e2a5;border-color:#1f5a40}
+.seqchip[data-phase="lead"]{background:#12283f;color:#8fd0ff;border-color:#2c4c6b}
+.seqchip[data-phase="out"]{background:#3a1515;color:#ff9c8f;border-color:#7a2a24}
+.seqstop{height:15px;line-height:12px;font-size:9.5px;font-weight:900;border-radius:5px;padding:0 5px;border:1px solid #7a2a24;background:#3a1515;color:#ffb4a8;cursor:pointer;white-space:nowrap}
+.seqstop:disabled{opacity:.38;cursor:not-allowed;filter:grayscale(.4)}
+.seqstop.armed{background:#b42318;color:#fff;border-color:#ff6b6b;box-shadow:0 0 0 2px rgba(255,80,80,.25)}
+.pfbadge{display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:#b42318;color:#fff;font-size:10px;font-weight:900}
+.ai-video,.ai-preview,.preflight-list{margin-top:10px}
+.ai-preview{display:flex;flex-direction:column;gap:7px;max-height:300px;overflow:auto}
+.ai-item{border:1px solid #3a4a5d;border-radius:10px;padding:8px 10px;background:#141d28}
+.ai-item .ai-head{display:flex;gap:6px;align-items:center;font-weight:900;font-size:12.5px;color:#8fd0ff;margin-bottom:3px}
+.ai-item .ai-tag{font-size:10.5px;padding:1px 7px;border-radius:999px;background:#21405f;color:#bfe3ff}
+.ai-item .ai-body{white-space:pre-line;font-size:13.5px;color:#eef4fb;line-height:1.45}
+.ai-item .ai-meta{font-size:11.5px;color:#93a6bd;margin-top:2px}
+.ai-empty{font-size:12.5px;color:#93a6bd;padding:14px;text-align:center}
+.pf-item{display:flex;gap:8px;align-items:flex-start;border:1px solid #3a4a5d;border-left-width:4px;border-radius:9px;padding:8px 10px;margin-bottom:6px;background:#141d28;cursor:pointer;text-align:left;width:100%;color:#e8eef5}
+.pf-item:hover{background:#1a2635;border-color:#5b7ea8}
+.pf-item[data-sev="error"]{border-left-color:#ff5a4d}
+.pf-item[data-sev="warn"]{border-left-color:#ffb347}
+.pf-item[data-sev="info"]{border-left-color:#58b4ff}
+.pf-item .pf-scene{font-size:11px;font-weight:900;color:#8fd0ff;white-space:nowrap}
+.pf-item .pf-cat{font-size:10.5px;font-weight:800;padding:1px 7px;border-radius:999px;background:#24384e;color:#bcd7f2;white-space:nowrap}
+.pf-item .pf-msg{font-size:13px;line-height:1.4;flex:1}
+.pf-item .pf-sug{font-size:11.5px;color:#7fe0a8;margin-top:3px}
+.pf-ok{padding:18px;text-align:center;color:#72e2a5;font-weight:800}
+.ai-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px 10px}
+.ai-grid label{display:flex;flex-direction:column;gap:3px;font-size:11.5px;font-weight:700;color:#3d4e63}
+.ai-grid label:last-child{grid-column:1/-1}
+.ai-grid input{width:100%;background:#fff;border:1px solid #c9d8ec;border-radius:7px;padding:6px 8px;font:inherit}
+.weather-city-checks{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px}
+.weather-city-checks .wcity{font-size:12px!important;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+.shortcut-warn{color:#8a5a00!important;font-weight:700}
+.shortcut-warn[data-state="warn"]{color:#b42318!important}
+.weather-box .datachip{display:inline-block;margin-top:4px}
+#btnAiCg{width:100%;margin:4px 0 8px;background:linear-gradient(90deg,#1769d6,#5b3fd0);color:#fff;border:none;border-radius:10px;padding:10px 12px;font-weight:900;font-size:13.5px;cursor:pointer}
+#btnAiPreflight{width:100%;font-weight:800}
+/* ===== v1.6.6: 🏷 로고 탭 (멀티 로고·공지 레이어 · 플레이리스트 · 세트 프리셋) ===== */
+#page-logo .logo-add-row{margin:4px 0 2px}
+#page-logo .logo-add-row input[type=file]{font-size:11.5px;color:#b6c6d8;width:100%;min-height:34px}
+#page-logo .logo-add-row input[type=file]::file-selector-button{font:inherit;font-weight:800;font-size:11.5px;padding:5px 9px;margin-right:7px;border:1px solid #4a5b72;border-radius:6px;background:#26303c;color:#dbe8f7;cursor:pointer}
+#page-logo .logo-quick-row{gap:5px;margin-bottom:4px}
+#page-logo .logo-quick-row .act{flex:1 1 0!important;font-size:11.5px;height:30px;padding:2px 4px}
+.logo-list{flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:3px;margin-top:2px}
+.logo-item{display:flex;align-items:center;gap:6px;padding:5px 6px;border:1px solid #2c3a4b;border-radius:7px;background:#141c26;color:#dfe8f3;font-size:12px;font-weight:800;cursor:pointer}
+.logo-item.on-sel{border-color:#3ec6ff;background:#1b2a3d}
+.logo-item.playing{border-color:#ffd166;box-shadow:0 0 0 1px #ffd166 inset}
+.logo-item input[type=checkbox]{width:16px;height:16px;margin:0;flex:0 0 auto}
+.logo-item .lg-nm{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.logo-item .lg-du{flex:0 0 auto;font-size:10.5px;color:#8fd0ff}
+.logo-empty{padding:10px 6px;color:#8b99ab;font-size:12px;font-weight:700;text-align:center;line-height:1.5}
+#logoEditor .lg-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}
+#logoEditor .insel{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:800;color:#9fb0c4;white-space:nowrap}
+#logoEditor .insel input[type=number]{width:64px}
+#logoEditor input[type=text],#logoEditor input[type=number],#logoEditor select{background:#10161d;color:#fff;border:1.5px solid #3b4757;border-radius:6px;padding:5px 7px;font:inherit;font-size:13px}
+#logoEditor input[type=range]{width:100%}
+#logoEditor .chk{font-size:12.5px!important;color:#dfe8f3}
+#bottomLogo .cols{align-items:start}
+.logo-play-btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.logo-play-btns .act{font:inherit;font-size:12.5px;font-weight:800;height:34px;padding:0 10px;border-radius:7px;border:1px solid #3f6fb8;background:#2a4880;color:#fff;cursor:pointer}
+.logo-play-btns .act.ghost{background:#26303c;border-color:#46556b;color:#cfe2fa}
+.logo-preset-save label,.logo-preset-list-box label{font-size:11px;font-weight:800;color:var(--muted)}
+.logo-preset-list{display:flex;flex-direction:column;gap:3px;max-height:90px;overflow-y:auto;margin-top:3px}
+.logo-preset-row{display:flex;align-items:center;gap:4px}
+.logo-preset-row button.mytpl-use{flex:1 1 auto;text-align:left;font:inherit;font-size:12px;font-weight:800;padding:4px 8px;border:1px solid #46556b;border-radius:6px;background:#26303c;color:#dfe8f3;cursor:pointer}
+.logo-preset-row button.mytpl-del{flex:0 0 auto;width:26px;height:28px;border:1px solid #7a3a3a;border-radius:6px;background:#3a1a1a;color:#ffc9c9;cursor:pointer}
+.mytpl-sep{margin:6px 0 2px;padding-top:5px;border-top:1px dashed #33404f;font-size:11px!important;font-weight:800;color:#8fd0ff!important;line-height:1.35}
+.mytpl-row.builtin .mytpl-use{border-left:3px solid #3ec6ff}
+.vision-row{align-items:center;gap:6px;margin:4px 0 6px}
+.vision-hint{font-size:10px;font-weight:700;color:var(--muted);line-height:1.25}
+#btnVisionNews,#btnVisionFun{border-color:#3ec6ff!important;color:#bfeaff!important;background:rgba(62,198,255,.12)!important}
 </style>
 </head>
 <body class="bcast-mode">
 <header>
   <div class="logo">Live<b>CG</b> Studio</div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.5</span><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.6</span><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
@@ -1983,6 +2088,7 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
   <button data-page="news">📰 뉴스자막</button>
   <button data-page="fun">🎉 예능자막</button>
   <button data-page="scroll">↔ 스크롤</button>
+  <button data-page="logo">🏷 로고</button>
   <button data-page="thumb">🎞 썸네일</button>
   <button data-page="settings">⚙ 설정</button>
 </nav>
@@ -2119,6 +2225,7 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
 
   <div class="panel edit-panel top-right-panel" id="newsEditor">
     <h3>뉴스 자막 템플릿 <span style="font-size:11px;color:var(--muted);font-weight:700">자막 형태를 고르고 글자만 바꿉니다</span></h3>
+    <button type="button" id="btnAiCg" title="기자 기사·보도자료를 AI(또는 규칙 파서)로 하단 제목바·이름자막·싱크자막·정보 박스로 자동 분배합니다">🤖 AI 기사→CG 자동 제작</button>
     <div class="tpl-btns onecol" id="newsTpl"></div>
     <div class="ts-sub2 design-title">🎨 디자인 요소 추가 <span>텍스트·도형·이미지를 추가해 꾸밉니다</span></div>
     <div class="design-add-panel">
@@ -2150,6 +2257,11 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
     <div class="tpl-btns" id="newsShapePresets"></div>
     <div class="custom-shape-box" id="newsCustomShapeBox">
       <div class="ts-sub2">내 모양 프리셋 <span>저장 · 덮어쓰기 · 이름 변경 · 삭제</span></div>
+      <div class="row vision-row">
+        <button type="button" class="act ghost fix" id="btnVisionNews" title="방송 화면 스크린샷의 자막 배치·색·폰트를 분석해 현재 작업창에 디자인 요소로 바로 복제합니다">📷 스크린샷 복제</button>
+        <input type="file" id="visionFileNews" accept="image/png,image/jpeg,image/webp" hidden>
+        <span class="vision-hint">업로드 또는 이미지 붙여넣기(Ctrl+V)</span>
+      </div>
       <div class="row shape-save-row"><input type="text" id="nShapeName" placeholder="프리셋 이름 (예: 우리 뉴스 하단바)">
       <button class="act ghost fix" id="btnSaveNewsShape" title="현재 디자인을 내 모양 프리셋으로 저장">저장</button></div>
       <div class="row shape-tools-row">
@@ -2157,6 +2269,11 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
         <button class="act ghost fix" id="btnRenameNewsShape" title="선택한 내 프리셋 이름 변경">이름 변경</button>
         <button class="act ghost fix" id="btnOverwriteNewsShape" title="선택한 내 프리셋을 현재 디자인으로 덮어쓰기">프리셋 덮어쓰기</button>
         <button class="act warn fix" id="btnDelNewsShape" title="선택한 내 프리셋 삭제">삭제</button>
+      </div>
+      <div class="row shape-backup-row">
+        <button class="act ghost fix" id="btnBackupNewsShape" type="button" title="내 모양 프리셋 전체를 버전 필드가 있는 JSON으로 백업">💾 프리셋 백업</button>
+        <button class="act ghost fix" id="btnImportNewsShape" type="button" title="백업 JSON 불러오기 — 추가/덮어쓰기 요약 표시">📂 프리셋 불러오기</button>
+        <input type="file" id="shapeBackupFileNews" accept=".json,application/json" hidden>
       </div>
       <div class="tpl-btns onecol mytpl" id="newsCustomShapes"></div>
     </div>
@@ -2191,6 +2308,8 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
         <div class="dcell"><label>부제</label><input type="text" id="nSub" value=""></div>
         <div class="dcell"><label>이름</label><input type="text" id="nName" value="홍길동"></div>
         <div class="dcell"><label>직함 · 소속</label><input type="text" id="nRole" value="기자"></div>
+        <div class="dcell w-npos"><label>이름 위치 X · Y (px, 관리 · 싱크자막)</label>
+          <div class="row npos-row"><input type="number" id="nNameDx" min="-1000" max="1000" step="1" value="0" title="이름·직함 박스 가로 위치 오프셋 — 작업창에서 직접 끌어도 됩니다"><input type="number" id="nNameDy" min="-1000" max="1000" step="1" value="0" title="이름·직함 박스 세로 위치 오프셋"></div></div>
         <div class="dcell span-emph" title="제목 등에서 글자 일부를 드래그 선택한 뒤 색을 바꾸면 선택 구간에만 부분 서식이 적용됩니다">
           <label>선택 글자 강조 (부분 서식)</label>
           <div class="row span-row"><input type="color" id="nSpanColor" value="#ffe600" class="fix" title="선택 글자 색">
@@ -2297,6 +2416,11 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
     <div class="tpl-btns onecol" id="funTpl"></div>
     <div class="custom-shape-box" id="funCustomShapeBox">
       <div class="ts-sub2">내 모양 프리셋 <span>저장 · 덮어쓰기 · 이름 변경 · 삭제</span></div>
+      <div class="row vision-row">
+        <button type="button" class="act ghost fix" id="btnVisionFun" title="방송 화면 스크린샷의 자막 배치·색·폰트를 분석해 현재 작업창에 디자인 요소로 바로 복제합니다">📷 스크린샷 복제</button>
+        <input type="file" id="visionFileFun" accept="image/png,image/jpeg,image/webp" hidden>
+        <span class="vision-hint">업로드 또는 이미지 붙여넣기(Ctrl+V)</span>
+      </div>
       <div class="row shape-save-row"><input type="text" id="fShapeName" placeholder="프리셋 이름 (예: 우리 예능 자막)">
       <button class="act ghost fix" id="btnSaveFunShape" title="현재 디자인을 내 모양 프리셋으로 저장">저장</button></div>
       <div class="row shape-tools-row">
@@ -2304,6 +2428,11 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
         <button class="act ghost fix" id="btnRenameFunShape" title="선택한 내 프리셋 이름 변경">이름 변경</button>
         <button class="act ghost fix" id="btnOverwriteFunShape" title="선택한 내 프리셋을 현재 디자인으로 덮어쓰기">프리셋 덮어쓰기</button>
         <button class="act warn fix" id="btnDelFunShape" title="선택한 내 프리셋 삭제">삭제</button>
+      </div>
+      <div class="row shape-backup-row">
+        <button class="act ghost fix" id="btnBackupFunShape" type="button" title="내 모양 프리셋 전체를 버전 필드가 있는 JSON으로 백업">💾 프리셋 백업</button>
+        <button class="act ghost fix" id="btnImportFunShape" type="button" title="백업 JSON 불러오기 — 추가/덮어쓰기 요약 표시">📂 프리셋 불러오기</button>
+        <input type="file" id="shapeBackupFileFun" accept=".json,application/json" hidden>
       </div>
       <div class="tpl-btns onecol mytpl" id="funCustomShapes"></div>
     </div>
@@ -2455,6 +2584,77 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
       <div class="row"><div><label>라벨 색</label><input type="color" id="nsAccent" value="#0b4ea2"></div>
         <div><label>배경바</label><input type="color" id="nsBg" value="#0a1a33"></div>
         <div><label>글자색</label><input type="color" id="nsColor" value="#ffffff"></div></div>
+    </div>
+  </div>
+ </div>
+</section>
+
+<!-- ============ 🏷 로고 (v1.6.6: 멀티 로고·공지 레이어 + 플레이리스트 + 세트 프리셋) ============ -->
+<section class="page" id="page-logo">
+ <div class="layout prod3 prod-detail3" id="logoLayout">
+  <aside class="panel plist-panel" id="logoLeft">
+    <div class="pl-head"><h3>🏷 로고 · 공지 목록 <span class="val" id="logoCount">0개</span></h3></div>
+    <p class="hint pl-hint">체크한 항목은 동시에 표시됩니다 · [▶ 플레이리스트 시작]을 누르면 표시 시간대로 하나씩 자동 체인지됩니다.</p>
+    <div class="row logo-add-row">
+      <input type="file" id="logoAddFile" accept="image/gif,image/png,image/webp,image/jpeg,.webm,video/webm,.mp4,video/mp4,.mov,video/quicktime" multiple>
+    </div>
+    <div class="row logo-quick-row">
+      <button type="button" class="act ghost fix" id="btnLogoAddLive" title="LIVE 배지 이미지를 바로 추가합니다">＋ LIVE 배지</button>
+      <button type="button" class="act ghost fix" id="btnLogoAddNotice" title="화면해설방송 공지 배너를 추가합니다">＋ 공지 배너</button>
+    </div>
+    <div class="logo-list" id="logoItemList"></div>
+    <div class="plist-foot">
+      <label class="chk logo-master-chk"><input type="checkbox" id="logoMasterOn"> F9 로고 상시 레이어 ON (PVW·PGM·송출)</label>
+      <div class="plist-status" id="logoPlayStatus">플레이리스트: 정지</div>
+    </div>
+  </aside>
+  <div class="stage" id="logoStage">
+    <div class="bar"><span>로고 작업창 · 1920×1080</span><span class="hint" style="margin-left:auto">로고를 끌어 이동 · 모서리 핸들로 크기 · 휠로 투명도 · 변경 즉시 자동 저장</span></div>
+    <canvas class="view" id="cvLogo" width="1920" height="1080"></canvas>
+  </div>
+  <div class="panel edit-panel top-right-panel" id="logoEditor">
+    <h3>🏷 선택한 로고 · 공지 설정 <span id="logoEditorTitle" style="font-size:11px;color:var(--muted)">선택 없음</span></h3>
+    <label>이름</label><input type="text" id="lgName" value="" placeholder="예: UBC 채널 로고">
+    <div class="row lg-row">
+      <label class="chk"><input type="checkbox" id="lgOn" checked> 동시 표시 ON</label>
+      <label class="insel">표시 시간(초) <input type="number" id="lgDuration" min="0" max="600" step="1" value="0" title="0 = 계속 표시 (플레이리스트에서 멈춤)"></label>
+    </div>
+    <label>투명도 <span class="val" id="lgAlphaVal">100%</span></label>
+    <input type="range" id="lgAlpha" min="0" max="100" step="1" value="100">
+    <div class="row lg-row">
+      <label class="insel">X <input type="number" id="lgX" min="-1000" max="1920" step="1" value="0"></label>
+      <label class="insel">Y <input type="number" id="lgY" min="-1000" max="1080" step="1" value="0"></label>
+    </div>
+    <div class="row lg-row">
+      <label class="insel">너비 <input type="number" id="lgW" min="20" max="1920" step="1" value="220"></label>
+      <label class="insel">높이 <input type="number" id="lgH" min="10" max="1080" step="1" value="120"></label>
+    </div>
+    <div class="row lg-row">
+      <button type="button" class="act ghost fix" id="btnLogoUp">▲ 위로</button>
+      <button type="button" class="act ghost fix" id="btnLogoDown">▼ 아래로</button>
+      <button type="button" class="act ghost fix" id="btnLogoResetPos">기본 위치</button>
+      <button type="button" class="act warn fix" id="btnLogoDelete">삭제</button>
+    </div>
+    <p class="hint">표시 시간 0초 = 계속. 예: 화면해설방송 공지 5초 → UBC 채널 로고 계속. LIVE 배지는 필요할 때만 ON.</p>
+  </div>
+  <div class="bottombar prod-detail" id="bottomLogo">
+    <h3>▶ 로고 플레이리스트 · 프로그램별 로고 세트 프리셋</h3>
+    <div class="cols">
+      <div class="logo-play-btns">
+        <button type="button" class="act" id="btnLogoPlay" title="목록 순서대로 표시 시간만큼 자동 체인지합니다">▶ 플레이리스트 시작</button>
+        <button type="button" class="act ghost" id="btnLogoStop" title="플레이리스트를 멈추고 체크된 로고를 동시에 표시합니다">■ 정지</button>
+        <button type="button" class="act ghost" id="btnLogoNext" title="다음 로고로 바로 넘어갑니다">⏭ 다음</button>
+        <label class="chk"><input type="checkbox" id="lgLoop" checked> 반복</label>
+      </div>
+      <div class="logo-preset-save">
+        <label>프로그램별 로고 세트 이름</label>
+        <div class="row"><input type="text" id="logoPresetName" placeholder="예: 프라임뉴스 · 행사 · 화면해설">
+        <button type="button" class="act fix" id="btnLogoSavePreset">💾 세트 저장</button></div>
+      </div>
+      <div class="logo-preset-list-box">
+        <label>저장한 로고 세트 (누르면 원클릭 전환)</label>
+        <div class="logo-preset-list" id="logoPresetList"></div>
+      </div>
     </div>
   </div>
  </div>
@@ -2691,6 +2891,9 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
         <button class="act ghost listPngBtn" id="btnListExportPng" type="button" title="모든 페이지를 1920×1080 PNG로 한꺼번에 ZIP 저장">🖼 전체 PNG</button>
         <input type="file" class="listFileInput" accept=".json,application/json" hidden>
       </div>
+      <div class="row ai-row">
+        <button class="act ghost" id="btnAiPreflight" type="button" title="현재 페이지 목록 전체를 검수합니다 — 날짜/요일·단위·맞춤법·금지어·중복 문장">🔍 AI 송출 전 검수 <span id="preflightBadge" class="pfbadge" hidden></span></button>
+      </div>
     </div>
     <div class="listhead"><span class="lh-num">번호</span><span class="lh-thumb" id="lhThumb">미리보기</span><span class="lh-title">제목</span><span class="lh-state">상태 · 조작</span></div>
     <div class="scenes" id="sceneList"></div>
@@ -2716,6 +2919,7 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
     </div>
     <div class="center-strip">
       <span id="centerTip">PVW 화면을 끌면 자막 위치, 모서리를 끌면 크기가 바뀝니다 · 입력 즉시 PVW/PGM 반영</span>
+      <span class="seqwrap"><span id="scrollSeqStatus" class="seqchip" data-phase="idle">스크롤: 대기</span><button id="btnScrollStop" type="button" class="seqstop" disabled title="재생 중인 스크롤을 즉시 아웃합니다">■ 정지/즉시 아웃</button></span>
       <span class="cstrip-right" id="centerSel">선택: 자막</span>
     </div>
   </section>
@@ -2781,7 +2985,7 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
             <div class="clock-design" id="clockDesign">
               <div class="row cd-row">
                 <label class="insel cinsel">글꼴 <select id="ovClockFont"></select></label>
-                <label class="insel cinsel">크기 <input type="number" id="ovClockSize" min="14" max="120" step="1" value="54"></label>
+                <label class="insel cinsel">시간 크기 <input type="number" id="ovClockSize" min="14" max="120" step="1" value="54"></label>
                 <label class="insel cinsel">글자색 <input type="color" id="ovClockColor" value="#ffffff"></label>
               </div>
               <div class="row cd-row">
@@ -2807,8 +3011,20 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
                 </select></label>
                 <label class="chk cchk" title="날짜에 요일 표시 (예: 12월 20일 (일))"><input type="checkbox" id="ovClockWeekday" checked> 요일 표시</label>
               </div>
+              <div class="row cd-row cd-pos" id="clockPosRow" title="시간과 날짜를 각각 따로 움직이고 크기를 바꿉니다 (단위: 시계 상자 300×120 기준 px, 0 = 기본 정렬)">
+                <span class="cdsep">시간</span>
+                <label class="insel cinsel">시간 X <input type="number" id="ovClockTimeDx" min="-300" max="300" step="1" value="0"></label>
+                <label class="insel cinsel">시간 Y <input type="number" id="ovClockTimeDy" min="-300" max="300" step="1" value="0"></label>
+                <span class="cdsep">날짜</span>
+                <label class="insel cinsel" title="날짜 글꼴 크기 (0 = 자동 비율)">날짜 크기 <input type="number" id="ovClockDateSize" min="0" max="120" step="1" value="0" placeholder="자동"></label>
+                <label class="insel cinsel">날짜 X <input type="number" id="ovClockDateDx" min="-300" max="300" step="1" value="0"></label>
+                <label class="insel cinsel">날짜 Y <input type="number" id="ovClockDateDy" min="-300" max="300" step="1" value="0"></label>
+                <button class="act ghost fix" id="btnClockResetPos" type="button" title="시간·날짜 위치 오프셋과 날짜 크기를 기본 정렬로 되돌립니다">위치 초기화</button>
+              </div>
             </div>
+            <p class="hint" id="clockAdjustHint">시간·날짜 글자를 PVW/PGM에서 직접 끌어 이동 · 글자 위에서 마우스 휠로 크기 조절 · 숫자칸 변경과 함께 즉시 자동 저장됩니다.</p>
             <p class="hint" id="clockStatus">네이버 서버 시간과 맞춰 표시합니다.</p>
+            <span class="datachip" id="clockDataChip" data-state="off">시계: 꺼짐</span>
           </div>
           <div class="lay-col">
             <label class="chk"><input type="checkbox" id="ovLogoOn"> 로고 표시 (PNG·GIF·영상 WebM/MOV/MP4 무한 루프) <span class="keytag" id="tagLogo">F9</span></label>
@@ -2818,6 +3034,8 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
             </div>
             <div class="row lay-row"><input type="file" id="ovLogoFile" accept="image/gif,image/png,image/webp,image/jpeg,.webm,video/webm,.mp4,video/mp4,.mov,video/quicktime"></div>
             <p class="hint" id="ovLogoStatus">PNG·GIF·영상(WebM/MOV/MP4)을 넣으면 로고가 무한 반복 재생되며 PVW·PGM·송출 프레임에 매 프레임 합성됩니다. (투명 알파 WebM/MOV 지원)</p>
+            <span class="datachip" id="logoDataChip" data-state="off">로고: 꺼짐</span>
+            <p class="hint">여러 로고·LIVE 배지·공지 배너를 동시에 켜거나 순서대로 자동 체인지하려면 <b>🏷 로고</b> 탭을 쓰세요.</p>
             <div class="weather-box" id="weatherSettings">
               <label class="chk"><input type="checkbox" id="ovWeatherOn"> 전국 현재 날씨 상시 레이어 <span class="keytag" id="tagWeather">F8</span></label>
               <div class="row lay-row">
@@ -2836,6 +3054,7 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
                 <label class="insel cinsel">모서리 <input type="number" id="ovWeatherRadius" min="0" max="60" step="1" value="16"></label>
               </div>
               <p class="hint" id="ovWeatherStatus">10분마다 자동 갱신 · PVW에서 끌어 위치·크기 조절</p>
+              <span class="datachip" id="weatherDataChip" data-state="off">날씨: 꺼짐</span>
             </div>
           </div>
         </div>
@@ -2896,7 +3115,43 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
       <section class="settings-card" id="setKeys">
         <h4>⌨ 단축키 설정 <span class="settings-sub">버튼을 누른 뒤 원하는 키를 누르세요</span></h4>
         <div class="shortcut-list" id="shortcutList"></div>
+        <p class="hint shortcut-warn" id="shortcutWarn"></p>
         <button type="button" class="act ghost" id="btnShortcutReset">기본값 복원 (F7 시계 · F8 날씨 · F9 로고 · Enter · Space · Esc)</button>
+      </section>
+
+      <section class="settings-card" id="setAI">
+        <h4>🤖 AI 도우미 연결 <span class="settings-sub">기사→CG 자동 분배 · 송출 전 검수</span></h4>
+        <label>제공자</label>
+        <select id="aiProvider">
+          <option value="ollama">로컬 AI (Ollama — 사내 PC 무료/보안)</option>
+          <option value="openai">OpenAI 호환 API</option>
+          <option value="gemini">Gemini API</option>
+          <option value="rules">규칙 기반 (AI 미연결 시 기본 동작)</option>
+        </select>
+        <div class="ai-grid">
+          <label>엔드포인트 URL<input type="text" id="aiEndpoint" placeholder="http://127.0.0.1:11434" autocomplete="off"></label>
+          <label>모델명<input type="text" id="aiModel" placeholder="예: qwen2.5:7b" autocomplete="off"></label>
+          <label>API 키 (로컬에만 저장 · 화면에 다시 표시하지 않음)<input type="password" id="aiKey" placeholder="비워 두면 저장된 키 유지" autocomplete="new-password"></label>
+        </div>
+        <div class="row">
+          <button type="button" class="act" id="btnAiSave">💾 AI 설정 저장</button>
+          <button type="button" class="act ghost" id="btnAiTest">🔌 연결 확인</button>
+          <button type="button" class="act ghost" id="btnAiClearKey">키 삭제</button>
+        </div>
+        <p class="hint" id="aiStatusHint">AI 연결 상태 확인 중…</p>
+        <p class="hint" id="aiTestHint"></p>
+      </section>
+
+      <section class="settings-card" id="setWeather">
+        <h4>🌦 날씨 표시 · 갱신 주기 <span class="settings-sub">F8 전국 현재 날씨 레이어</span></h4>
+        <label>갱신 주기 (분 · 기본 10분, 1~180)</label>
+        <div class="row">
+          <input type="number" id="weatherIntervalMin" min="1" max="180" step="1" value="10" style="max-width:110px">
+          <button type="button" class="act ghost fix" id="btnWeatherAllCities">전체 도시</button>
+          <button type="button" class="act ghost fix" id="btnWeatherDefaultCities">기본 3곳 (울산·부산·서울)</button>
+        </div>
+        <div class="weather-city-checks" id="weatherCityChecks"></div>
+        <p class="hint" id="weatherConfigNote"></p>
       </section>
 
       <section class="settings-card" id="setFonts">
@@ -2915,7 +3170,7 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
         <div class="row"><input type="text" id="saveDir" placeholder="저장 폴더 경로"><button type="button" class="act ghost fix" id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button></div>
         <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 LiveCG Studio 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.6.5</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.6.6</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>
@@ -2970,6 +3225,42 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
     <span class="inl-hint" id="inlineHint">드래그로 선택 → 색·B·I·크기</span>
   </div>
   <textarea id="inlineInput" spellcheck="false" rows="1" aria-label="작업창 자막 직접 입력"></textarea>
+</div>
+<div id="appModal" class="app-modal" hidden>
+  <div class="app-modal-card" role="dialog" aria-modal="true" aria-labelledby="appModalTitle">
+    <h3 id="appModalTitle">확인</h3>
+    <p id="appModalMsg"></p>
+    <input type="text" id="appModalInput" hidden autocomplete="off">
+    <div class="app-modal-actions">
+      <button type="button" id="appModalCancel">취소</button>
+      <button type="button" id="appModalOk">확인</button>
+    </div>
+  </div>
+</div>
+<div id="aiCgModal" class="app-modal" hidden>
+  <div class="app-modal-card wide" role="dialog" aria-modal="true" aria-labelledby="aiCgTitle">
+    <h3 id="aiCgTitle">🤖 AI 기사→CG 자동 제작 <span class="ai-sub" id="aiCgProviderBadge">규칙 기반</span></h3>
+    <p class="hint">기자 원고·보도자료를 붙여넣거나 .txt 파일을 올리세요. [하단]·[싱크]·[이름]·[속보]·[정보] 태그가 있으면 그 형식 그대로 정확히 분배합니다.</p>
+    <div class="row ai-file-row"><input type="file" id="aiArticleFile" accept=".txt,text/plain"><button type="button" class="act ghost fix" id="btnAiArticleSample">예시 채우기</button></div>
+    <textarea id="aiArticleInput" rows="7" placeholder="예) 울산시, 신형 전기버스 100대 도입&#10;울산시는 오는 3월부터 신형 전기버스 100대를 도입한다. 김철수 울산시장은 10일 기자회견을 열고 3천억 원을 투입하겠다고 밝혔다.&#10;시는 2027년까지 충전소 20곳을 설치할 계획이다."></textarea>
+    <div class="row"><button type="button" class="act" id="btnAiCgGenerate">✨ 분배 미리보기</button><span class="hint" id="aiCgStatus"></span></div>
+    <div class="ai-preview" id="aiCgPreview"></div>
+    <div class="app-modal-actions">
+      <button type="button" id="btnAiCgCancel" class="ghost">닫기</button>
+      <button type="button" id="btnAiCgAdd" class="primary" disabled>＋ 목록에 한 번에 추가</button>
+    </div>
+  </div>
+</div>
+<div id="aiPreflightModal" class="app-modal" hidden>
+  <div class="app-modal-card wide" role="dialog" aria-modal="true" aria-labelledby="preflightTitle">
+    <h3 id="preflightTitle">🔍 AI 송출 전 검수 <span class="ai-sub" id="preflightProviderBadge">규칙 기반</span></h3>
+    <p class="hint" id="aiPreflightStatus"></p>
+    <div class="preflight-list" id="aiPreflightList"></div>
+    <div class="app-modal-actions">
+      <button type="button" id="btnPreflightRerun" class="ghost">↻ 다시 검수</button>
+      <button type="button" id="btnPreflightClose" class="primary">닫기</button>
+    </div>
+  </div>
 </div>
 <div id="toast" role="status"></div>
 <div id="windowLock" role="alertdialog" aria-labelledby="windowLockTitle">
@@ -3245,13 +3536,42 @@ function formatCueTime(sec){
 }
 
 /* ===== v1.6.5 CORE: 부분 서식(spans) · 시계 레이아웃 · 전국 날씨 · 썸네일 규격 · 스크롤 시퀀스 ===== */
-function normalizeSpans(spans,len){
+/* v1.6.6: 이모지/서로게이트 쌍 경계 보호 — spans 가 이모지를 반으로 자르지 않게 한다 */
+function isHighSurrogate(c){return c>=0xD800&&c<=0xDBFF;}
+function isLowSurrogate(c){return c>=0xDC00&&c<=0xDFFF;}
+function snapTextStart(text,i){
+  const n=String(text==null?"":text).length;
+  i=Math.max(0,Math.min(n,Math.floor(+i||0)));
+  if(i>0&&i<n&&isLowSurrogate(text.charCodeAt(i))&&isHighSurrogate(text.charCodeAt(i-1)))return i-1;
+  return i;
+}
+function snapTextEnd(text,i){
+  const n=String(text==null?"":text).length;
+  i=Math.max(0,Math.min(n,Math.floor(+i||0)));
+  if(i>0&&i<n&&isLowSurrogate(text.charCodeAt(i))&&isHighSurrogate(text.charCodeAt(i-1)))return i+1;
+  return i;
+}
+function diffTextChange(oldVal,newVal){
+  const a=String(oldVal==null?"":oldVal),b=String(newVal==null?"":newVal);
+  let p=0;while(p<a.length&&p<b.length&&a[p]===b[p])p++;
+  if(p>0&&p<a.length&&p<b.length&&isLowSurrogate(a.charCodeAt(p))&&isHighSurrogate(a.charCodeAt(p-1)))p--;
+  let s=0;while(s<a.length-p&&s<b.length-p&&a[a.length-1-s]===b[b.length-1-s])s++;
+  if(s>0){
+    const ai=a.length-s,bi=b.length-s;
+    if(ai>0&&isLowSurrogate(a.charCodeAt(ai))&&isHighSurrogate(a.charCodeAt(ai-1)))s=Math.max(0,s-1);
+    else if(bi>0&&isLowSurrogate(b.charCodeAt(bi))&&isHighSurrogate(b.charCodeAt(bi-1)))s=Math.max(0,s-1);
+  }
+  return {pos:p,removed:a.length-p-s,inserted:b.length-p-s};
+}
+function normalizeSpans(spans,len,text){
   if(!Array.isArray(spans)||!len)return [];
+  const hasText=typeof text==="string";
   const out=[];
   for(const s of spans){
     if(!s||typeof s!=="object")continue;
     let a=Math.max(0,Math.min(len,Math.floor(+s.start)));
     let b=Math.max(0,Math.min(len,Math.floor(+s.end)));
+    if(hasText){a=snapTextStart(text,a);b=snapTextEnd(text,b);}
     if(!(b>a))continue;
     const run={start:a,end:b};
     if(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(String(s.color||"")))run.color=String(s.color);
@@ -3279,7 +3599,7 @@ function spanStyleKey(st){return [st.color||"",st.bold==null?"":st.bold?1:0,st.i
 function runsFromSpans(text,spans){
   const t=String(text==null?"":text),len=t.length;
   if(!len)return [];
-  const sp=normalizeSpans(spans,len);
+  const sp=normalizeSpans(spans,len,t);
   const runs=[];let cur=null;
   for(let i=0;i<len;i++){
     const st=spanStyleAt(sp,i),key=spanStyleKey(st);
@@ -3288,12 +3608,14 @@ function runsFromSpans(text,spans){
   }
   return runs;
 }
-function applySpanStyle(spans,start,end,patch,textLen){
+function applySpanStyle(spans,start,end,patch,textLen,text){
   const len=Math.max(0,+textLen||0);
+  const hasText=typeof text==="string";
   let a=Math.max(0,Math.min(len,Math.floor(+start)));
   let b=Math.max(0,Math.min(len,Math.floor(+end)));
-  if(!(b>a))return normalizeSpans(spans,len);
-  const base=normalizeSpans(spans,len);
+  if(hasText){a=snapTextStart(text,a);b=snapTextEnd(text,b);}
+  if(!(b>a))return normalizeSpans(spans,len,text);
+  const base=normalizeSpans(spans,len,text);
   const st=spanStyleAt(base,a);
   // 선택 구간의 기존 스타일을 먼저 적용한 뒤 패치
   const cur=spanStyleAt(base,a);
@@ -3312,9 +3634,9 @@ function applySpanStyle(spans,start,end,patch,textLen){
   if(typeof merged.italic==="boolean")run.italic=merged.italic;
   if(+merged.size)run.size=merged.size;
   if(Object.keys(run).length>2)next.push(run);
-  return normalizeSpans(next,len);
+  return normalizeSpans(next,len,text);
 }
-function shiftSpans(spans,pos,removed,inserted,lenAfter){
+function shiftSpans(spans,pos,removed,inserted,lenAfter,textAfter){
   const p=Math.max(0,Math.floor(+pos||0)),rem=Math.max(0,Math.floor(+removed||0)),ins=Math.max(0,Math.floor(+inserted||0));
   const delta=ins-rem,out=[];
   for(const s of normalizeSpans(spans,2e9)){
@@ -3326,7 +3648,7 @@ function shiftSpans(spans,pos,removed,inserted,lenAfter){
     const last=b+delta;
     if(last>first)out.push(Object.assign({},s,{start:first,end:last}));
   }
-  return normalizeSpans(out,lenAfter==null?2e9:lenAfter);
+  return normalizeSpans(out,lenAfter==null?2e9:lenAfter,typeof textAfter==="string"?textAfter:undefined);
 }
 function clockDateString(d,showWeekday){
   const wd=["일","월","화","수","목","금","토"];
@@ -3336,19 +3658,40 @@ function clockDateString(d,showWeekday){
 }
 function clockLayoutMode(layout){return ["clockDate","dateClock","inline"].includes(layout)?layout:"clockDate";}
 function weatherConditionFor(code){
+  if(code===null||code===undefined||code==="")return {label:"알 수 없음",icon:"--"};
   const c=parseInt(code,10);
+  if(!isFinite(c))return {label:"알 수 없음",icon:"--"};
   if(c===0)return {label:"맑음",icon:"☀️"};
   if(c===1||c===2)return {label:"구름 조금",icon:"⛅"};
   if(c===3)return {label:"흐림",icon:"☁️"};
   if(c===45||c===48)return {label:"안개",icon:"🌫️"};
   if((c>=51&&c<=57)||(c>=61&&c<=67)||(c>=80&&c<=82))return {label:"비",icon:"🌧️"};
   if((c>=71&&c<=77)||c===85||c===86)return {label:"눈",icon:"❄️"};
-  if(c>=95)return {label:"뇌우",icon:"⛈️"};
-  return {label:"맑음",icon:"🌤️"};
+  if(c>=95&&c<=99)return {label:"뇌우",icon:"⛈️"};
+  return {label:"알 수 없음",icon:"--"};
 }
 function weatherTempText(t){
+  if(t===null||t===undefined||t==="")return "--℃";
   const n=+t;if(!isFinite(n))return "--℃";
   return Math.round(n*10)/10+"℃";
+}
+/* v1.6.6: 정상 데이터 신선도(30분) — 오래됐거나 없으면 방송 프레임에 가짜 기온을 그리지 않는다 */
+var WEATHER_MAX_AGE_MS=30*60*1000;
+function weatherFreshness(updatedMs,nowMs,maxAgeMs){
+  const now=nowMs==null?Date.now():+nowMs;
+  const max=maxAgeMs==null?WEATHER_MAX_AGE_MS:+maxAgeMs;
+  const u=+updatedMs||0;
+  if(!(u>0))return {fresh:false,missing:true,stale:true,ageMs:0,ageMin:0};
+  const ageMs=Math.max(0,now-u);
+  return {fresh:ageMs<=max,missing:false,stale:ageMs>max,ageMs,ageMin:Math.floor(ageMs/60000)};
+}
+function weatherViewFor(city,freshness){
+  const c=city||{};
+  const fresh=!!(freshness&&freshness.fresh);
+  if(fresh)return {fresh:true,name:c.name||"",tempText:weatherTempText(c.temp),label:c.label||"--",icon:c.icon||"--",statusText:"정상"};
+  const missing=!!(freshness&&freshness.missing);
+  return {fresh:false,name:c.name||"",tempText:"--℃",label:missing?"데이터 없음":"오프라인·오래됨",icon:"--",
+    statusText:missing?"데이터 없음 (--℃ 표시)":"오프라인/데이터 오래됨 (--℃ 표시)"};
 }
 function weatherDisplayCity(cities,mode,cityId,idx){
   const list=Array.isArray(cities)?cities:[];
@@ -3386,6 +3729,564 @@ function scrollSeqStateAt(seq,now,span,speedPx){
   const el=Math.max(0,(+now||0)-(+seq.startedAt||0));
   if(el>=total)return {phase:"out",offset:0,progress:1,repeats,totalMs:total};
   return {phase:"playing",offset:(el/1000*px)%(+span||1),progress:el/total,repeats,totalMs:total};
+}
+/* ===== v1.6.6 CORE: 시계 자동 배치 · 스크롤 단일 span · 단축키 충돌 · AI 기사→CG · 송출 전 검수 ===== */
+function clockLayoutPlan(o){
+  o=o||{};
+  const num=(v)=>{const n=+v;return isFinite(n)?n:0;};
+  const bw=Math.max(40,+o.w||300),bh=Math.max(24,+o.h||120);
+  const padX=Math.max(2,+o.padX||10),padY=Math.max(2,+o.padY||6);
+  const layout=clockLayoutMode(o.layout);
+  const measure=typeof o.measure==="function"?o.measure:((t,wt,fs)=>String(t).length*fs*0.62);
+  const time=String(o.time==null?"":o.time),date=String(o.date==null?"":o.date);
+  const showDate=!!o.showDate&&!!date;
+  const base=Math.max(8,Math.min(120,+o.size||54));
+  const ratio=Math.max(0.2,Math.min(0.8,+o.dateRatio||0.42));
+  // v1.6.6 개별 조절: 날짜 글꼴 크기(0이면 자동 비율)와 시간/날짜 위치 오프셋(기본 0)
+  const rawDateSize=+o.dateSize;
+  const fixedDateSize=(isFinite(rawDateSize)&&rawDateSize>0)?Math.max(8,Math.min(120,rawDateSize)):0;
+  const tDx=num(o.timeDx),tDy=num(o.timeDy),dDx=num(o.dateDx),dDy=num(o.dateDy);
+  const applyOffsets=(rows)=>rows.map(r=>{
+    if(r.role==="time")return Object.assign({},r,{x:r.x+tDx,y:r.y+tDy});
+    if(r.role==="date")return Object.assign({},r,{x:r.x+dDx,y:r.y+dDy});
+    return r;
+  });
+  const dateStart=fixedDateSize||base*ratio;
+  const GLYPH=0.98;
+  const innerW=Math.max(10,bw-padX*2),innerH=Math.max(10,bh-padY*2);
+  const fit=(txt,wt,start,maxH,minFs)=>{
+    let fs=Math.min(start,maxH/GLYPH);
+    if(fs<minFs)fs=minFs;
+    let guard=0;
+    while(measure(txt,wt,fs)>innerW&&fs>minFs&&guard++<200)fs-=0.5;
+    return Math.max(minFs,fs);
+  };
+  if(layout==="inline"){
+    if(!showDate){
+      const fs=fit(time,900,Math.min(96,base*1.12),innerH,8);
+      return {layout,rows:applyOffsets([{text:time,weight:900,fontSize:fs,x:bw/2,y:bh/2,align:"center",role:"time"}])};
+    }
+    let tfs=fit(time,900,base,innerH,8);
+    let dfs=fit(date,700,dateStart,innerH,8);
+    const gapK=0.55;
+    const totalW=()=>measure(date,700,dfs)+dfs*gapK+measure(time,900,tfs);
+    if(totalW()>innerW){
+      const k=innerW/totalW();tfs*=k;dfs*=k;
+      let guard=0;while(totalW()>innerW&&guard++<80){tfs*=0.985;dfs*=0.985;}
+    }
+    const dw=measure(date,700,dfs),gap=dfs*gapK,tw=measure(time,900,tfs);
+    let cur=Math.max(padX,(bw-(dw+gap+tw))/2);
+    if(cur+dw+gap+tw>bw-padX){cur=Math.max(1,bw-padX-(dw+gap+tw));if(cur<padX)cur=padX;}
+    return {layout,rows:applyOffsets([
+      {text:date,weight:700,fontSize:dfs,x:cur,y:bh/2,align:"left",role:"date"},
+      {text:time,weight:900,fontSize:tfs,x:cur+dw+gap,y:bh/2,align:"left",role:"time"}
+    ])};
+  }
+  if(!showDate){
+    const fs=fit(time,900,Math.min(96,base*1.12),innerH,8);
+    return {layout,rows:applyOffsets([{text:time,weight:900,fontSize:fs,x:bw/2,y:bh/2,align:"center",role:"time"}])};
+  }
+  let tfs=fit(time,900,base,innerH,8);
+  let dfs=fit(date,700,dateStart,fixedDateSize?innerH:innerH*0.62,8);
+  let gap=Math.max(2,(tfs+dfs)*0.10);
+  let total=tfs*GLYPH+dfs*GLYPH+gap;
+  if(total>innerH){
+    const k=innerH/total;tfs*=k;dfs*=k;gap*=k;
+    let guard=0;
+    while(measure(time,900,tfs)>innerW&&tfs>8&&guard++<200)tfs-=0.5;
+    while(measure(date,700,dfs)>innerW&&dfs>8&&guard++<200)dfs-=0.5;
+    total=tfs*GLYPH+dfs*GLYPH+gap;
+    if(total>innerH){const k2=innerH/total;tfs*=k2;dfs*=k2;gap*=k2;total=tfs*GLYPH+dfs*GLYPH+gap;}
+  }
+  const top=padY+(innerH-total)/2;
+  let rows;
+  if(layout==="dateClock"){
+    rows=[{text:date,weight:700,fontSize:dfs,x:bw/2,y:top+dfs*GLYPH/2,align:"center",role:"date"},
+          {text:time,weight:900,fontSize:tfs,x:bw/2,y:top+dfs*GLYPH+gap+tfs*GLYPH/2,align:"center",role:"time"}];
+  }else{
+    rows=[{text:time,weight:900,fontSize:tfs,x:bw/2,y:top+tfs*GLYPH/2,align:"center",role:"time"},
+          {text:date,weight:700,fontSize:dfs,x:bw/2,y:top+tfs*GLYPH+gap+dfs*GLYPH/2,align:"center",role:"date"}];
+  }
+  return {layout,rows:applyOffsets(rows),totalHeight:total,gap};
+}
+/* 스크롤 띠자막 단일 계산: drawScrollScene 과 scrollSeqTick 이 같은 값을 쓴다.
+   measure(text, weight, fontSize, spacingPx, italic) 는 글꼴·자간을 반영해 폭을 재는 함수. */
+function scrollBandLayout(f,measure,opt){
+  f=f||{};opt=opt||{};
+  const W=+opt.W||1920,H=+opt.H||1080;
+  const rawSize=+(f.size!=null?f.size:56)||56;
+  const size=Math.max(24,rawSize);
+  const bandH=Math.max(92,Math.min(170,Math.round(rawSize*2.05)));
+  const y=H-bandH;
+  const rawLabel=String(f.label==null?"":f.label).trim();
+  const label=rawLabel||"뉴스";
+  const labelFs=Math.round(bandH*0.46);
+  const spacing=Math.max(-4,Math.min(20,+f.spacing||0));
+  const m=typeof measure==="function"?measure:((t,wt,fs,sp)=>String(t).length*fs*0.6);
+  const labW=Math.max(170,m(label,900,labelFs,spacing,false)+84);
+  const bold=!!f.bold,italic=!!f.italic;
+  const weight=bold?900:800;
+  const rawText=f.text==null?"":String(f.text);
+  const text=rawText+(rawText?"":" ");
+  const tw=m(text,weight,size,spacing,italic);
+  const gap=opt.gap==null?200:+opt.gap;
+  const areaW=Math.max(1,W-labW);
+  const span=Math.max(1,areaW+tw+gap);
+  const speedPx=Math.max(20,(+f.speed||5)*38);
+  const dir=f.dir==="right"?"right":"left";
+  return {W,H,size,bandH,y,label,labelFs,labW,text,tw,gap,areaW,span,speedPx,weight,spacing,italic,bold,dir};
+}
+function scrollSeqStatusInfo(seq,now,span,speedPx){
+  if(!seq||seq.phase==="idle")return {phase:"idle",label:"대기",pass:0,repeats:0,canStop:false};
+  const reps=Math.max(1,Math.min(5,Math.round(+seq.repeats||2)));
+  if(seq.phase==="out")return {phase:"out",label:"아웃",pass:0,repeats:reps,canStop:false};
+  if(seq.phase==="lead")return {phase:"lead",label:"대기",pass:0,repeats:reps,canStop:false};
+  const px=Math.max(20,+speedPx||190),passMs=Math.max(150,(+span||1)/px*1000);
+  const el=Math.max(0,(+now||0)-(+seq.startedAt||0));
+  const pass=Math.min(reps,Math.floor(el/passMs)+1);
+  return {phase:"playing",label:"재생 "+pass+"/"+reps+"회차",pass,repeats:reps,canStop:true,elapsed:el,totalMs:passMs*reps};
+}
+/* 단축키 중복 검사·자동 정리 */
+function findShortcutConflicts(map){
+  const seen={},out=[];
+  for(const k of Object.keys(map||{})){
+    const v=map[k];if(!v)continue;
+    if(seen[v])out.push({key:v,actions:[seen[v],k]});else seen[v]=k;
+  }
+  return out;
+}
+function sanitizeShortcuts(saved,defaults){
+  const order=["standby","take","clear","clock","weather","logo"];
+  const out=Object.assign({},defaults);
+  if(saved&&typeof saved==="object"){
+    for(const k of order)if(typeof saved[k]==="string"&&saved[k])out[k]=saved[k];
+  }
+  const used=new Set(),conflicts=[],fixed=[];
+  const pool=["F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12","Enter","Space","Escape","1","2","3","4","5","6","7","8","9","0"];
+  for(const k of order){
+    const v=out[k];
+    if(v&&!used.has(v)){used.add(v);continue;}
+    conflicts.push({action:k,key:v||"",with:[...used]});
+    let cand=defaults&&defaults[k];
+    if(!cand||used.has(cand))cand=pool.find(x=>!used.has(x))||("F"+(1+used.size));
+    out[k]=cand;used.add(cand);
+    fixed.push({action:k,from:v||"",to:cand});
+  }
+  return {shortcuts:out,conflicts,fixed};
+}
+/* ---- AI 기사→CG 규칙/태그 파서 (AI 미연결 시에도 즉시 동작) ---- */
+var AI_CG_TAG_MAP={"하단":"lower","싱크":"sync","이름":"name","속보":"breaking","정보":"info"};
+var AI_CG_SHAPE_ALIASES={"lower":"lower","하단":"lower","하단제목바":"lower","제목바":"lower","title":"lower","제목":"lower",
+  "sync":"sync","싱크":"sync","싱크자막":"sync","싱크바":"sync","subtitle":"sync",
+  "name":"name","이름":"name","이름자막":"name","nameplate":"name",
+  "breaking":"breaking","속보":"breaking","속보바":"breaking",
+  "info":"info","정보":"info","정보박스":"info","정보상자":"info"};
+var AI_CG_ROLE_WORDS=["울산시장","부산시장","교육감","구청장","위원장","부회장","대표이사","본부장","센터장","전문위원","주무관","사무관",
+  "시장","군수","장관","의원","대표","회장","사장","교수","박사","기자","부장","국장","실장","과장","팀장","소장","원장","위원",
+  "변호사","연구원","관계자","소방관","경찰","의사","감독","작가","아나운서","단장","처장","청장","차장","지사장","이사"];
+function aiCgCleanText(s){return String(s==null?"":s).replace(/\r\n?/g,"\n").replace(/[ \t]+/g," ").replace(/ *\n */g,"\n").trim();}
+function aiCgDefaultLabel(shape){return shape==="breaking"?"속보":shape==="name"?"현장":shape==="info"?"정보":shape==="sync"?"프라임뉴스":"뉴스";}
+function parseNameRoleLine(s){
+  const t=aiCgCleanText(s).split("\n")[0]||"";
+  let m=t.match(/^(.+?)\s*[\/|,·\-–]\s*(.+)$/);
+  if(m)return {name:m[1].trim(),role:m[2].trim()};
+  m=t.match(/^(.+?)\s*[\(（]\s*(.+?)\s*[\)）]\s*$/);
+  if(m)return {name:m[1].trim(),role:m[2].trim()};
+  m=t.match(/^([가-힣]{2,5})\s+(.+)$/);
+  if(m)return {name:m[1],role:m[2].trim()};
+  return {name:t,role:""};
+}
+/* v1.6.6: [싱크] 블록의 발언자 이름·직함 인식 — "서남교 울산시 행정부시장 | 발언…", "김철수 기자" 첫 줄 등 */
+function aiCgRolePattern(){
+  const words=[...AI_CG_ROLE_WORDS].sort((a,b)=>b.length-a.length).join("|");
+  return new RegExp("^[가-힣A-Za-z0-9·\\s]{0,14}(?:"+words+")$");
+}
+function parseSpeakerInline(line){
+  const t=aiCgCleanText(String(line||"")).split("\n")[0]||"";
+  if(!t)return null;
+  const roleOnly=aiCgRolePattern();
+  const roleLike=s=>!!s&&s.trim().length<=20&&roleOnly.test(s.trim());
+  let m;
+  m=t.match(/^([가-힣]{2,5})\s+(.{1,24}?)\s*[|:：\-–]\s*(.+)$/);
+  if(m&&roleLike(m[2]))return {name:m[1].trim(),role:m[2].trim(),rest:m[3].trim()};
+  m=t.match(/^([가-힣]{2,5})\s*[\/|·,]\s*(.{1,24}?)\s*(?:[|:：\-–]\s*(.+))?$/);
+  if(m&&roleLike(m[2]))return {name:m[1].trim(),role:m[2].trim(),rest:(m[3]||"").trim()};
+  m=t.match(/^([가-힣]{2,5})\s*[\(（]\s*(.{1,24}?)\s*[\)）]\s*(?:[|:：\-–]\s*(.+))?$/);
+  if(m&&roleLike(m[2]))return {name:m[1].trim(),role:m[2].trim(),rest:(m[3]||"").trim()};
+  m=t.match(/^([가-힣]{2,5})\s+(.{1,24})$/);
+  if(m&&roleLike(m[2])&&!/[.!?。？！"“”'‘’:：|]/.test(t))return {name:m[1].trim(),role:m[2].trim(),rest:""};
+  return null;
+}
+function parseSyncSpeakerBlock(body,fallback){
+  const lines=aiCgCleanText(body).split("\n").map(l=>l.trim()).filter(Boolean);
+  let name="",role="",quote=lines;
+  if(lines.length){
+    const sp=parseSpeakerInline(lines[0]);
+    if(sp&&sp.name){
+      name=sp.name;role=sp.role||"";
+      quote=sp.rest?[sp.rest].concat(lines.slice(1)):lines.slice(1);
+    }
+  }
+  if(!name&&fallback&&fallback.name){name=fallback.name;role=fallback.role||"";}
+  return {name,role,title:aiCgCleanText(quote.join("\n"))};
+}
+function parseTaggedArticleCg(text){
+  const src=String(text||"").replace(/\r\n?/g,"\n");
+  const re=/^\s*\[(하단|싱크|이름|속보|정보)\]\s*(.*)$/;
+  const blocks=[];let cur=null;
+  for(const line of src.split("\n")){
+    const m=line.match(re);
+    if(m){if(cur)blocks.push(cur);cur={tag:m[1],lines:[m[2]]};}
+    else if(cur){cur.lines.push(line);}
+  }
+  if(cur)blocks.push(cur);
+  if(!blocks.length)return {tagged:false,items:[]};
+  const items=[];
+  let lastSpeaker={name:"",role:""};
+  for(const b of blocks){
+    const shape=AI_CG_TAG_MAP[b.tag];
+    const body=aiCgCleanText(b.lines.join("\n"));
+    if(!body)continue;
+    const it={shape,label:aiCgDefaultLabel(shape),title:"",name:"",role:"",sub:"",tag:b.tag};
+    if(shape==="name"){const nm=parseNameRoleLine(body);it.name=nm.name;it.role=nm.role;lastSpeaker={name:it.name,role:it.role};}
+    else if(shape==="info"){
+      it.title=body.split("\n").map(l=>l.trim()).filter(Boolean).map(l=>/^•/.test(l)?l:"• "+l.replace(/^[\-–·]\s*/,"")).join("\n");
+    }else if(shape==="sync"){
+      const sp=parseSyncSpeakerBlock(body,lastSpeaker);
+      it.name=sp.name;it.role=sp.role;it.title=sp.title||body;
+      if(sp.name)lastSpeaker={name:sp.name,role:sp.role||""};
+    }else it.title=body;
+    items.push(it);
+  }
+  return {tagged:items.length>0,items};
+}
+function aiCgWrapTitle(s,maxLen){
+  const t=aiCgCleanText(s).replace(/\n+/g," ").trim();
+  const lim=maxLen||46;
+  if(t.length<=22)return t;
+  let cut=t.length>lim?lim:t.length;
+  const sp=t.lastIndexOf(" ",cut);
+  if(sp>8)cut=sp;
+  const a=t.slice(0,cut).trim();
+  let b=t.slice(cut).trim();
+  if(b.length>lim)b=b.slice(0,lim-1).trim()+"…";
+  return a+(b?"\n"+b:"");
+}
+function aiCgWrapLines(s,maxLine,maxLines){
+  const t=aiCgCleanText(s).replace(/\n+/g," ").trim();
+  const ml=maxLine||30,lines=[];let rest=t;
+  while(rest&&lines.length<(maxLines||2)){
+    if(rest.length<=ml){lines.push(rest);rest="";break;}
+    let cut=rest.lastIndexOf(" ",ml);
+    if(cut<Math.floor(ml*0.45))cut=ml;
+    lines.push(rest.slice(0,cut).trim());rest=rest.slice(cut).trim();
+  }
+  if(rest)lines[lines.length-1]=lines[lines.length-1].replace(/.$/,"…");
+  return lines.join("\n");
+}
+function articleToCgRules(text){
+  const src=String(text||"").replace(/\r\n?/g,"\n").trim();
+  if(!src)return [];
+  const plainLines=src.split("\n").map(l=>l.replace(/^\s*[-*•·]\s*/,"").trim()).filter(Boolean);
+  if(!plainLines.length)return [];
+  const headlineRaw=plainLines[0].replace(/^\[?(?:속보|긴급)\]?\s*/,"");
+  const breaking=/^\s*\[?(?:속보|긴급속보)\]?/.test(plainLines[0])||/^(?:속보|긴급)\b/.test(plainLines[0]);
+  const joined=plainLines.join(" ");
+  const sents=[];
+  for(const ln of plainLines){
+    const parts=ln.split(/(?<=[.!?。？！])\s+/).map(s=>s.trim()).filter(Boolean);
+    for(const p of parts)if(!sents.includes(p))sents.push(p);
+  }
+  if(!sents.length)sents.push(...plainLines);
+  const isHead=s=>s.replace(/^\[?(?:속보|긴급)\]?\s*/,"").trim()===headlineRaw.trim();
+  const items=[];
+  items.push({shape:breaking?"breaking":"lower",label:breaking?"속보":"뉴스",title:aiCgWrapTitle(headlineRaw,46),name:"",role:"",sub:"",source:"rules"});
+  // 인물 이름 + 직함 찾기
+  let nameItem=null;
+  try{
+    const roles=[...AI_CG_ROLE_WORDS].sort((a,b)=>b.length-a.length).join("|");
+    const re=new RegExp("([가-힣]{2,4})\\s*(?:"+roles+")(?=은|는|이|가|을|를|과|와|도|의|에게|께|측|등|[^가-힣]|$)");
+    const m=joined.match(re);
+    if(m){
+      const role=m[0].replace(m[1],"").trim();
+      const bad=["시장","오늘","우리","정부","지역","이번","현장","관계"];
+      if(m[1].length>=2&&!bad.includes(m[1])&&role)nameItem={shape:"name",label:"현장",title:"",name:m[1],role,sub:"",source:"rules"};
+    }
+  }catch(e){}
+  if(nameItem)items.push(nameItem);
+  // 핵심 싱크자막 (최대 4장)
+  const syncSents=[];
+  for(const s of sents){
+    if(isHead(s))continue;
+    const c=aiCgCleanText(s);
+    if(c.length<10||c.length>220)continue;
+    if(syncSents.includes(c))continue;
+    syncSents.push(c);
+    if(syncSents.length>=4)break;
+  }
+  if(!syncSents.length&&sents.length>1){
+    const firstBody=aiCgCleanText(sents.find(s=>!isHead(s))||"");
+    if(firstBody)syncSents.push(firstBody);
+  }
+  for(const s of syncSents){
+    let sp=nameItem?{name:nameItem.name,role:nameItem.role}:{name:"",role:""};
+    if(nameItem&&!s.includes(nameItem.name)){
+      // 다른 인물이 문장에 있으면 그 인물 우선(단일 발언자 기사는 첫 인물 유지)
+      try{
+        const roles=[...AI_CG_ROLE_WORDS].sort((a,b)=>b.length-a.length).join("|");
+        const re=new RegExp("([가-힣]{2,4})\\s*(?:"+roles+")(?=은|는|이|가|을|를|과|와|도|의|에게|께|측|등|[^가-힣]|$)");
+        const m=s.match(re);
+        if(m){const role=m[0].replace(m[1],"").trim();sp={name:m[1],role};}
+      }catch(e){}
+    }
+    items.push({shape:"sync",label:"프라임뉴스",title:aiCgWrapLines(s,30,2),name:sp.name,role:sp.role,sub:"",source:"rules"});
+  }
+  // 숫자·일정 정보 박스
+  const numRe=/\d[\d,.]*\s*(?:억|만|천|백|원|%|명|개|곳|건|회|톤|km|㎞|m|℃|분|시간|년|월|일|시|가구|세대|개소|개국|개사|배|위|점|층|호)/;
+  const schedRe=/(오는|내일|모레|이번\s*(?:주|달|월)|다음\s*(?:주|달)|부터|까지|예정|개최|발표|계획|일정|접수|신청)/;
+  const infoSents=[];
+  for(const s of sents){
+    const c=aiCgCleanText(s);
+    if(c.length<6||isHead(s))continue;
+    if(!numRe.test(c)&&!schedRe.test(c))continue;
+    if(infoSents.some(x=>x.text===c))continue;
+    infoSents.push({text:c,line:c.length>64?c.slice(0,63).trim()+"…":c});
+    if(infoSents.length>=3)break;
+  }
+  if(infoSents.length){
+    items.push({shape:"info",label:"정보",title:infoSents.map(x=>"• "+x.line).join("\n"),name:"",role:"",sub:"",source:"rules"});
+  }
+  return items;
+}
+function parseAiCgResponse(raw){
+  let s=String(raw==null?"":raw).trim();
+  if(!s)return {ok:false,error:"AI 응답이 비어 있습니다"};
+  s=s.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"").trim();
+  let data;
+  try{data=JSON.parse(s);}catch(e){
+    const m=s.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+    if(!m)return {ok:false,error:"AI 응답에서 JSON을 찾지 못했습니다"};
+    try{data=JSON.parse(m[0]);}catch(e2){return {ok:false,error:"AI 응답 JSON 형식 오류"};}
+  }
+  let arr=Array.isArray(data)?data:(data&&Array.isArray(data.scenes)?data.scenes:(data&&Array.isArray(data.items)?data.items:null));
+  if(!arr)return {ok:false,error:"AI 응답에 scenes 배열이 없습니다"};
+  const items=[];
+  for(const rawIt of arr.slice(0,20)){
+    if(!rawIt||typeof rawIt!=="object")continue;
+    const shapeKey=String(rawIt.shape||rawIt.type||rawIt.kind||"").replace(/\s+/g,"").toLowerCase();
+    const shape=AI_CG_SHAPE_ALIASES[shapeKey]||AI_CG_SHAPE_ALIASES[String(rawIt.shape||"").trim()];
+    if(!shape)continue;
+    const title=aiCgCleanText(rawIt.title||rawIt.text||rawIt.content||rawIt.nTitle||"");
+    let name=aiCgCleanText(rawIt.name||rawIt.nName||"");
+    let role=aiCgCleanText(rawIt.role||rawIt.nRole||"");
+    let finalTitle=title;
+    if(shape==="sync"&&!name&&finalTitle){
+      const sp=parseSyncSpeakerBlock(finalTitle,null);
+      if(sp.name){name=sp.name;role=role||sp.role;if(sp.title)finalTitle=sp.title;}
+    }
+    if(!finalTitle&&!name)continue;
+    items.push({shape,label:aiCgCleanText(rawIt.label||"")||aiCgDefaultLabel(shape),title:finalTitle,name,role,
+      sub:aiCgCleanText(rawIt.sub||""),source:"ai"});
+  }
+  // AI가 이름자막(name)만 따로 주고 싱크자막에 이름을 비워 두면 같은 발언자 이름·직함을 싱크에도 채운다
+  const mainSpeaker=items.find(x=>x.shape==="name"&&x.name)||items.find(x=>x.name);
+  if(mainSpeaker){
+    for(const it of items)if(it.shape==="sync"&&!it.name){it.name=mainSpeaker.name;if(!it.role)it.role=mainSpeaker.role||"";}
+  }
+  if(!items.length)return {ok:false,error:"AI 응답에 사용할 수 있는 자막이 없습니다"};
+  return {ok:true,items};
+}
+function articleToCgPlan(text,aiRaw){
+  const tagged=parseTaggedArticleCg(text);
+  if(tagged.tagged&&tagged.items.length)return {mode:"tags",items:tagged.items,note:"태그 "+tagged.items.length+"개를 그대로 분배했습니다",aiUsed:false};
+  if(aiRaw!=null&&String(aiRaw).trim()!==""){
+    const ai=parseAiCgResponse(aiRaw);
+    if(ai.ok)return {mode:"ai",items:ai.items,note:"AI가 "+ai.items.length+"장의 자막으로 분배했습니다",aiUsed:true};
+    return {mode:"rules-fallback",items:articleToCgRules(text),note:"AI 응답을 해석하지 못해 규칙 파서로 대체했습니다: "+ai.error,aiUsed:false,error:ai.error};
+  }
+  return {mode:"rules",items:articleToCgRules(text),note:"스마트 규칙 파서로 분배했습니다 (AI 미연결)",aiUsed:false};
+}
+/* ---- AI 송출 전 검수: 기본 규칙(날짜·요일 · 단위 · 맞춤법 · 금지어 · 중복 · 개인정보) ---- */
+var PREFLIGHT_TYPOS=[["역활","역할"],["되요","돼요"],["됬","됐"],["왠만","웬만"],["오랫만","오랜만"],["금새","금세"],["어의없","어이없"],["몇일","며칠"],["않되","안 되"],["바램","바람"],["통채로","통째로"],["할께","할게"],["갈께","갈게"],["들릴께","들릴게"],["이예요","이에요"]];
+var PREFLIGHT_BANNED=[["씨발","비속어"],["시발","비속어"],["ㅅㅂ","비속어"],["개새끼","비속어"],["병신","비속어"],["꺼져","비속어"],["ㅋㅋ","웃음 표현(방송 부적합)"],["ㅎㅎ","웃음 표현(방송 부적합)"],["ㄷㄷ","방송 부적합"],["ㅠㅠ","방송 부적합"],["대박","과장·속어(방송 주의)"],["쩐다","속어"],["미쳤다","과장·속어"],["소름","과장 표현"],["경악","과장 표현"],["충격","과장 표현"],["무조건","단정·과장 표현"],["100%","단정·과장 표현"],["완벽","단정·과장 표현"],["광고문의","광고"],["카카오톡","광고·연락처"],["텔레그램","광고·연락처"],["선착순","광고"]];
+var PREFLIGHT_WEEKDAYS=["일","월","화","수","목","금","토"];
+function preflightSceneTexts(scene){
+  const out=[];
+  const f=(scene&&scene.fields)||{};
+  const keys=Object.keys(f);
+  for(const k of keys){
+    const v=f[k];if(typeof v==="string"&&v.trim())out.push({field:k,text:v});
+  }
+  if(Array.isArray(scene&&scene.elements)){
+    for(const e of scene.elements){if(e&&typeof e.text==="string"&&e.text.trim())out.push({field:"요소",text:e.text});}
+  }
+  return out;
+}
+function preflightRulesCheck(scenes,opts){
+  opts=opts||{};
+  const baseDate=opts.now!=null?new Date(opts.now):new Date();
+  const baseYear=opts.year||baseDate.getFullYear();
+  const list=Array.isArray(scenes)?scenes:[];
+  const findings=[];
+  const seen=new Set();
+  const push=(f)=>{const key=[f.sceneIndex,f.category,f.field,f.match||"",f.message].join("|");if(seen.has(key))return;seen.add(key);findings.push(f);};
+  const titleOf=(i)=>{const s=list[i];const ts=preflightSceneTexts(s);const t=ts.length?ts[0].text.replace(/\s+/g," ").trim():"(빈 장면)";return t.length>18?t.slice(0,17)+"…":t;};
+  // 날짜/요일 + 단위 + 맞춤법 + 금지어 + 개인정보
+  for(let i=0;i<list.length;i++){
+    const scene=list[i];if(!scene)continue;
+    const st=titleOf(i);
+    const texts=preflightSceneTexts(scene);
+    for(const {field,text} of texts){
+      // 날짜/요일 (예: 12월 20일 (월), 2026년 12월 20일 월요일, 2026-12-20 (월))
+      const dre=/(?:(20\d{2})\s*년\s*|[^0-9])?(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*[(\[]?\s*(일|월|화|수|목|금|토)(?:요일)?\s*[)\]]?/g;
+      let m;
+      while((m=dre.exec(text))){
+        const y=m[1]?+m[1]:baseYear,mo=+m[2],d=+m[3],wk=m[4];
+        const dt=new Date(y,mo-1,d);
+        if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d||mo<1||mo>12||d<1||d>31){
+          push({sceneIndex:i,sceneTitle:st,field,category:"날짜/요일",severity:"error",match:m[0].trim(),
+            message:"존재하지 않는 날짜입니다: "+mo+"월 "+d+"일",suggestion:"날짜를 다시 확인하세요"});
+          continue;
+        }
+        const real=PREFLIGHT_WEEKDAYS[dt.getDay()];
+        if(real!==wk){
+          const yt=dt.getFullYear();
+          push({sceneIndex:i,sceneTitle:st,field,category:"날짜/요일",severity:"error",match:m[0].trim(),
+            message:(mo)+"월 "+d+"일은 "+real+"요일인데 '"+wk+"요일'로 표기했습니다",
+            suggestion:mo+"월 "+d+"일 ("+real+")"});
+        }
+      }
+      // 요일 표기는 없어도 존재하지 않는 날짜인지 검사한다
+      const anyIso=/(20\d{2})[-.\/](\d{1,2})[-.\/](\d{1,2})/g;
+      while((m=anyIso.exec(text))){
+        const y=+m[1],mo=+m[2],d=+m[3],dt=new Date(y,mo-1,d);
+        if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d)
+          push({sceneIndex:i,sceneTitle:st,field,category:"날짜/요일",severity:"error",match:m[0].trim(),message:"존재하지 않는 날짜입니다: "+m[1]+"-"+m[2]+"-"+m[3],suggestion:"날짜를 다시 확인하세요"});
+      }
+      const anyKr=/(?:(20\d{2})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일/g;
+      while((m=anyKr.exec(text))){
+        const y=m[1]?+m[1]:baseYear,mo=+m[2],d=+m[3],dt=new Date(y,mo-1,d);
+        if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d)
+          push({sceneIndex:i,sceneTitle:st,field,category:"날짜/요일",severity:"error",match:m[0].trim(),message:"존재하지 않는 날짜입니다: "+mo+"월 "+d+"일",suggestion:"날짜를 다시 확인하세요"});
+      }
+      const iso=/(20\d{2})[-.\/](\d{1,2})[-.\/](\d{1,2})\s*[\[(]?\s*(일|월|화|수|목|금|토)(?:요일)?\s*[\])]?/g;
+      while((m=iso.exec(text))){
+        const y=+m[1],mo=+m[2],d=+m[3],wk=m[4],dt=new Date(y,mo-1,d);
+        if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d){
+          push({sceneIndex:i,sceneTitle:st,field,category:"날짜/요일",severity:"error",match:m[0].trim(),message:"존재하지 않는 날짜입니다: "+m[1]+"-"+m[2]+"-"+m[3],suggestion:"날짜를 다시 확인하세요"});
+          continue;
+        }
+        const real=PREFLIGHT_WEEKDAYS[dt.getDay()];
+        if(real!==wk)push({sceneIndex:i,sceneTitle:st,field,category:"날짜/요일",severity:"error",match:m[0].trim(),message:m[1]+"년 "+mo+"월 "+d+"일은 "+real+"요일인데 '"+wk+"요일'로 표기했습니다",suggestion:y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0")+" ("+real+")"});
+      }
+      // 단위 표기 오류
+      const unitRules=[[/(\d[\d,.]*)\s*(kmh|KMH|Kmh)(?![A-Za-z])/g,"kmh","km/h"],
+        [/(?<![A-Za-z])(kwh|Kwh|KWH)(?![A-Za-z])/g,null,"kWh"],
+        [/(\d[\d,.]*)\s*kw(?![A-Za-z])/g,"kw","kW"],
+        [/(\d[\d,.]*)\s*(mbps|MBPS)(?![A-Za-z])/g,null,"Mbps"],
+        [/(\d[\d,.]*)\s*(ghz)(?![A-Za-z])/g,null,"GHz"],
+        [/(\d[\d,.]*)\s*(gb)(?![A-Za-z])/g,null,"GB"],
+        [/(\d[\d,.]*)\s*m2(?![A-Za-z0-9])/g,"m2","㎡"]];
+      for(const [re,wrong,right] of unitRules){
+        re.lastIndex=0;let um;
+        while((um=re.exec(text))){
+          const bad=um[0],fixed=wrong?bad.replace(wrong,right):bad.replace(/[a-z]+/,mount=>mount.toUpperCase());
+          push({sceneIndex:i,sceneTitle:st,field,category:"단위 표기",severity:"warn",match:bad.trim(),
+            message:"단위 표기 의심: '"+bad.trim()+"' → '"+(wrong?bad.replace(wrong,right):right)+"'",suggestion:(wrong?bad.replace(wrong,right):right)});
+        }
+      }
+      const spUnit=/(\d)\s+(%|℃)/g;let sm;
+      while((sm=spUnit.exec(text))){
+        push({sceneIndex:i,sceneTitle:st,field,category:"단위 표기",severity:"warn",match:sm[0],
+          message:"숫자와 단위 사이에 공백이 있습니다: '"+sm[0]+"' → '"+sm[1]+sm[2]+"'",suggestion:sm[1]+sm[2]});
+      }
+      // 맞춤법/띄어쓰기 의심
+      for(const [bad,good] of PREFLIGHT_TYPOS){
+        if(text.includes(bad))push({sceneIndex:i,sceneTitle:st,field,category:"맞춤법 의심",severity:"warn",match:bad,
+          message:"맞춤법 의심: '"+bad+"' → '"+good+"'",suggestion:good});
+      }
+      const dbl=text.match(/[가-힣]\s{2,}[가-힣]/g);
+      if(dbl)push({sceneIndex:i,sceneTitle:st,field,category:"띄어쓰기 의심",severity:"info",match:dbl[0],message:"한글 사이에 연속 공백이 있습니다",suggestion:"공백 1칸으로 정리"});
+      const spPunct=text.match(/\s+[,.;:!?]/g);
+      if(spPunct)push({sceneIndex:i,sceneTitle:st,field,category:"띄어쓰기 의심",severity:"info",match:spPunct[0],message:"문장부호 앞에 공백이 있습니다",suggestion:"문장부호 앞 공백 제거"});
+      const repPunct=text.match(/[!?]{2,}|\.{3,}/g);
+      if(repPunct)push({sceneIndex:i,sceneTitle:st,field,category:"맞춤법 의심",severity:"info",match:repPunct[0],message:"문장부호가 반복되었습니다",suggestion:"방송 문장부호는 1개만"});
+      // 방송 부적합/금지어
+      for(const [word,why] of PREFLIGHT_BANNED){
+        if(text.includes(word))push({sceneIndex:i,sceneTitle:st,field,category:"방송 부적합/금지어",severity:"warn",match:word,
+          message:"방송 부적합·금지어 의심: '"+word+"' ("+why+")",suggestion:"중립 표현으로 바꾸거나 삭제"});
+      }
+      // 개인정보
+      if(/\d{6}\s*-\s*\d{7}/.test(text))push({sceneIndex:i,sceneTitle:st,field,category:"개인정보",severity:"error",match:"주민번호 형태",message:"주민등록번호로 보이는 숫자 — 방송 부적합",suggestion:"삭제"});
+      if(/01[016789][-\s]?\d{3,4}[-\s]?\d{4}/.test(text))push({sceneIndex:i,sceneTitle:st,field,category:"개인정보",severity:"warn",match:"전화번호 형태",message:"전화번호 노출 의심 — 개인정보 보호 확인",suggestion:"삭제하거나 가림"});
+    }
+  }
+  // 중복 문장 (다른 장면과 같은 제목·문장)
+  const sentMap=new Map();
+  for(let i=0;i<list.length;i++){
+    const st=titleOf(i);
+    const texts=preflightSceneTexts(list[i]);
+    const found=new Set();
+    for(const {field,text} of texts){
+      const sents=String(text).split(/[\n.!?。？！]+/).map(s=>s.replace(/\s+/g," ").trim()).filter(s=>s.length>=8);
+      for(const s of sents){
+        if(!sentMap.has(s))sentMap.set(s,[]);
+        sentMap.get(s).push({i,st,field});
+        if(found.has(s)&&sentMap.get(s).filter(x=>x.i===i).length===1)found.add(s);
+      }
+    }
+  }
+  const dupDone=new Set();
+  for(const [sent,arr] of sentMap){
+    const idxs=[...new Set(arr.map(x=>x.i))];
+    if(idxs.length<2)continue;
+    for(const i of idxs){
+      const key=i+"|"+sent;if(dupDone.has(key))continue;dupDone.add(key);
+      const others=idxs.filter(x=>x!==i).map(x=>""+(x+1)).join(", ");
+      push({sceneIndex:i,sceneTitle:titleOf(i),field:arr.find(x=>x.i===i).field,category:"중복 문장",severity:"warn",match:sent.slice(0,28),
+        message:"다른 장면("+others+"번)과 같은 문장입니다: '"+(sent.length>26?sent.slice(0,25)+"…":sent)+"'",suggestion:"장면마다 다른 내용으로 바꾸기"});
+    }
+  }
+  const sevOrder={error:0,warn:1,info:2};
+  findings.sort((a,b)=>a.sceneIndex-b.sceneIndex||(sevOrder[a.severity]-sevOrder[b.severity]));
+  return findings;
+}
+function parseAiPreflightResponse(raw,scenes){
+  let s=String(raw==null?"":raw).trim();
+  if(!s)return {ok:false,error:"AI 응답이 비어 있습니다"};
+  s=s.replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"").trim();
+  let data;
+  try{data=JSON.parse(s);}catch(e){
+    const m=s.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+    if(!m)return {ok:false,error:"AI 응답에서 JSON을 찾지 못했습니다"};
+    try{data=JSON.parse(m[0]);}catch(e2){return {ok:false,error:"AI 응답 JSON 형식 오류"};}
+  }
+  const arr=Array.isArray(data)?data:(data&&Array.isArray(data.findings)?data.findings:(data&&Array.isArray(data.items)?data.items:null));
+  if(!arr)return {ok:false,error:"AI 응답에 findings 배열이 없습니다"};
+  const max=Array.isArray(scenes)?scenes.length:0;
+  const out=[];
+  for(const f of arr.slice(0,40)){
+    if(!f||typeof f!=="object")continue;
+    const idx=Math.max(0,Math.min(Math.max(0,max-1),Math.floor(+f.sceneIndex||0)));
+    const msg=aiCgCleanText(f.message||f.issue||f.text||"");
+    if(!msg)continue;
+    out.push({sceneIndex:idx,sceneTitle:scenes&&scenes[idx]?((()=>{const ts=preflightSceneTexts(scenes[idx]);return ts.length?ts[0].text.slice(0,18):"("+(idx+1)+"번)";})()):(""+(idx+1)+"번"),
+      field:aiCgCleanText(f.field||"AI"),category:aiCgCleanText(f.category||"AI 검수"),
+      severity:["error","warn","info"].includes(f.severity)?f.severity:"warn",
+      match:aiCgCleanText(f.match||""),message:msg,suggestion:aiCgCleanText(f.suggestion||""),source:"ai"});
+  }
+  return {ok:true,findings:out};
+}
+function mergePreflightFindings(a,b){
+  const out=[],seen=new Set();
+  for(const f of [...(a||[]),...(b||[])]){
+    if(!f)continue;
+    const key=[f.sceneIndex,f.category,(f.message||"").replace(/\s+/g," ")].join("|");
+    if(seen.has(key))continue;seen.add(key);out.push(f);
+  }
+  const sevOrder={error:0,warn:1,info:2};
+  out.sort((x,y)=>(x.sceneIndex||0)-(y.sceneIndex||0)||((sevOrder[x.severity]??3)-(sevOrder[y.severity]??3)));
+  return out;
 }
 /* CORE END */
 </script>
