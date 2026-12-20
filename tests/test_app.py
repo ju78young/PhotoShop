@@ -275,7 +275,7 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
         self.assertIn("v1.6.7", html)
-        self.assertEqual(server.VERSION, "1.6.9")
+        self.assertEqual(server.VERSION, "1.6.10")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -939,7 +939,7 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.9")
+        self.assertEqual(server.VERSION, "1.6.10")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
@@ -1098,7 +1098,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.9")
+            self.assertEqual(h["version"], "1.6.10")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -2535,7 +2535,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, backupVersion: p.backupVersion, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.9")
+            self.assertEqual(r["version"], "1.6.10")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["backupVersion"], 1)
             self.assertEqual(r["n"], 3)
@@ -2838,7 +2838,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.9")
+        self.assertEqual(server.VERSION, "1.6.10")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
@@ -3018,6 +3018,9 @@ class TestV164StaticAndUpdater(unittest.TestCase):
     def test_update_routes_log_and_restart_endpoint(self):
         old_launch = server.Updater._launch_updater
         old_data = os.environ.get("PHOTOSHOP_DATA")
+        # 전역 UPDATER 상태를 되돌리지 않으면 뒤의 브라우저 테스트 페이지에
+        # '재시작하고 있습니다' 업데이트 바가 떠 레이아웃 높이를 잡아먹는다.
+        old_updater = dict(server.UPDATER.__dict__)
         td0 = tempfile.mkdtemp(prefix="ps164_upd_")
         os.environ["PHOTOSHOP_DATA"] = td0
         calls = []
@@ -3052,6 +3055,12 @@ class TestV164StaticAndUpdater(unittest.TestCase):
                 srv.shutdown()
         finally:
             server.Updater._launch_updater = old_launch
+            with server.UPDATER.lock:
+                for k in list(server.UPDATER.__dict__.keys()):
+                    if k not in old_updater:
+                        delattr(server.UPDATER, k)
+                for k, v in old_updater.items():
+                    setattr(server.UPDATER, k, v)
             if old_data is None:
                 os.environ.pop("PHOTOSHOP_DATA", None)
             else:
@@ -3454,7 +3463,7 @@ class TestV165Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.9")
+        self.assertEqual(server.VERSION, "1.6.10")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
@@ -4804,7 +4813,7 @@ class TestV166Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.9")
+        self.assertEqual(server.VERSION, "1.6.10")
         self.assertIn("### v1.6.6", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="appModal"', 'id="appModalInput"', 'id="btnScrollStop"', 'id="scrollSeqStatus"',
@@ -5890,7 +5899,7 @@ class TestV167Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.9")
+        self.assertEqual(server.VERSION, "1.6.10")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="btnShortcutTop"', 'id="btnUpdateCheckTop"', 'id="btnCgClearAll"', "⏹ 전체 비우기",
@@ -6445,7 +6454,7 @@ class TestV168StaticAndServer(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.9")
+        self.assertEqual(server.VERSION, "1.6.10")
         self.assertIn("### v1.6.8", readme)
         self.assertIn('v1.6.8', html)
         self.assertTrue((ROOT / "static" / "stickers.js").exists())
@@ -7280,12 +7289,12 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.9")
+        self.assertEqual(server.VERSION, "1.6.10")
         self.assertIn("### v1.6.9", readme)
         self.assertIn("8795", readme)
-        self.assertIn('id="verNow">v1.6.9', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.9', html)
-        self.assertEqual(js.count('version:"1.6.9"'), 2)
+        self.assertIn('id="verNow">v1.6.10', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.10', html)
+        self.assertEqual(js.count('version:"1.6.10"'), 2)
         # server.py: 8795 기본 · CI 8791 호환 · PHOTOSHOP_PORT
         for token in ["DEFAULT_PORT = 8795", "CI_COMPAT_PORT = 8791", "PHOTOSHOP_PORT",
                       'os.environ.get("GITHUB_ACTIONS") == "true"', "PORT = _resolve_port()"]:
@@ -7306,7 +7315,120 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
-            self.assertEqual(h["version"], "1.6.9")
+            self.assertEqual(h["version"], "1.6.10")
         finally:
             srv.shutdown()
             srv.server_close()
+
+
+# =====================================================================
+# v1.6.10 테스트 — 1920×1080 UI 슬림화 · 툴바 1줄 · 시계/로고 한 화면 · 라벨 폭 · 스크롤 버튼 위치
+# =====================================================================
+
+class TestV1610CompactUI(unittest.TestCase):
+    """v1.6.10 1920×1080 글자·여백 슬림화와 방송송출 화면 배치."""
+
+    def test_static_tokens_version_and_docs(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.10")
+        self.assertIn("### v1.6.10", readme)
+        self.assertIn('id="verNow">v1.6.10', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.10', html)
+        self.assertEqual(js.count('version:"1.6.10"'), 2)
+        # 헤더·탭·툴바·본문 기본 크기 슬림화
+        for token in [
+            ".logo{font-size:22px",
+            "nav button{font-size:14.5px;padding:7px 16px;min-height:38px}",
+            ".tbtn{font-size:13px;height:32px;padding:0 10px",
+            ".tbtn.take{font-size:14.5px;padding:0 14px;font-weight:900}",
+            ".tbtn.layer.bigfn{height:36px;min-width:96px;padding:0 10px;font-size:14.5px",
+            "body{font-size:13px}",
+            "v1.6.10 — 1920×1080(기본/FHD) UI 슬림화",
+            ".t-bottom .qfield input,.t-bottom .qfield textarea{height:26px!important;font-size:12.5px!important",
+        ]:
+            self.assertIn(token, html)
+        # QHD·4K 도 기본값 대비 과하지 않게 비례 조정
+        self.assertIn('body[data-monitor="qhd"] .logo{font-size:28px}', html)
+        self.assertIn('body[data-monitor="uhd"] .logo{font-size:38px}', html)
+        self.assertIn('body[data-monitor="qhd"] .tbtn{height:38px!important;font-size:16px!important', html)
+        self.assertIn('body[data-monitor="uhd"] .tbtn{height:48px!important;font-size:19px!important', html)
+        # 낮은 창에서도 스크롤 버튼을 모니터 위에 absolute로 겹치지 않는다
+        self.assertIn(".pgm-scroll-actions{display:flex;gap:6px;align-items:center;justify-content:center;margin:2px 0 0;flex:0 0 auto;position:static!important", html)
+        self.assertNotIn(".pgm-scroll-actions{position:absolute", html)
+        # 라벨 입력칸 3칸 폭 (프라임뉴스 4~5글자 표시)
+        self.assertIn('news:[["nLabel","라벨",3],["nTitle","제목",9]', js)
+        # 전국 날씨는 시계·로고와 나란한 3열째 lay-col
+        self.assertIn('<div class="lay-col lay-col-weather">', html)
+
+    def _metrics(self, page):
+        return page.evaluate("""() => {
+          const q = s => document.querySelector(s);
+          const r = el => { const b = el.getBoundingClientRect();
+            return {x:b.x, y:b.y, w:b.width, h:b.height, right:b.right, bottom:b.bottom}; };
+          const tb = q('#tornadoToolbar'), kids = [...tb.children].filter(c => getComputedStyle(c).display !== 'none').map(c => r(c));
+          const cy = kids.map(k => k.y + k.h / 2);
+          const pgm = r(q('#cvCgPgm')), sa = r(q('#pgmScrollActions'));
+          const bottom = q('#bottomBroadcast'), bb = r(bottom);
+          const settings = q('#bcastSettings'), st = r(settings);
+          const label = q('#q-nLabel'), lr = r(label);
+          const overlap = !(sa.y >= pgm.bottom - 1 || sa.bottom <= pgm.y + 1 || sa.right <= pgm.x + 1 || sa.x >= pgm.right - 1);
+          return {
+            vp: innerWidth + 'x' + innerHeight, monitor: document.body.dataset.monitor,
+            tbH: tb.getBoundingClientRect().height, saPos: getComputedStyle(q('#pgmScrollActions')).position,
+            rowSpread: Math.round(Math.max(...cy) - Math.min(...cy)),
+            pgmBottom: pgm.bottom, saTop: sa.y, overlap,
+            bottomScroll: bottom.scrollHeight, bottomClient: bottom.clientHeight,
+            settingsBottom: st.bottom, bottomBottom: bb.bottom, viewH: innerHeight,
+            labelW: lr.w, quickH: r(q('#quickEdit')).h, attrsH: r(q('#attrBlock')).h, settingsH: st.h,
+            docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
+            fontLogo: getComputedStyle(q('.logo')).fontSize,
+            fontNav: getComputedStyle(q('nav button')).fontSize,
+            fontQ: getComputedStyle(q('#q-nTitle')).fontSize,
+          };
+        }""")
+
+    def _check_compact(self, page):
+        m = self._metrics(page)
+        self.assertEqual(m["monitor"], "fhd")
+        # 1) 툴바 1줄
+        self.assertLessEqual(m["rowSpread"], 14, m)
+        self.assertLessEqual(m["tbH"], 56, m)
+        # 2) 아래 3칸(급한 수정·Attributes·시계/로고)까지 한 화면에 잘림 없이
+        self.assertLessEqual(m["bottomScroll"], m["bottomClient"] + 2, m)
+        self.assertLessEqual(m["settingsBottom"], m["bottomBottom"] + 1, m)
+        self.assertLessEqual(m["settingsBottom"], m["viewH"], m)
+        # 3) 라벨 입력칸 4~5글자 폭
+        self.assertGreaterEqual(m["labelW"], 110, m)
+        # 4) 스크롤 재생 버튼은 모니터 아래 줄(겹침 없음)
+        self.assertEqual(m["saPos"], "static")
+        self.assertFalse(m["overlap"], m)
+        self.assertGreaterEqual(m["saTop"], m["pgmBottom"] - 1, m)
+        # 글자 크기 슬림화
+        self.assertEqual(m["fontLogo"], "22px")
+        self.assertEqual(m["fontNav"], "14.5px")
+        self.assertEqual(m["docW"], page.viewport_size["width"])
+        return m
+
+    def test_fhd_1920_compact_layout(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            m = self._check_compact(page)
+            self.assertEqual((m["vp"], m["docH"]), ("1920x1080", 1080))
+            self.assertEqual(m["fontQ"], "12.5px")
+            self.assertEqual(errs, [])
+
+    def test_scaled_fhd_1892_compact_layout(self):
+        # Windows 창 테두리·작업표시줄을 뺀 실제 125% 배율 창(1892×1008)에서도 동일하게
+        with _pw_page(viewport=(1892, 1008)) as (page, errs):
+            m = self._check_compact(page)
+            self.assertEqual(m["vp"], "1892x1008")
+            self.assertEqual(errs, [])
+
+    def test_pgm_scroll_button_not_overlapping_on_low_window(self):
+        with _pw_page(viewport=(1536, 800)) as (page, errs):
+            m = self._metrics(page)
+            self.assertEqual(m["saPos"], "static")
+            self.assertFalse(m["overlap"], m)
+            self.assertGreaterEqual(m["saTop"], m["pgmBottom"] - 1, m)
+            self.assertEqual(errs, [])
