@@ -148,11 +148,18 @@ class TestStatic(unittest.TestCase):
         self.assertIn('width="413" height="531"', html)
 
 
+def auth_headers(extra=None):
+    h = {"X-LiveCG-Token": server.SESSION_TOKEN}
+    if extra:
+        h.update(extra)
+    return h
+
+
 def post_json(port, path, data):
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}{path}",
         data=json.dumps(data).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
+        headers=auth_headers({"Content-Type": "application/json"}),
         method="POST",
     )
     with urllib.request.urlopen(req) as r:
@@ -268,7 +275,7 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
         self.assertIn("v1.6.7", html)
-        self.assertEqual(server.VERSION, "1.6.7")
+        self.assertEqual(server.VERSION, "1.6.8")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -551,7 +558,7 @@ class TestUpdater(unittest.TestCase):
         t.start()
         req = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/shutdown", data=b"{}",
-            headers={"Content-Type": "application/json"}, method="POST")
+            headers=auth_headers({"Content-Type": "application/json"}), method="POST")
         with urllib.request.urlopen(req, timeout=5) as r:
             self.assertTrue(json.loads(r.read())["ok"])
         t.join(timeout=5)
@@ -721,9 +728,10 @@ class TestSavePath(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/save-dir") as r:
                 self.assertTrue(json.loads(r.read())["dir"])
             with tempfile.TemporaryDirectory() as td:
+                server.register_export_dir(td)
                 req=urllib.request.Request(
                     f"http://127.0.0.1:{port}/api/save?name=a.png&dir="+urllib.parse.quote(td),
-                    data=b"png-bytes",method="POST")
+                    data=b"png-bytes",headers=auth_headers(),method="POST")
                 with urllib.request.urlopen(req) as r:
                     data=json.loads(r.read())
                 self.assertTrue(data["ok"])
@@ -842,7 +850,7 @@ class TestV160TornadoUI(unittest.TestCase):
         self.assertIn("--tbarh:104px", html)
         # 제작 탭 안으로 옮겨진 템플릿·모양·컬러·내 템플릿·스크롤 편집
         for token in ['id="newsLayout"', 'id="funLayout"', 'id="newsListPanel"', 'id="funListPanel"',
-                      'id="newsSceneList"', 'id="funSceneList"', 'id="btnNewsUpdate"', 'id="btnFunUpdate"',
+                      'id="newsWorkList"', 'id="funWorkList"', 'id="btnNewsUpdate"', 'id="btnFunUpdate"',
                       'id="scrollSceneList"', 'id="scrollLayout"', 'id="cvScroll"', 'id="btnScrollUpdate"',
                       'id="newsScrollTpl"', 'id="newsShapePresets"', 'id="newsPalette"',
                       'id="nsLabel"', 'id="nsText"', 'id="nsSpeed"', 'id="nsDir"', 'id="nsSize"',
@@ -931,7 +939,7 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.7")
+        self.assertEqual(server.VERSION, "1.6.8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
@@ -986,7 +994,7 @@ class TestV160Fonts(unittest.TestCase):
                     bad = urllib.request.Request(
                         f"http://127.0.0.1:{port}/api/fonts/add",
                         data=json.dumps({"name": "x.exe", "data": "AAAA"}).encode(),
-                        headers={"Content-Type": "application/json"}, method="POST")
+                        headers=auth_headers({"Content-Type": "application/json"}), method="POST")
                     with self.assertRaises(urllib.error.HTTPError) as cm:
                         urllib.request.urlopen(bad)
                     self.assertEqual(cm.exception.code, 400)
@@ -1054,7 +1062,7 @@ class TestV160TemplateConvert(unittest.TestCase):
                     req = urllib.request.Request(
                         f"http://127.0.0.1:{port}/api/templates/convert?name=sample.mogrt&kind=news",
                         data=(d / "sample.mogrt").read_bytes(),
-                        headers={"Content-Type": "application/octet-stream"}, method="POST")
+                        headers=auth_headers({"Content-Type": "application/octet-stream"}), method="POST")
                     with urllib.request.urlopen(req) as r:
                         out = json.loads(r.read())
                     self.assertTrue(out["ok"])
@@ -1090,7 +1098,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.7")
+            self.assertEqual(h["version"], "1.6.8")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -1214,18 +1222,26 @@ class TestV161BrowserFlow(unittest.TestCase):
                 self.assertGreaterEqual(b2["w"], 620)    # v1.6.2: 목록 480 + 편집 패널 360 → 약 667
                 page.set_viewport_size({"width": 1440, "height": 900})
                 page.wait_for_timeout(200)
-                # 뉴스자막 탭: 왼쪽 목록 클릭 → 불러오기 → 제목 고침 → 수정 저장
+                # 뉴스자막 탭: 왼쪽 '📰 뉴스 제작 목록' 클릭 → 불러오기 → 제목 고침 → 수정 저장(제작 목록에만 저장)
                 page.click('#tabs button[data-page="news"]')
                 page.wait_for_timeout(400)
-                self.assertGreaterEqual(page.evaluate("document.querySelectorAll('#newsSceneList .prow').length"), 3)
-                page.click('#newsSceneList .prow[data-i="0"]')
+                self.assertGreaterEqual(page.evaluate("document.querySelectorAll('#newsWorkList .prow').length"), 1)
+                scenes_before = page.evaluate("JSON.parse(localStorage.getItem('photoshop-scenes')).length")
+                page.click('#newsWorkList .prow[data-i="0"]')
                 page.wait_for_timeout(300)
                 page.fill('#nTitle', '목록에서 불러온 제목')
                 page.click('#btnNewsUpdate')
                 page.wait_for_timeout(300)
-                self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('photoshop-scenes'))[0].fields.nTitle"),
+                self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('photoshop-news-worklist'))[0].fields.nTitle"),
                                  "목록에서 불러온 제목")
-                # 스크롤 띠자막 템플릿 → 문구 입력 → 새 페이지로 목록 추가
+                self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('photoshop-scenes')).length"), scenes_before)
+                # [📡 방송송출 목록으로 보내기] → 방송송출 목록에 추가
+                page.click('#btnNewsWorkSend')
+                page.wait_for_timeout(300)
+                sent = page.evaluate("(()=>{const a=JSON.parse(localStorage.getItem('photoshop-scenes'));return {n:a.length,last:a[a.length-1]};})()")
+                self.assertEqual(sent["n"], scenes_before + 1)
+                self.assertEqual(sent["last"]["fields"]["nTitle"], "목록에서 불러온 제목")
+                # 스크롤 띠자막 템플릿 → 문구 입력 → 새 페이지로 목록 추가 (스크롤 탭은 방송송출 목록에 추가)
                 n0 = page.evaluate("JSON.parse(localStorage.getItem('photoshop-scenes')).length")
                 # v1.6.2: 스크롤 띠자막은 별도 '↔ 스크롤' 탭에서 편집
                 page.click('#tabs button[data-page="scroll"]')
@@ -1239,15 +1255,16 @@ class TestV161BrowserFlow(unittest.TestCase):
                 self.assertEqual(last["n"], n0 + 1)
                 self.assertEqual(last["last"]["type"], "scroll")
                 self.assertEqual(last["last"]["fields"]["ovTickerText"], "테스트 속보 스크롤")
-                # 예능자막 탭: 왼쪽 목록에서 예능 페이지 불러오기 → 수정 저장
+                # 예능자막 탭: 왼쪽 '🎉 예능 제작 목록'에서 불러오기 → 수정 저장
                 page.click('#tabs button[data-page="fun"]')
                 page.wait_for_timeout(300)
-                page.click('#funSceneList .prow[data-i="2"]')
+                self.assertGreaterEqual(page.evaluate("document.querySelectorAll('#funWorkList .prow').length"), 1)
+                page.click('#funWorkList .prow[data-i="0"]')
                 page.wait_for_timeout(300)
                 page.fill('#fText', '고친 예능 자막')
                 page.click('#btnFunUpdate')
                 page.wait_for_timeout(300)
-                self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('photoshop-scenes'))[2].fields.fText"),
+                self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('photoshop-fun-worklist'))[0].fields.fText"),
                                  "고친 예능 자막")
                 # 방송송출에서 급한 수정이 여전히 저장되는지
                 page.click('#tabs button[data-page="broadcast"]')
@@ -1401,7 +1418,7 @@ class TestV162UhdAndLayout(unittest.TestCase):
                     gif = b"GIF89a" + b"\x00" * 40
                     req = urllib.request.Request(
                         f"http://127.0.0.1:{port}/api/logo/upload?name=" + urllib.parse.quote("테스트 로고.gif"),
-                        data=gif, headers={"Content-Type": "application/octet-stream"}, method="POST")
+                        data=gif, headers=auth_headers({"Content-Type": "application/octet-stream"}), method="POST")
                     with urllib.request.urlopen(req) as r:
                         d = json.loads(r.read())
                     self.assertTrue(d["ok"])
@@ -1414,7 +1431,7 @@ class TestV162UhdAndLayout(unittest.TestCase):
                     # 가짜 GIF는 거부
                     bad = urllib.request.Request(
                         f"http://127.0.0.1:{port}/api/logo/upload?name=fake.gif",
-                        data=b"not-a-gif", headers={"Content-Type": "application/octet-stream"},
+                        data=b"not-a-gif", headers=auth_headers({"Content-Type": "application/octet-stream"}),
                         method="POST")
                     with self.assertRaises(urllib.error.HTTPError) as cm:
                         urllib.request.urlopen(bad)
@@ -2518,7 +2535,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, backupVersion: p.backupVersion, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.7")
+            self.assertEqual(r["version"], "1.6.8")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["backupVersion"], 1)
             self.assertEqual(r["n"], 3)
@@ -2821,7 +2838,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.7")
+        self.assertEqual(server.VERSION, "1.6.8")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
@@ -2953,9 +2970,10 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         for token in ["DETACHED_PROCESS", "CREATE_NO_WINDOW", "CREATE_NEW_PROCESS_GROUP",
                       "apply-update.ps1", "apply-update.bat", "PYINSTALLER_RESET_ENVIRONMENT",
-                      "Get-Process -Name 'PhotoShop'", "robocopy", "Start-Process", "os._exit(0)",
+                      "Test-SameProcess", "robocopy", "Start-Process", "os._exit(0)",
                       "close_app_window_hook", "hard_exit=True"]:
             self.assertIn(token, src)
+        self.assertNotIn("Get-Process -Name 'PhotoShop'", src)
         with tempfile.TemporaryDirectory() as td:
             work = Path(td) / ".update"; work.mkdir()
             src_dir = work / "extracted"; src_dir.mkdir()
@@ -3022,7 +3040,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
                     self.assertTrue(d["ok"])
                     self.assertIn("준비 완료", "\n".join(d["log"]))
                     req = urllib.request.Request(f"http://127.0.0.1:{port}/api/update/restart", data=b"{}",
-                                                 headers={"Content-Type": "application/json"}, method="POST")
+                                                 headers=auth_headers({"Content-Type": "application/json"}), method="POST")
                     with urllib.request.urlopen(req, timeout=5) as r:
                         d2 = json.loads(r.read())
                     self.assertTrue(d2["ok"])
@@ -3263,6 +3281,8 @@ class TestV164Browser(unittest.TestCase):
               const img = sc.elements.filter(e => e.kind === 'image').pop();
               state.selEl = img.id;
               state.clipEl = JSON.parse(JSON.stringify(img));
+              state.cutClipboard = "";   // v1.6.8: 누끼 클립보드가 있으면 누끼가 우선이므로 요소 복사 붙여넣기 검사를 위해 비운다
+              state.clipImg = "";
               document.body.focus();
               document.dispatchEvent(new KeyboardEvent('keydown', {key: 'v', ctrlKey: true, bubbles: true}));
               return n0;
@@ -3397,7 +3417,7 @@ console.log(JSON.stringify({
                     webm = b"\x1a\x45\xdf\xa3" + b"\x00" * 60
                     req = urllib.request.Request(
                         f"http://127.0.0.1:{port}/api/logo/upload?name=" + urllib.parse.quote("로고.webm"),
-                        data=webm, headers={"Content-Type": "application/octet-stream"}, method="POST")
+                        data=webm, headers=auth_headers({"Content-Type": "application/octet-stream"}), method="POST")
                     with urllib.request.urlopen(req) as r:
                         u = json.loads(r.read())
                     self.assertTrue(u["ok"]); self.assertTrue(u["video"]); self.assertTrue(u["url"].startswith("/logos/"))
@@ -3408,7 +3428,7 @@ console.log(JSON.stringify({
                     mp4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 40
                     req = urllib.request.Request(
                         f"http://127.0.0.1:{port}/api/logo/upload?name=logo.mp4",
-                        data=mp4, headers={"Content-Type": "application/octet-stream"}, method="POST")
+                        data=mp4, headers=auth_headers({"Content-Type": "application/octet-stream"}), method="POST")
                     with urllib.request.urlopen(req) as r:
                         u2 = json.loads(r.read())
                     self.assertTrue(u2["ok"]); self.assertTrue(u2["video"])
@@ -3417,7 +3437,7 @@ console.log(JSON.stringify({
                     # 가짜 webm 은 거부
                     bad = urllib.request.Request(
                         f"http://127.0.0.1:{port}/api/logo/upload?name=fake.webm",
-                        data=b"not-a-webm-file", headers={"Content-Type": "application/octet-stream"}, method="POST")
+                        data=b"not-a-webm-file", headers=auth_headers({"Content-Type": "application/octet-stream"}), method="POST")
                     with self.assertRaises(urllib.error.HTTPError) as cm:
                         urllib.request.urlopen(bad)
                     self.assertEqual(cm.exception.code, 400)
@@ -3434,7 +3454,7 @@ class TestV165Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.7")
+        self.assertEqual(server.VERSION, "1.6.8")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
@@ -4495,7 +4515,7 @@ class TestV166Server(unittest.TestCase):
         webm = b"\x1a\x45\xdf\xa3" + bytes(range(256)) * 40
         req = urllib.request.Request(
             f"http://127.0.0.1:{self.port}/api/logo/upload?name=" + urllib.parse.quote("범위.webm"),
-            data=webm, headers={"Content-Type": "application/octet-stream"}, method="POST")
+            data=webm, headers=auth_headers({"Content-Type": "application/octet-stream"}), method="POST")
         with urllib.request.urlopen(req) as r:
             u = json.loads(r.read())
         self.assertTrue(u["ok"]); self.assertEqual(u["size"], len(webm))
@@ -4526,7 +4546,7 @@ class TestV166Server(unittest.TestCase):
         big = b"\x1a\x45\xdf\xa3" + b"\x00" * (3 * 1024 * 1024)
         req = urllib.request.Request(
             f"http://127.0.0.1:{self.port}/api/logo/upload?name=big.webm",
-            data=big, headers={"Content-Type": "application/octet-stream"}, method="POST")
+            data=big, headers=auth_headers({"Content-Type": "application/octet-stream"}), method="POST")
         with urllib.request.urlopen(req) as r:
             ub = json.loads(r.read())
         self.assertTrue(ub["ok"]); self.assertEqual(ub["size"], len(big))
@@ -4535,7 +4555,7 @@ class TestV166Server(unittest.TestCase):
         self.assertEqual((d / ub["file"]).stat().st_size, len(big))
         bad = urllib.request.Request(
             f"http://127.0.0.1:{self.port}/api/logo/upload?name=fake.webm",
-            data=b"not-a-webm", headers={"Content-Type": "application/octet-stream"}, method="POST")
+            data=b"not-a-webm", headers=auth_headers({"Content-Type": "application/octet-stream"}), method="POST")
         with self.assertRaises(urllib.error.HTTPError) as cm:
             urllib.request.urlopen(bad)
         self.assertEqual(cm.exception.code, 400)
@@ -4587,7 +4607,7 @@ class TestV166Server(unittest.TestCase):
         try:
             def post(path, data):
                 req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}",
-                    data=json.dumps(data).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+                    data=json.dumps(data).encode("utf-8"), headers=auth_headers({"Content-Type": "application/json"}), method="POST")
                 with urllib.request.urlopen(req) as r:
                     return json.loads(r.read())
             def get(path):
@@ -4660,7 +4680,7 @@ class TestV166Server(unittest.TestCase):
 
         def post(path, data):
             req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}",
-                data=json.dumps(data).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+                data=json.dumps(data).encode("utf-8"), headers=auth_headers({"Content-Type": "application/json"}), method="POST")
             try:
                 with urllib.request.urlopen(req) as r:
                     return r.status, json.loads(r.read())
@@ -4784,7 +4804,7 @@ class TestV166Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.7")
+        self.assertEqual(server.VERSION, "1.6.8")
         self.assertIn("### v1.6.6", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="appModal"', 'id="appModalInput"', 'id="btnScrollStop"', 'id="scrollSeqStatus"',
@@ -5870,7 +5890,7 @@ class TestV167Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.7")
+        self.assertEqual(server.VERSION, "1.6.8")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="btnShortcutTop"', 'id="btnUpdateCheckTop"', 'id="btnCgClearAll"', "⏹ 전체 비우기",
@@ -5886,7 +5906,7 @@ class TestV167Static(unittest.TestCase):
         for fn in ["function reorderScenes", "function reorderLogoItems", "function clearAllOutput", "function renderFunPack",
                    "function applyFunPackCard", "function addFunPackAll", "function addBlankLogoPage",
                    "function logoSectionStart", "function logoShowSlot", "function renderLogoQuickSelects",
-                   "drag-insert-before", "drag-insert-after", "Shift+Esc", "weatherLayoutPlan"]:
+                   "drag-insert-before", "drag-insert-after", "Alt+Esc", "weatherLayoutPlan"]:
             self.assertIn(fn, js, fn)
         for name in ["런닝맨", "1박 2일", "나 혼자 산다", "유 퀴즈", "놀면 뭐하니?", "전지적 참견 시점", "미운 우리 새끼",
                      "메인 말자막", "좌상단 상황·장소 배지", "출연자 이름표", "미션·점수 박스", "포인트 리액션",
@@ -5906,44 +5926,71 @@ class TestV167Server(unittest.TestCase):
         self.assertFalse(server.auto_shortcut_enabled(frozen=True, osname="nt",
                                                       env={"PHOTOSHOP_NO_AUTO_SHORTCUT": "1"}))
         exe = r"C:\Apps\LiveCG\PhotoShop.exe"
-        with tempfile.TemporaryDirectory() as td:
-            self.assertTrue(server.shortcut_needs_create(desktop=td, executable=exe, frozen=True))
-            lnk = Path(td) / "LiveCG Studio.lnk"
-            lnk.write_bytes(b"x" + exe.encode("utf-16-le") + b"y")
-            self.assertFalse(server.shortcut_needs_create(desktop=td, executable=exe, frozen=True))
-            self.assertTrue(server.shortcut_needs_create(desktop=td, executable=r"C:\New\PhotoShop.exe", frozen=True))
-            lnk.unlink()
-            ok, msg, path = server.ensure_desktop_shortcut(
-                desktop=td, executable=exe, frozen=True, osname="nt",
-                env={"PHOTOSHOP_NO_AUTO_SHORTCUT": "1"})
-            self.assertTrue(ok)
-            self.assertEqual(path, "")
-            self.assertFalse(lnk.exists())
-            calls = []
-            class R:
-                returncode = 0
-            def runner(cmd):
-                calls.append(cmd)
-                lnk.write_bytes(b"L" + exe.encode("utf-16-le"))
-                return R()
-            box = server.start_auto_shortcut_thread(
-                spawn=lambda fn: fn(), desktop=td, executable=exe, frozen=True,
-                osname="nt", env={}, runner=runner)
-            self.assertIsNotNone(box)
-            self.assertTrue(box["value"][0], box)
-            self.assertTrue(lnk.exists())
-            self.assertEqual(len(calls), 1)
-            # 다시 실행: 대상 경로가 그대로면 다시 만들지 않는다
-            box2 = server.start_auto_shortcut_thread(
-                spawn=lambda fn: fn(), desktop=td, executable=exe, frozen=True,
-                osname="nt", env={}, runner=runner)
-            self.assertEqual(len(calls), 1)
-            self.assertIn("최신", box2["value"][1])
-            # 환경변수로 끄면 스레드 자체를 만들지 않는다
-            off = server.start_auto_shortcut_thread(
-                spawn=lambda fn: fn(), desktop=td, executable=exe, frozen=True,
-                osname="nt", env={"PHOTOSHOP_NO_AUTO_SHORTCUT": "1"}, runner=runner)
-            self.assertIsNone(off)
+        old_data = os.environ.get("PHOTOSHOP_DATA")
+        data_td = tempfile.mkdtemp(prefix="ps168_short_")
+        os.environ["PHOTOSHOP_DATA"] = data_td
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                self.assertTrue(server.shortcut_needs_create(desktop=td, executable=exe, frozen=True))
+                lnk = Path(td) / "LiveCG Studio.lnk"
+                lnk.write_bytes(b"x" + exe.encode("utf-16-le") + b"y")
+                self.assertFalse(server.shortcut_needs_create(desktop=td, executable=exe, frozen=True))
+                self.assertTrue(server.shortcut_needs_create(desktop=td, executable=r"C:\New\PhotoShop.exe", frozen=True))
+                lnk.unlink()
+                ok, msg, path = server.ensure_desktop_shortcut(
+                    desktop=td, executable=exe, frozen=True, osname="nt",
+                    env={"PHOTOSHOP_NO_AUTO_SHORTCUT": "1"})
+                self.assertTrue(ok)
+                self.assertEqual(path, "")
+                self.assertFalse(lnk.exists())
+                calls = []
+                class R:
+                    returncode = 0
+                def runner(cmd):
+                    calls.append(cmd)
+                    lnk.write_bytes(b"L" + exe.encode("utf-16-le"))
+                    return R()
+                # 최초 1회 실행: 바로가기를 만들고 shortcut_initialized 를 기록한다
+                box = server.start_auto_shortcut_thread(
+                    spawn=lambda fn: fn(), desktop=td, executable=exe, frozen=True,
+                    osname="nt", env={}, runner=runner)
+                self.assertIsNotNone(box)
+                self.assertTrue(box["value"][0], box)
+                self.assertTrue(lnk.exists())
+                self.assertEqual(len(calls), 1)
+                self.assertTrue(server.load_app_settings().get("shortcut_initialized"))
+                # 다시 실행: 대상 경로가 그대로면 다시 만들지 않는다
+                box2 = server.start_auto_shortcut_thread(
+                    spawn=lambda fn: fn(), desktop=td, executable=exe, frozen=True,
+                    osname="nt", env={}, runner=runner)
+                self.assertEqual(len(calls), 1)
+                self.assertIn("최신", box2["value"][1])
+                # 사용자가 바탕화면에서 지우면(자동 유지 꺼짐 기본) 매번 다시 만들지 않는다
+                lnk.unlink()
+                box3 = server.start_auto_shortcut_thread(
+                    spawn=lambda fn: fn(), desktop=td, executable=exe, frozen=True,
+                    osname="nt", env={}, runner=runner)
+                self.assertEqual(len(calls), 1)
+                self.assertFalse(lnk.exists())
+                self.assertIn("유지 꺼짐", box3["value"][1])
+                # 설정에서 '실행 시 바로가기 자동 유지'를 켜면 다시 만든다
+                server.save_app_settings({"auto_shortcut_keep": True})
+                box4 = server.start_auto_shortcut_thread(
+                    spawn=lambda fn: fn(), desktop=td, executable=exe, frozen=True,
+                    osname="nt", env={}, runner=runner)
+                self.assertEqual(len(calls), 2)
+                self.assertTrue(lnk.exists())
+                # 환경변수로 끄면 스레드 자체를 만들지 않는다
+                off = server.start_auto_shortcut_thread(
+                    spawn=lambda fn: fn(), desktop=td, executable=exe, frozen=True,
+                    osname="nt", env={"PHOTOSHOP_NO_AUTO_SHORTCUT": "1"}, runner=runner)
+                self.assertIsNone(off)
+        finally:
+            if old_data is None:
+                os.environ.pop("PHOTOSHOP_DATA", None)
+            else:
+                os.environ["PHOTOSHOP_DATA"] = old_data
+            shutil.rmtree(data_td, ignore_errors=True)
 
     def test_new_icon_sizes_and_shortcut_icon_overwrites(self):
         import tempfile
@@ -6006,17 +6053,25 @@ class TestV167Browser(unittest.TestCase):
               rows2[0].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dtB,clientY:trB.top+1}));
               const after2=state.scenes.map(s=>s.id);
               const marksCleared=document.querySelectorAll('.drag-insert-before,.drag-insert-after,.dragging').length===0;
-              // 제작 탭 왼쪽 목록 드래그
+              // 제작 탭 왼쪽 목록(예능 제작 목록) 드래그 — 방송송출 목록과 분리된 제작 목록 순서 변경
               openPage('fun');
-              const fb=[...document.querySelectorAll('#funSceneList .prow')];
-              const fBefore=state.scenes.map(s=>s.id);
+              state.funWorkList=state.funWorkList.slice(0,3);
+              while(state.funWorkList.length<3)state.funWorkList.push(deepCloneV168(state.funWorkList[0]||state.scenes.find(s=>s.type==='fun')||{type:'fun',tpl:'runningman',fields:{},elements:[]}));
+              state.funWorkList.forEach((w,k)=>{w.id='wf'+k;w.type='fun';});
+              saveStore('photoshop-fun-worklist',state.funWorkList);
+              renderProdLists();
+              const fb=[...document.querySelectorAll('#funWorkList .prow')];
+              const fBefore=state.funWorkList.map(s=>s.id);
+              const sBefore=state.scenes.map(s=>s.id);
               const dtC=new DataTransfer();
               fb[2].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dtC}));
               const trC=fb[0].getBoundingClientRect();
               fb[0].dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:dtC,clientY:trC.top+1}));
               const pMark=fb[0].classList.contains('drag-insert-before');
               fb[0].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dtC,clientY:trC.top+1}));
-              const fAfter=state.scenes.map(s=>s.id);
+              const fAfter=state.funWorkList.map(s=>s.id);
+              const fStored=JSON.parse(localStorage.getItem('photoshop-fun-worklist')).map(s=>s.id);
+              const sAfterDrag=state.scenes.map(s=>s.id);
               // 로고 목록 드래그
               openPage('logo');
               state.logoItems=[];
@@ -6029,7 +6084,7 @@ class TestV167Browser(unittest.TestCase):
               lr[2].dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:dtD,clientY:ltr.top+ltr.height-2}));
               lr[2].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dtD,clientY:ltr.top+ltr.height-2}));
               return {ids0,after,markAfter,pgmAfter,pvwAfter,stored,markBefore,after2,marksCleared,
-                fBefore,fAfter,pMark,logoOrder:state.logoItems.map(i=>i.name),
+                fBefore,fAfter,fStored,sBefore,sAfterDrag,pMark,logoOrder:state.logoItems.map(i=>i.name),
                 logoStored:JSON.parse(localStorage.getItem('photoshop-logo-items')).map(i=>i.name)};
             }""")
             self.assertTrue(r["markAfter"])
@@ -6042,6 +6097,8 @@ class TestV167Browser(unittest.TestCase):
             self.assertTrue(r["marksCleared"])
             self.assertTrue(r["pMark"])
             self.assertEqual(r["fAfter"], [r["fBefore"][2], r["fBefore"][0], r["fBefore"][1]])
+            self.assertEqual(r["fStored"], r["fAfter"])
+            self.assertEqual(r["sAfterDrag"], r["sBefore"])   # 제작 목록 정렬이 방송송출 목록을 건드리지 않는다
             self.assertEqual(r["logoOrder"], ["로고 B", "빈 페이지", "로고 A"])
             self.assertEqual(r["logoStored"], r["logoOrder"])
             self.assertEqual(errs, [])
@@ -6079,11 +6136,11 @@ class TestV167Browser(unittest.TestCase):
                 logoPlaying:state.logoPlay.playing,btnClock:document.getElementById('btnLayerClock').classList.contains('on'),
                 btnWeather:document.getElementById('btnLayerWeather').classList.contains('on'),btnLogo:document.getElementById('btnLayerLogo').classList.contains('on'),
                 toast:document.getElementById('toast').textContent};
-              // Shift+Esc 단축키로도 전체 비우기
+              // Alt+Esc 단축키로도 전체 비우기 (v1.6.8: Shift+Esc 충돌 회피)
               document.getElementById('ovClockOn').checked=true;
               document.getElementById('ovWeatherOn').checked=true;
               document.getElementById('ovLogoOn').checked=true;
-              window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',shiftKey:true,bubbles:true}));
+              window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',altKey:true,bubbles:true,cancelable:true}));
               await wait(300);
               const afterShift={clock:document.getElementById('ovClockOn').checked,weather:document.getElementById('ovWeatherOn').checked,logo:document.getElementById('ovLogoOn').checked};
               return {big0,afterTake,afterSecond,afterStop,afterClear,afterShift};
@@ -6204,12 +6261,18 @@ class TestV167Browser(unittest.TestCase):
               const allOk=programs.every(id=>{const c=applyFunPackCard(id,'badge',false);return !!c&&currentElements('fun').length>0&&state.funTpl===id;});
               // 세트 전체 목록 추가 (btnFunPackAll 은 마지막으로 렌더된 프로그램 세트를 넣는다)
               const packId=document.getElementById('btnFunPackAll').dataset.pack;
-              const before=state.scenes.length;
+              const beforeW=state.funWorkList.length, before=state.scenes.length;
               document.getElementById('btnFunPackAll').click();
-              const added=state.scenes.length-before;
-              const newScenes=state.scenes.slice(before).map(s=>({type:s.type,tpl:s.tpl,els:(s.elements||[]).length,fill:s.fields.fFill}));
+              const addedW=state.funWorkList.length-beforeW;
+              const addedScenes=state.scenes.length-before;
+              const newWork=state.funWorkList.slice(beforeW).map(s=>({type:s.type,tpl:s.tpl,els:(s.elements||[]).length,fill:s.fields.fFill}));
+              const storedW=JSON.parse(localStorage.getItem('photoshop-fun-worklist')).length;
+              // 방송송출 목록으로 보내기 (전체 보내기 = 예능 제작 목록 전체)
+              document.getElementById('btnFunWorkSendAll').click();
+              const sent=state.scenes.slice(before);
+              const newScenes=sent.slice(-addedW).map(s=>({type:s.type,tpl:s.tpl,els:(s.elements||[]).length,fill:s.fields.fFill}));
               const stored=JSON.parse(localStorage.getItem('photoshop-scenes')).length;
-              return {info,req,afterProgram,afterBadge,alpha,afterMain,applied,allOk,packId,before,added,newScenes,stored};
+              return {info,req,afterProgram,afterBadge,alpha,afterMain,applied,allOk,packId,before,beforeW,added:addedW,addedScenes,newWork,newScenes,storedW,stored,sentCount:sent.length,workTotal:state.funWorkList.length};
             }""")
             self.assertEqual(len(r["info"]), 7)
             for p in r["info"]:
@@ -6235,11 +6298,15 @@ class TestV167Browser(unittest.TestCase):
             self.assertEqual([a[0] for a in r["applied"]], ["출연자 이름표", "미션·점수 박스", "포인트 리액션"])
             self.assertTrue(all(a[1] >= 1 for a in r["applied"]))
             self.assertTrue(r["allOk"])
-            self.assertEqual(r["added"], 5)
-            self.assertEqual(r["stored"], r["before"] + r["added"])
-            self.assertTrue(all(s["type"] == "fun" and s["tpl"] == r["packId"] for s in r["newScenes"]))
-            self.assertEqual(r["newScenes"][0]["els"], 0)          # 메인 말자막은 글자만
-            self.assertTrue(all(s["els"] >= 1 for s in r["newScenes"][1:]))
+            self.assertEqual(r["added"], 5)                          # 세트 전체는 예능 제작 목록에 추가된다
+            self.assertEqual(r["addedScenes"], 0)                    # 방송송출 목록은 [방송송출 목록으로 보내기] 전까지 건드리지 않는다
+            self.assertEqual(r["storedW"], r["beforeW"] + r["added"])
+            self.assertTrue(all(s["type"] == "fun" and s["tpl"] == r["packId"] for s in r["newWork"]))
+            self.assertEqual(r["newWork"][0]["els"], 0)              # 메인 말자막은 글자만
+            self.assertTrue(all(s["els"] >= 1 for s in r["newWork"][1:]))
+            self.assertEqual(r["sentCount"], r["workTotal"])          # 전체 보내기 = 예능 제작 목록 전체
+            self.assertEqual(r["stored"], r["before"] + r["sentCount"])
+            self.assertEqual(r["newScenes"], r["newWork"])
             self.assertEqual(errs, [])
 
     def test_logo_blank_section_and_quick_selectors(self):
@@ -6362,4 +6429,813 @@ class TestV167Browser(unittest.TestCase):
             self.assertEqual(r["calls"].count("shortcut"), 2)       # 상단 + 설정 버튼 동일 동작
             self.assertEqual(r["calls"].count("update-check"), 2)
             self.assertEqual(r["afterTopS"], "🔗 바로가기")
+            self.assertEqual(errs, [])
+
+
+# =====================================================================
+# v1.6.8 테스트 — 실사용 4대 요청 · 제작 목록 분리 · 예능 프로그램 편집 ·
+#                누끼 보관함(내장 106종) · 보안/안정화
+# =====================================================================
+
+class TestV168StaticAndServer(unittest.TestCase):
+    """v1.6.8 보안·안정화 정적/서버 검증."""
+
+    def test_static_tokens_and_version(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.8")
+        self.assertIn("### v1.6.8", readme)
+        self.assertIn('v1.6.8', html)
+        self.assertTrue((ROOT / "static" / "stickers.js").exists())
+        # HTML: Part A + 스티어링 UI
+        for token in ['id="btnCopyCut"', 'id="btnCutLibSave"', 'id="btnPasteCutNews"', 'id="btnPasteCutFun"',
+                      'id="btnPasteCutThumb"', 'id="btnProdSafeNews"', 'id="btnProdSafeFun"',
+                      'id="newsWorkList"', 'id="funWorkList"', '뉴스 제작 목록', '예능 제작 목록',
+                      'id="btnNewsWorkSend"', 'id="btnNewsWorkSendAll"', 'id="btnFunWorkSend"', 'id="btnFunWorkSendAll"',
+                      'id="btnNewsWorkSave"', 'id="btnNewsWorkPng"', 'id="btnFunWorkSave"', 'id="btnFunWorkPng"',
+                      'id="btnFunProgAdd"', 'id="btnFunProgRename"', 'id="btnFunProgDel"', 'id="btnFunProgReset"',
+                      'id="btnFunCardOverwrite"', 'id="btnFunCardAdd"', 'id="btnFunCardDel"',
+                      'id="funBarPresets"', 'data-bar="pill"', 'id="funEmojiPalette"', 'id="btnLibraryNews"',
+                      'id="btnLibraryFun"', 'id="btnLibraryThumb"', 'id="cutLibraryModal"', 'id="cutLibSearch"',
+                      'id="cutLibCat"', 'id="cutLibGrid"', 'id="setTemplateConvert"', '📦 템플릿 변환 · 폰트 다운로드',
+                      'id="settingsTplTarget"', 'id="settingsTplGo"', 'id="settingsTplFile"',
+                      'id="autoShortcutKeepChk"', 'id="nElRotate"', 'id="fElRotate"', '바 길이', '바 높이', '회전(각도 °)',
+                      '<script src="stickers.js"></script>', '<!--LIVECG_TOKEN-->']:
+            self.assertIn(token, html, token)
+        # 제작 탭 중복 템플릿 변환 버튼 제거
+        self.assertNotIn('btnTplConvert', html)
+        # JS: 기능 함수
+        for fn in ["function deepCloneV168", "function renderWorkList", "function addWorkItem", "function addBlankWorkItem",
+                   "function sendWorkToBroadcast", "function saveWorkListFile", "function loadWorkListFile",
+                   "function exportWorkPngZip", "function addFunProgram", "function renameFunProgram",
+                   "function deleteFunProgram", "function resetFunPrograms", "function overwriteFunCard",
+                   "function addFunCard", "function deleteFunCard", "function renderCutLibrary",
+                   "function insertCutLibraryItem", "function saveCutToLibrary", "function copyCutImageToClipboard",
+                   "function pasteCutToType", "function addFunBarPreset", "function addFunEmoji",
+                   "function stopAutoTake", "function cgClear", "function loadStore", "Alt+Esc", "Ctrl+Shift+X",
+                   "autoShortcutKeepChk", "settingsTplConvert", "weatherRotateIndex"]:
+            self.assertIn(fn, js, fn)
+        # 서버: Part B 보안·안정화
+        for token in ["SESSION_TOKEN = secrets.token_urlsafe(24)", "X-LiveCG-Token", "/api/session-token",
+                      "def _origin_host_ok", "def is_allowed_save_dir", "def register_export_dir",
+                      "/api/save-config", "/api/app-settings", "get_flattened_data", "shortcut_initialized",
+                      "auto_shortcut_keep", "Test-SameProcess", "MainModule.FileName",
+                      "_PinnedHTTPSConnection", "리다이렉트", "digest 정보가 없어", "sha256 무결성 확인 완료", "-PassThru",
+                      "(Test-Path -LiteralPath $p) -or (Test-Path -LiteralPath (Join-Path $base 'server.py'))"]:
+            self.assertIn(token, src, token)
+        self.assertNotIn("Get-Process -Name 'PhotoShop'", src)
+        self.assertNotIn("if (redirect_request", src)
+
+    def test_origin_host_and_session_token(self):
+        import http.client
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            with urllib.request.urlopen(base + "/api/session-token") as r:
+                tok = json.loads(r.read())["token"]
+            self.assertEqual(tok, server.SESSION_TOKEN)
+            with urllib.request.urlopen(base + "/") as r:
+                html = r.read().decode("utf-8")
+            self.assertIn('window.__LIVECG_TOKEN__="' + server.SESSION_TOKEN + '"', html)
+            # 토큰 없음 → 403
+            req = urllib.request.Request(base + "/api/window/claim", data=b'{"id":"a"}',
+                                         headers={"Content-Type": "application/json"}, method="POST")
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                urllib.request.urlopen(req)
+            self.assertEqual(cm.exception.code, 403)
+            # 틀린 토큰 → 403
+            req = urllib.request.Request(base + "/api/window/claim", data=b'{"id":"a"}',
+                                         headers={"Content-Type": "application/json", "X-LiveCG-Token": "wrong"},
+                                         method="POST")
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                urllib.request.urlopen(req)
+            self.assertEqual(cm.exception.code, 403)
+            # 맞는 토큰 → 200
+            self.assertTrue(post_json(port, "/api/window/claim", {"id": "a"})["owner"])
+            # Host 변조 → 403 (DNS 리바인딩 방어)
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("GET", "/api/health", headers={"Host": f"evil.example:{port}"})
+            resp = conn.getresponse()
+            resp.read()
+            self.assertEqual(resp.status, 403)
+            conn.close()
+            # Origin 변조 → 403
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("GET", "/api/session-token", headers={"Host": f"127.0.0.1:{port}", "Origin": "http://evil.example"})
+            resp = conn.getresponse()
+            resp.read()
+            self.assertEqual(resp.status, 403)
+            conn.close()
+            # 올바른 Origin + 토큰 → 200
+            req = urllib.request.Request(base + "/api/window/release", data=b'{"id":"a"}',
+                                         headers={"Content-Type": "application/json",
+                                                  "X-LiveCG-Token": server.SESSION_TOKEN, "Origin": base},
+                                         method="POST")
+            with urllib.request.urlopen(req) as r:
+                self.assertEqual(r.status, 200)
+        finally:
+            srv.shutdown()
+        # 주소 검증 단위
+        for bad in ["http://127.0.0.1/admin", "http://localhost/x", "file:///etc/passwd", "ftp://example.com/x"]:
+            with self.assertRaises(ValueError):
+                server.fetch_url(bad)
+        for bad_host in ["127.0.0.1", "localhost", "10.0.0.5", "192.168.0.1", "169.254.169.254"]:
+            with self.assertRaises(ValueError):
+                server._resolve_public_ips(bad_host)
+
+    def test_save_allowlist_and_export_config(self):
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        base = f"http://127.0.0.1:{port}"
+        old_data = os.environ.get("PHOTOSHOP_DATA")
+        data_td = tempfile.mkdtemp(prefix="ps168_save_")
+        os.environ["PHOTOSHOP_DATA"] = data_td
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        def save_req(d, name="v168.png", data=b"png"):
+            url = base + "/api/save?name=" + urllib.parse.quote(name) + "&dir=" + urllib.parse.quote(d)
+            req = urllib.request.Request(url, data=data, headers=auth_headers(), method="POST")
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+        try:
+            for bad in ["../escape", "~", "/etc", "/usr/bin", "/"]:
+                code, body = save_req(bad)
+                self.assertEqual(code, 403, bad)
+                self.assertFalse(body["ok"])
+            with tempfile.TemporaryDirectory() as out:
+                code, body = save_req(out, "blocked.png")
+                self.assertEqual(code, 403)          # 등록 전에는 막힌다
+                d = post_json(port, "/api/save-config", {"dir": out})
+                self.assertTrue(d["ok"])
+                code, body = save_req(out, "allowed.png")
+                self.assertEqual(code, 200, body)
+                self.assertTrue(body["ok"])
+                self.assertEqual(Path(body["path"]).read_bytes(), b"png")
+                self.assertEqual(Path(body["path"]).parent, Path(out).resolve())
+            # 기본 저장 폴더는 허용
+            code, body = save_req("", "v168_default_test.png")
+            self.assertEqual(code, 200, body)
+            try:
+                Path(body["path"]).unlink()
+            except OSError:
+                pass
+            # 시스템 폴더는 내보내기 폴더로 등록 불가
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                urllib.request.Request
+                req = urllib.request.Request(base + "/api/save-config", data=json.dumps({"dir": "/etc"}).encode(),
+                                             headers=auth_headers({"Content-Type": "application/json"}), method="POST")
+                urllib.request.urlopen(req)
+            self.assertEqual(cm.exception.code, 400)
+        finally:
+            srv.shutdown()
+            if old_data is None:
+                os.environ.pop("PHOTOSHOP_DATA", None)
+            else:
+                os.environ["PHOTOSHOP_DATA"] = old_data
+            shutil.rmtree(data_td, ignore_errors=True)
+
+    def test_cg_devices_and_ai_test_security(self):
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        old_data = os.environ.get("PHOTOSHOP_DATA")
+        data_td = tempfile.mkdtemp(prefix="ps168_ai_")
+        os.environ["PHOTOSHOP_DATA"] = data_td
+        calls = []
+        seen = []
+        orig_deck = server.decklink_info
+        orig_test = server.ai_test_connection
+        server.decklink_info = lambda ff: (calls.append(ff) or {"ffmpeg": ff, "output": False, "devices": [], "note": "stub"})
+        server.ai_test_connection = lambda cfg: (seen.append(dict(cfg)) or {"ok": True, "provider": cfg.get("provider"), "message": "stub"})
+        try:
+            d = post_json(port, "/api/cg/devices", {"ffmpeg": "/tmp/evil-ffmpeg"})
+            self.assertTrue(d["ok"])
+            self.assertEqual(calls[-1], server.find_ffmpeg())
+            self.assertNotEqual(calls[-1], "/tmp/evil-ffmpeg")
+            # AI 키 격리
+            post_json(port, "/api/ai/config", {"provider": "openai", "endpoint": "https://api.openai.com/v1",
+                                               "model": "gpt-x", "apiKey": "sk-saved"})
+            post_json(port, "/api/ai/test", {})
+            self.assertEqual(seen[-1]["api_key"], "sk-saved")          # 같은 설정이면 저장 키 사용
+            post_json(port, "/api/ai/test", {"provider": "gemini"})
+            self.assertEqual(seen[-1]["provider"], "gemini")
+            self.assertEqual(seen[-1]["api_key"], "")                  # provider 변경 → 저장 키 절대 안 보냄
+            post_json(port, "/api/ai/test", {"endpoint": "https://evil.example/v1"})
+            self.assertEqual(seen[-1]["api_key"], "")                  # endpoint 변경 → 저장 키 안 보냄
+            post_json(port, "/api/ai/test", {"provider": "gemini", "apiKey": "sk-new"})
+            self.assertEqual(seen[-1]["api_key"], "sk-new")            # 명시적으로 새로 입력한 키만 사용
+            post_json(port, "/api/ai/test", {"clearKey": True})
+            self.assertEqual(seen[-1]["api_key"], "")
+        finally:
+            server.decklink_info = orig_deck
+            server.ai_test_connection = orig_test
+            srv.shutdown()
+            if old_data is None:
+                os.environ.pop("PHOTOSHOP_DATA", None)
+            else:
+                os.environ["PHOTOSHOP_DATA"] = old_data
+            shutil.rmtree(data_td, ignore_errors=True)
+
+    def test_content_length_guard(self):
+        import socket as _socket
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        def raw(cl):
+            s = _socket.create_connection(("127.0.0.1", port), timeout=5)
+            req = (f"POST /api/webpage HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+                   f"X-LiveCG-Token: {server.SESSION_TOKEN}\r\nContent-Type: application/json\r\n"
+                   f"Content-Length: {cl}\r\nConnection: close\r\n\r\n")
+            s.sendall(req.encode() + b"{}")
+            data = b""
+            while True:
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+            s.close()
+            return data
+        try:
+            d1 = raw("abc")
+            self.assertIn(b" 400 ", d1.split(b"\r\n", 1)[0])
+            self.assertIn("Content-Length".encode("utf-8"), d1)
+            d2 = raw("999999999")
+            self.assertIn(b" 400 ", d2.split(b"\r\n", 1)[0])
+            self.assertIn("너무 큽니다".encode("utf-8"), d2)
+        finally:
+            srv.shutdown()
+
+    def test_updater_digest_required_and_safe_script(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        payload = b"zip-bytes-no-digest"
+        holder = {}
+        class Fake(BaseHTTPRequestHandler):
+            def do_GET(self):
+                port = holder["port"]
+                if self.path == "/latest":
+                    body = json.dumps({"tag_name": "v9.9.9", "html_url": "https://example.com/r",
+                                       "assets": [{"name": "PhotoShop.exe",
+                                                   "browser_download_url": f"http://127.0.0.1:{port}/PhotoShop.exe",
+                                                   "size": len(payload)}]}).encode()
+                    self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    self.send_response(200); self.send_header("Content-Length", str(len(payload))); self.end_headers()
+                    self.wfile.write(payload)
+            def log_message(self, *a):
+                pass
+        fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        holder["port"] = fake.server_address[1]
+        threading.Thread(target=fake.serve_forever, daemon=True).start()
+        api = f"http://127.0.0.1:{holder['port']}/latest"
+        old_api = os.environ.get("PHOTOSHOP_UPDATE_API_URL")
+        os.environ["PHOTOSHOP_UPDATE_API_URL"] = api
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                up = server.Updater(base=td, current="1.6.7", api_url=api)
+                up.check_async(force=True)
+                for _ in range(50):
+                    if up.state in ("available", "error"):
+                        break
+                    time.sleep(0.1)
+                self.assertEqual(up.state, "available", up.error)
+                ok, _ = up.apply_async()
+                self.assertTrue(ok)
+                for _ in range(50):
+                    if up.state in ("ready", "error"):
+                        break
+                    time.sleep(0.1)
+                self.assertEqual(up.state, "error")
+                self.assertIn("digest", (up.error or "").lower() + " " + (up.error or ""))
+        finally:
+            fake.shutdown()
+            if old_api is None:
+                os.environ.pop("PHOTOSHOP_UPDATE_API_URL", None)
+            else:
+                os.environ["PHOTOSHOP_UPDATE_API_URL"] = old_api
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td) / ".update"; work.mkdir()
+            src = work / "extracted"; src.mkdir()
+            (src / "PhotoShop.exe").write_bytes(b"new")
+            script = server.Updater(base=td, current="1.6.7")._write_updater_script(work, src, os_name="nt")
+            text = script.read_text(encoding="utf-8-sig")
+            self.assertNotIn("Get-Process -Name", text)
+            for token in ["Test-SameProcess", "MainModule.FileName", "$proc.Path",
+                          "(Test-Path -LiteralPath $p) -or (Test-Path -LiteralPath (Join-Path $base 'server.py'))",
+                          "Stop-Process -Id "]:
+                self.assertIn(token, text, token)
+
+    def test_app_settings_endpoint_and_loadstore_defense(self):
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        old_data = os.environ.get("PHOTOSHOP_DATA")
+        data_td = tempfile.mkdtemp(prefix="ps168_set_")
+        os.environ["PHOTOSHOP_DATA"] = data_td
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/app-settings") as r:
+                d = json.loads(r.read())
+            self.assertFalse(d["auto_shortcut_keep"])
+            d2 = post_json(port, "/api/app-settings", {"auto_shortcut_keep": True})
+            self.assertTrue(d2["auto_shortcut_keep"])
+            self.assertTrue(server.load_app_settings().get("auto_shortcut_keep"))
+            self.assertTrue(server.app_settings_path().exists())
+            d3 = post_json(port, "/api/app-settings", {"auto_shortcut_keep": False})
+            self.assertFalse(d3["auto_shortcut_keep"])
+        finally:
+            srv.shutdown()
+            if old_data is None:
+                os.environ.pop("PHOTOSHOP_DATA", None)
+            else:
+                os.environ["PHOTOSHOP_DATA"] = old_data
+            shutil.rmtree(data_td, ignore_errors=True)
+
+    def test_sticker_source_counts(self):
+        src = (ROOT / "static" / "stickers.js").read_text(encoding="utf-8")
+        self.assertIn("LIVECG_BUILTIN_STICKERS", src)
+        self.assertIn("LIVECG_STICKER_CATEGORIES", src)
+        for cat in ["감정·리액션", "예능 도장·배지", "뉴스·방송", "화살표·말풍선", "소품·날씨"]:
+            self.assertIn(cat, src)
+
+
+# ---------- v1.6.8 브라우저 테스트 도우미 ----------
+def _v168_wait(ms): return "new Promise(r=>setTimeout(r,%d))" % ms
+
+
+class TestV168Browser(unittest.TestCase):
+    """v1.6.8 실제 브라우저 검증."""
+
+    def test_work_lists_separated_send_edit_delete_io(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            # 1) 왼쪽 제목·숨기기 버튼 없음·새 페이지로 목록 추가 → 제작 목록에만 들어감
+            page.click('#tabs button[data-page="news"]'); page.wait_for_timeout(300)
+            heads = page.evaluate("""()=>({news:document.querySelector('#newsListPanel h3').textContent,
+              fun:document.querySelector('#funListPanel h3').textContent,
+              hide:!!document.querySelector('#newsListPanel [id*=Hide], #newsListPanel [id*=hide], #newsListPanel [title*="숨기"]')})""")
+            self.assertIn("뉴스 제작 목록", heads["news"])
+            self.assertIn("예능 제작 목록", heads["fun"])
+            self.assertFalse(heads["hide"])
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              openPage('news');
+              const nS=state.scenes.length, nW=state.newsWorkList.length;
+              document.getElementById('btnNewsScene').click(); await wait(150);
+              const afterAdd={scenes:state.scenes.length, work:state.newsWorkList.length,
+                storedW:JSON.parse(localStorage.getItem('photoshop-news-worklist')).length,
+                active:!!(state.workEditing&&state.workEditing.kind==='news')};
+              // 글자 고치면 제작 항목 자동 저장 + [↻ 목록 항목 수정 저장]
+              document.getElementById('nTitle').value='제작 목록 제목'; document.getElementById('nTitle').dispatchEvent(new Event('input',{bubbles:true}));
+              document.getElementById('btnNewsUpdate').click(); await wait(150);
+              const storedTitle=JSON.parse(localStorage.getItem('photoshop-news-worklist')).slice(-1)[0].fields.nTitle;
+              // 선택 항목 방송송출로 보내기
+              document.getElementById('btnNewsWorkSend').click(); await wait(150);
+              const sentOne=state.scenes.length;
+              const sentTitle=state.scenes.slice(-1)[0].fields.nTitle;
+              return {nS,nW,afterAdd,storedTitle,sentOne,sentTitle};
+            }""")
+            self.assertEqual(r["afterAdd"]["scenes"], r["nS"])
+            self.assertEqual(r["afterAdd"]["work"], r["nW"] + 1)
+            self.assertEqual(r["afterAdd"]["storedW"], r["nW"] + 1)
+            self.assertTrue(r["afterAdd"]["active"])
+            self.assertEqual(r["storedTitle"], "제작 목록 제목")
+            self.assertEqual(r["sentOne"], r["nS"] + 1)
+            self.assertEqual(r["sentTitle"], "제작 목록 제목")
+            # 2) 제작 항목 우클릭 메뉴로 삭제
+            r2 = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const before=state.newsWorkList.length;
+              const rows=[...document.querySelectorAll('#newsWorkList .prow')];
+              const last=rows[rows.length-1];
+              last.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:200}));
+              await wait(80);
+              const menu=document.getElementById('psWorkContextMenu');
+              const items=[...menu.querySelectorAll('button')].map(b=>b.innerText);
+              const del=[...menu.querySelectorAll('button')].find(b=>b.innerText.includes('삭제'));
+              del.click(); await wait(120);
+              return {before,after:state.newsWorkList.length,items};
+            }""")
+            self.assertIn("방송송출 목록으로 보내기", " ".join(r2["items"]))
+            self.assertIn("제작 항목 삭제", " ".join(r2["items"]))
+            self.assertEqual(r2["after"], r2["before"] - 1)
+            # 3) 예능 제작 목록 파일 불러오기 (이어 붙이기 / 덮어쓰기)
+            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as fh:
+                json.dump({"app": "PhotoShop", "kind": "scene-list", "backupVersion": 1, "scenes": [
+                    {"type": "fun", "tpl": "runningman", "fields": {"fText": "파일 예능 1"}, "elements": []},
+                    {"type": "fun", "tpl": "youquiz", "fields": {"fText": "파일 예능 2"}, "elements": []},
+                ]}, fh, ensure_ascii=False)
+                fpath = fh.name
+            try:
+                page.click('#tabs button[data-page="fun"]'); page.wait_for_timeout(300)
+                base = page.evaluate("state.funWorkList.length")
+                page.set_input_files('#funListPanel .workListFileInput', fpath)
+                page.wait_for_timeout(300)
+                page.click('#appModalOk')      # 이어 붙이기
+                page.wait_for_timeout(300)
+                self.assertEqual(page.evaluate("state.funWorkList.length"), base + 2)
+                page.set_input_files('#funListPanel .workListFileInput', fpath)
+                page.wait_for_timeout(300)
+                page.click('#appModalCancel')  # 이어 붙이기 취소 → 덮어쓸지 묻는다
+                page.wait_for_timeout(250)
+                page.click('#appModalOk')      # 덮어쓰기
+                page.wait_for_timeout(300)
+                self.assertEqual(page.evaluate("state.funWorkList.length"), 2)
+                self.assertEqual(page.evaluate("state.funWorkList[1].fields.fText"), "파일 예능 2")
+            finally:
+                try:
+                    os.unlink(fpath)
+                except OSError:
+                    pass
+            self.assertEqual(errs, [])
+
+    def test_cut_copy_paste_user_library_and_builtin_stickers(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              openPage('cut');
+              const c=mkCanvas(140,90),x=c.getContext('2d'); x.fillStyle='#e11d48'; x.fillRect(14,12,90,60);
+              state.work=c; state.img=cloneCanvas(c); state.name='인물 누끼';
+              document.getElementById('btnCopyCut').click(); await wait(250);
+              const cp=String(state.cutClipboard).slice(0,22);
+              // 뉴스자막 [📋 누끼 붙여넣기]
+              openPage('news');
+              const s0=state.scenes.length, n0=currentElements('news').length;
+              document.getElementById('btnPasteCutNews').click(); await wait(300);
+              const newsEls=currentElements('news');
+              const pasted=newsEls[newsEls.length-1];
+              const afterNews={n:newsEls.length,kind:pasted&&pasted.kind,src:String(pasted&&pasted.imgSrc).slice(0,22),
+                scenesSame:state.scenes.length===s0,sel:state.selEl===pasted.id};
+              // 예능자막 Ctrl+V (state.cutClipboard 우선)
+              openPage('fun');
+              const f0=currentElements('fun').length;
+              window.dispatchEvent(new KeyboardEvent('keydown',{key:'v',ctrlKey:true,bubbles:true,cancelable:true}));
+              await wait(300);
+              const funEls=currentElements('fun');
+              const afterFun={n:funEls.length,kind:funEls.length&&funEls[funEls.length-1].kind};
+              // 썸네일 [📋 누끼 붙여넣기]
+              openPage('thumb');
+              const t0=currentElements('thumb').length;
+              document.getElementById('btnPasteCutThumb').click(); await wait(300);
+              const afterThumb={n:currentElements('thumb').length};
+              // 누끼 보관함 저장 (모달 입력)
+              openPage('cut');
+              document.getElementById('btnCutLibSave').click(); await wait(120);
+              document.getElementById('appModalInput').value='내 기자 누끼'; document.getElementById('appModalOk').click();
+              await wait(300);
+              const lib=JSON.parse(localStorage.getItem('photoshop-cut-library')||'[]');
+              // 모달 열어 사용자 누끼 삽입
+              openCutLibraryModal(); await wait(120);
+              const modalOpen=!document.getElementById('cutLibraryModal').hidden;
+              const cs=document.getElementById('cutLibCat'); cs.value='user'; cs.dispatchEvent(new Event('change')); await wait(60);
+              const userCards=document.querySelectorAll('#cutLibGrid .cutlib-item').length;
+              document.querySelector('#cutLibGrid .cutlib-item').click(); await wait(350);
+              const afterInsert={modalHidden:document.getElementById('cutLibraryModal').hidden,
+                kind:(currentElements('news').slice(-1)[0]||{}).kind, len:currentElements('news').length};
+              // 다시 열어 삭제
+              openCutLibraryModal(); await wait(100);
+              document.querySelector('#cutLibGrid .cutlib-del').click(); await wait(150);
+              const libAfterDel=JSON.parse(localStorage.getItem('photoshop-cut-library')||'[]').length;
+              return {cp,afterNews,afterFun,afterThumb,libName:lib[0]&&lib[0].name,modalOpen,userCards,afterInsert,libAfterDel,
+                f0,t0,n0};
+            }""")
+            self.assertTrue(r["cp"].startswith("data:image/png;base64,"))
+            self.assertEqual(r["afterNews"]["n"], r["n0"] + 1)
+            self.assertEqual(r["afterNews"]["kind"], "image")
+            self.assertTrue(r["afterNews"]["src"].startswith("data:image/png;base64,"))
+            self.assertTrue(r["afterNews"]["scenesSame"])
+            self.assertTrue(r["afterNews"]["sel"])
+            self.assertEqual(r["afterFun"]["n"], r["f0"] + 1)
+            self.assertEqual(r["afterFun"]["kind"], "image")
+            self.assertEqual(r["afterThumb"]["n"], r["t0"] + 1)
+            self.assertEqual(r["libName"], "내 기자 누끼")
+            self.assertTrue(r["modalOpen"])
+            self.assertEqual(r["userCards"], 1)
+            self.assertTrue(r["afterInsert"]["modalHidden"])
+            self.assertEqual(r["afterInsert"]["kind"], "image")
+            self.assertEqual(r["libAfterDel"], 0)
+            # 기본 내장 스티커 106종·5카테고리 필터·검색·클릭 삽입
+            s = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const stick=window.LIVECG_BUILTIN_STICKERS, cats=window.LIVECG_STICKER_CATEGORIES;
+              const counts={}; for(const c of cats) counts[c]=stick.filter(d=>d.cat===c).length;
+              const url=window.livecgStickerDataUrl(stick[0],256);
+              openPage('fun'); openCutLibraryModal(); await wait(120);
+              const catSel=document.getElementById('cutLibCat');
+              catSel.value='뉴스·방송'; catSel.dispatchEvent(new Event('change')); await wait(60);
+              const catNames=[...document.querySelectorAll('#cutLibGrid .cutlib-item span')].map(s=>s.textContent);
+              catSel.value='all'; catSel.dispatchEvent(new Event('change'));
+              const sr=document.getElementById('cutLibSearch'); sr.value='속보'; sr.dispatchEvent(new Event('input')); await wait(60);
+              const found=[...document.querySelectorAll('#cutLibGrid .cutlib-item span')].map(s=>s.textContent);
+              sr.value=''; sr.dispatchEvent(new Event('input')); await wait(60);
+              const n0=currentElements('fun').length;
+              document.querySelector('#cutLibGrid .cutlib-item').click(); await wait(350);
+              const els=currentElements('fun'); const el=els[els.length-1];
+              return {n:stick.length,cats:cats.length,counts,urlHead:url.slice(0,22),catNames,found,
+                nBefore:n0,nAfter:els.length,kind:el&&el.kind,src:String(el&&el.imgSrc).slice(0,22),
+                modalHidden:document.getElementById('cutLibraryModal').hidden};
+            }""")
+            self.assertGreaterEqual(s["n"], 105)
+            self.assertEqual(s["cats"], 5)
+            for c in ["감정·리액션", "예능 도장·배지", "뉴스·방송", "화살표·말풍선", "소품·날씨"]:
+                self.assertGreaterEqual(s["counts"][c], 21, c)
+            self.assertTrue(s["urlHead"].startswith("data:image/png;base64,"))
+            self.assertEqual(len(s["catNames"]), s["counts"]["뉴스·방송"])
+            self.assertIn("속보", s["found"])
+            self.assertEqual(s["nAfter"], s["nBefore"] + 1)
+            self.assertEqual(s["kind"], "image")
+            self.assertTrue(s["src"].startswith("data:image/png;base64,"))
+            self.assertTrue(s["modalHidden"])
+            self.assertEqual(errs, [])
+
+    def test_fun_program_editor_cards_deep_clone_and_presets(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              openPage('fun');
+              const p0=state.funPrograms.length;
+              // ＋ 프로그램 추가 → 인앱 입력 모달
+              document.getElementById('btnFunProgAdd').click(); await wait(80);
+              document.getElementById('appModalInput').value='우리 회사 예능'; document.getElementById('appModalOk').click();
+              await wait(250);
+              const added=state.funPrograms[state.funPrograms.length-1];
+              const addedInfo={n:state.funPrograms.length,name:added.name,cards:added.cards.length,
+                stored:JSON.parse(localStorage.getItem('photoshop-fun-programs')||'[]').length,
+                btns:[...document.querySelectorAll('#funTpl button')].map(b=>b.textContent)};
+              // 카드 적용 → 작업창 글자 고침 → 현재 디자인을 이 스타일에 덮어쓰기
+              applyFunPackCard(added.id,'main',false);
+              document.getElementById('fText').value='덮어쓴 글자'; document.getElementById('fText').dispatchEvent(new Event('input',{bubbles:true}));
+              document.getElementById('btnFunCardOverwrite').click(); await wait(80);
+              document.getElementById('appModalOk').click(); await wait(200);
+              const overwritten=funProgramById(added.id).cards.find(c=>c.id==='main').fields.fText;
+              // ＋ 새 세부 스타일 추가
+              document.getElementById('btnFunCardAdd').click(); await wait(80);
+              document.getElementById('appModalInput').value='새 스타일'; document.getElementById('appModalOk').click();
+              await wait(200);
+              const afterCardAdd=funProgramById(added.id).cards.length;
+              // 세부 스타일 삭제
+              document.getElementById('btnFunCardDel').click(); await wait(80);
+              document.getElementById('appModalOk').click(); await wait(200);
+              const afterCardDel=funProgramById(added.id).cards.length;
+              // 이름 수정
+              document.getElementById('btnFunProgRename').click(); await wait(80);
+              document.getElementById('appModalInput').value='바뀐 프로그램'; document.getElementById('appModalOk').click();
+              await wait(200);
+              const renamed=funProgramById(added.id).name;
+              // 삭제
+              document.getElementById('btnFunProgDel').click(); await wait(80);
+              document.getElementById('appModalOk').click(); await wait(200);
+              const afterDel=state.funPrograms.length;
+              // 기본값 복원
+              document.getElementById('btnFunProgReset').click(); await wait(80);
+              document.getElementById('appModalOk').click(); await wait(200);
+              const afterReset={n:state.funPrograms.length,names:state.funPrograms.map(p=>p.name)};
+              // 깊은 복사 분리: 카드 적용 → 글자/요소 수정 → 원본 카드·FUN_PACKS 오염 없음
+              const origCard=JSON.parse(JSON.stringify(funProgramById('youquiz').cards.find(c=>c.id==='badge')));
+              const origPack=JSON.parse(JSON.stringify(FUN_PACKS.youquiz.cards.find(c=>c.id==='badge')));
+              applyFunPackCard('youquiz','badge',false);
+              currentElements('fun')[0].text='오염 테스트';
+              document.getElementById('fText').value='바뀐 텍스트'; document.getElementById('fText').dispatchEvent(new Event('input',{bubbles:true}));
+              applyFunPackCard('youquiz','badge',false);
+              const freshCard=funProgramById('youquiz').cards.find(c=>c.id==='badge');
+              const freshText=currentElements('fun')[0].text;
+              const cloneOk=JSON.stringify(origCard)===JSON.stringify(freshCard)&&JSON.stringify(origPack)===JSON.stringify(FUN_PACKS.youquiz.cards.find(c=>c.id==='badge'));
+              // customShapesList 원본 분리
+              const el0=defaultElement('text'); el0.text='원본 요소 글자';
+              saveCustomShapes([{id:'cs-v168',kind:'fun',name:'분리 테스트',baseTpl:'runningman',fields:{fText:'원본 자막'},elements:[el0]}]);
+              applyCustomShapeToEditor('fun',customShapesList()[0]);
+              currentElements('fun')[0].text='고친 요소';
+              document.getElementById('fText').value='고친 자막'; document.getElementById('fText').dispatchEvent(new Event('input',{bubbles:true}));
+              const sh=customShapesList()[0];
+              const shapeIsolation={el:sh.elements[0].text,field:sh.fields.fText};
+              // 바 프리셋 4종 + 이모티콘 + 회전 속성
+              openPage('fun'); applyFunPackCard('runningman','main',false); state.draftEls.fun=[]; state.selEl=null;
+              document.getElementById('fText').value='회전 테스트'; document.getElementById('fText').dispatchEvent(new Event('input',{bubbles:true}));
+              const before=currentElements('fun').length;
+              document.querySelector('#funBarPresets button[data-bar="pill"]').click();
+              document.querySelector('#funBarPresets button[data-bar="ribbon"]').click();
+              document.querySelector('#funBarPresets button[data-bar="highlight"]').click();
+              document.querySelector('#funBarPresets button[data-bar="double"]').click();
+              document.querySelector('#funEmojiPalette button').click();
+              const afterLen=currentElements('fun').length;
+              const els=currentElements('fun').slice();
+              const ribbon=els.find(e=>e.kind==='rect'&&(+e.rotate||0)===-4);
+              const hl=els.find(e=>e.kind==='text'&&e.text==='⚡');
+              const pill=els.find(e=>e.kind==='rect'&&(+e.radius||0)>=60);
+              const highlight=els.find(e=>e.kind==='rect'&&e.bg==='#ffe600'&&(+e.h||0)===48);
+              state.selEl=ribbon.id; syncElementInspector('fun');
+              document.getElementById('fElRotate').value='28'; document.getElementById('fElRotate').dispatchEvent(new Event('input',{bubbles:true}));
+              document.getElementById('fElW').value='880'; document.getElementById('fElW').dispatchEvent(new Event('input',{bubbles:true}));
+              document.getElementById('fElH').value='96'; document.getElementById('fElH').dispatchEvent(new Event('input',{bubbles:true}));
+              document.getElementById('fElOpacity').value='60'; document.getElementById('fElOpacity').dispatchEvent(new Event('input',{bubbles:true}));
+              const insp={rotate:ribbon.rotate,w:ribbon.w,h:ribbon.h,opacity:ribbon.opacity,
+                hasW:!!document.getElementById('fElW'),hasH:!!document.getElementById('fElH'),hasBg:!!document.getElementById('fElBg'),
+                hasAlpha:!!document.getElementById('fElBgAlpha'),hasOp:!!document.getElementById('fElOpacity'),hasRot:!!document.getElementById('fElRotate')};
+              // 회전 캔버스 반영 (drawFun + composeBroadcast)
+              const rc=addDesignElement('fun','rect',{x:420,y:740,w:860,h:200,bg:'#ff0000',bgAlpha:1,radius:8,rotate:0,borderW:0,shadow:false});
+              state.selEl=null; syncElementInspector('fun');
+              const diffCanvas=(cvA,cvB)=>{const a=cvA.getContext('2d').getImageData(300,600,1320,440).data;
+                const b=cvB.getContext('2d').getImageData(300,600,1320,440).data; let n=0;
+                for(let k=0;k<a.length;k+=4)if(Math.abs(a[k]-b[k])+Math.abs(a[k+1]-b[k+1])+Math.abs(a[k+2]-b[k+2])>30)n++; return n;};
+              const c0=mkCanvas(1920,1080); drawFun(c0,true);
+              rc.rotate=35; const c1=mkCanvas(1920,1080); drawFun(c1,true);
+              const rotDiff=diffCanvas(c0,c1);
+              const scene={id:'rotScene',type:'fun',tpl:'runningman',
+                fields:Object.assign({},FUN_DEFAULTS,collectFields(FUN_FIELDS),{fText:''}),
+                elements:[Object.assign({},rc,{rotate:0})]};
+              const f0=composeBroadcast(scene,1000);
+              scene.elements[0].rotate=35;
+              const f1=composeBroadcast(scene,1000);
+              const compDiff=diffCanvas(f0,f1);
+              // 회전 히트 테스트
+              const hitEl={x:400,y:400,w:300,h:80,rotate:45};
+              const hitRot=elementAt([hitEl],649,539)===hitEl;
+              const missRot=elementAt([hitEl],690,440)===null;
+              return {p0,addedInfo,overwritten,afterCardAdd,afterCardDel,renamed,afterDel,afterReset,
+                cloneOk,freshText,shapeIsolation,
+                ribbonR:!!ribbon,pill:!!pill,highlight:!!highlight,hlKind:hl&&hl.kind,hlSize:hl&&hl.size,
+                emojiBtnCount:document.querySelectorAll('#funEmojiPalette button').length,
+                insp,rotDiff,compDiff,hitRot,missRot,before,after:afterLen};
+            }""")
+            self.assertEqual(r["p0"], 7)
+            self.assertEqual(r["addedInfo"]["n"], 8)
+            self.assertEqual(r["addedInfo"]["name"], "우리 회사 예능")
+            self.assertEqual(r["addedInfo"]["cards"], 5)
+            self.assertEqual(r["addedInfo"]["stored"], 8)
+            self.assertIn("우리 회사 예능", r["addedInfo"]["btns"])
+            self.assertEqual(r["overwritten"], "덮어쓴 글자")
+            self.assertEqual(r["afterCardAdd"], 6)
+            self.assertEqual(r["afterCardDel"], 5)
+            self.assertEqual(r["renamed"], "바뀐 프로그램")
+            self.assertEqual(r["afterDel"], 7)
+            self.assertEqual(r["afterReset"]["n"], 7)
+            self.assertIn("런닝맨", r["afterReset"]["names"])
+            self.assertTrue(r["cloneOk"])
+            self.assertIn("#유 퀴즈", r["freshText"])
+            self.assertEqual(r["shapeIsolation"], {"el": "원본 요소 글자", "field": "원본 자막"})
+            self.assertTrue(r["ribbonR"]); self.assertTrue(r["pill"]); self.assertTrue(r["highlight"])
+            self.assertEqual(r["hlKind"], "text"); self.assertEqual(r["hlSize"], 96)
+            self.assertEqual(r["emojiBtnCount"], 12)
+            self.assertEqual(r["insp"], {"rotate": 28, "w": 880, "h": 96, "opacity": 0.6,
+                                         "hasW": True, "hasH": True, "hasBg": True, "hasAlpha": True,
+                                         "hasOp": True, "hasRot": True})
+            self.assertGreater(r["rotDiff"], 5000)
+            self.assertGreater(r["compDiff"], 5000)
+            self.assertTrue(r["hitRot"]); self.assertTrue(r["missRot"])
+            self.assertEqual(r["after"], r["before"] + 6)   # 바 4종(2단은 2개)+이모티콘 1 = 6개 요소
+            self.assertEqual(errs, [])
+
+    def test_fun_canvas_click_drag_safe_guard_and_settings(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            # 1) 세이프가드 토글 (제작 탭 상단 버튼)
+            g = page.evaluate("""() => {
+              openPage('news'); state.selEl=null; setSafeGuide(true,false); drawNews();
+              const cv=document.getElementById('cvNews');
+              const sumA=(x,y,w,h)=>{const d=cv.getContext('2d').getImageData(x,y,w,h).data;let s=0;for(let k=0;k<d.length;k+=4)s+=d[k]+d[k+1]+d[k+2];return s;};
+              const region=[90,380,12,260];
+              const a1=sumA(...region);
+              document.getElementById('btnProdSafeNews').click();
+              const a2=sumA(...region);
+              const off={state:state.safeGuide,text:document.getElementById('prodSafeStateNews').textContent,
+                cls:document.getElementById('btnProdSafeNews').classList.contains('on')};
+              document.getElementById('btnProdSafeFun').click();
+              const on={state:state.safeGuide,text:document.getElementById('prodSafeStateFun').textContent};
+              return {on,off,lineDiff:Math.abs(a1-a2),a2};
+            }""")
+            self.assertEqual(g["off"], {"state": False, "text": "OFF", "cls": False})
+            self.assertEqual(g["on"], {"state": True, "text": "ON"})
+            self.assertGreater(g["lineDiff"], 1000)
+            self.assertLess(g["a2"], 1000)
+            # 2) 예능 작업창: 메인 자막 클릭·드래그 + 디자인 요소 클릭·드래그
+            page.click('#tabs button[data-page="fun"]'); page.wait_for_timeout(300)
+            page.evaluate("""() => {
+              applyFunPackCard('runningman','main',false);
+              state.draftEls.fun=[]; state.selEl=null;
+              document.getElementById('fText').value='드래그 테스트'; document.getElementById('fText').dispatchEvent(new Event('input',{bubbles:true}));
+              const rc=addDesignElement('fun','rect',{x:260,y:140,w:420,h:150,bg:'#00b7c3',bgAlpha:1,radius:12,borderW:0,shadow:false,rotate:0});
+              window.__rc=rc; state.selEl=null; drawFun();
+            }""")
+            pos = page.evaluate("""() => {
+              const cv=document.getElementById('cvFun'), r=cv.getBoundingClientRect();
+              const fx=+document.getElementById('fX').value, fy=+document.getElementById('fY').value;
+              return {mx:r.x+(fx/100)*r.width,my:r.y+(fy/100)*r.height,
+                ex:r.x+((__rc.x+__rc.w/2)/1920)*r.width, ey:r.y+((__rc.y+__rc.h/2)/1080)*r.height,
+                rc:{x:__rc.x,y:__rc.y}};
+            }""")
+            page.mouse.move(pos["mx"], pos["my"]); page.mouse.down()
+            page.mouse.move(pos["mx"] - 150, pos["my"] - 70, steps=6); page.mouse.up()
+            page.wait_for_timeout(200)
+            afterMain = page.evaluate("()=>({fx:+document.getElementById('fX').value,fy:+document.getElementById('fY').value,toast:document.getElementById('toast').textContent})")
+            self.assertLess(afterMain["fx"], 50)
+            self.assertLess(afterMain["fy"], 78)
+            self.assertIn("예능 메인 자막 위치", afterMain["toast"])
+            page.mouse.move(pos["ex"], pos["ey"]); page.mouse.down()
+            page.mouse.move(pos["ex"] + 120, pos["ey"] - 60, steps=6); page.mouse.up()
+            page.wait_for_timeout(200)
+            afterEl = page.evaluate("()=>({x:__rc.x,y:__rc.y,sel:state.selEl===__rc.id,toast:document.getElementById('toast').textContent})")
+            self.assertGreater(afterEl["x"], pos["rc"]["x"] + 40)
+            self.assertLess(afterEl["y"], pos["rc"]["y"] - 20)
+            self.assertTrue(afterEl["sel"])
+            # 3) 설정 탭 맨 위 템플릿 변환 + 대상 메뉴 바로 이동 + 바로가기 자동 유지 토글
+            st = page.evaluate("""async () => {
+              openPage('settings');
+              const card=document.getElementById('setTemplateConvert');
+              const topCard=card.getBoundingClientRect().top;
+              const others=[...document.querySelectorAll('#page-settings .settings-card')].filter(c=>c!==card)
+                .map(c=>c.getBoundingClientRect().top);
+              const firstAbove=others.every(t=>t>=topCard);
+              const dupBtns=document.querySelectorAll('#page-news .btnTplConvert, #page-fun .btnTplConvert').length;
+              const sel=document.getElementById('settingsTplTarget');
+              sel.value='fun';
+              document.getElementById('settingsTplGo').checked=true;
+              const before=JSON.parse(localStorage.getItem('photoshop-fun-templates')||'[]').length;
+              const realFetch=window.fetch;
+              window.fetch=(u,o)=>{ if(String(u).includes('/api/templates/convert')) return Promise.resolve({ok:true,json:async()=>({ok:true,template:{name:'설정 변환 템플릿',tpl:'runningman',fields:{fFill:'#fff'},source:'moti'}})}); return realFetch(u,o); };
+              const f=new File(['x'],'setting-test.moti',{type:'application/octet-stream'});
+              await convertTemplateFile(f,'fun');   // 핸들러와 같은 경로
+              window.fetch=realFetch;
+              // 실제 파일 input 변경 이벤트로 한 번 더 (both + 자동 이동 끔)
+              window.fetch=(u,o)=>{ if(String(u).includes('/api/templates/convert')) return Promise.resolve({ok:true,json:async()=>({ok:true,template:{name:'둘다 변환',tpl:'lower',fields:{},source:'moti'}})}); return realFetch(u,o); };
+              return {firstAbove,dupBtns,selVal:sel.value,go:document.getElementById('settingsTplGo').checked,
+                before,after:JSON.parse(localStorage.getItem('photoshop-fun-templates')||'[]').length,
+                autoChk:!!document.getElementById('autoShortcutKeepChk'),cardText:card.textContent.slice(0,40)};
+            }""")
+            self.assertTrue(st["firstAbove"])
+            self.assertEqual(st["dupBtns"], 0)
+            self.assertEqual(st["selVal"], "fun")
+            self.assertTrue(st["go"])
+            self.assertEqual(st["after"], st["before"] + 1)
+            self.assertTrue(st["autoChk"])
+            self.assertIn("템플릿 변환", st["cardText"])
+            # 실제 파일 선택(input change) → 대상 fun 저장 + fun 탭으로 이동
+            with tempfile.NamedTemporaryFile("wb", suffix=".moti", delete=False) as tf:
+                tf.write(b"fake-moti")
+                tfpath = tf.name
+            try:
+                base_n = page.evaluate("JSON.parse(localStorage.getItem('photoshop-fun-templates')||'[]').length")
+                page.evaluate("""() => {
+                  const realFetch=window.fetch;
+                  window.__restoreFetch=realFetch;
+                  window.fetch=(u,o)=>{ if(String(u).includes('/api/templates/convert')) return Promise.resolve({ok:true,json:async()=>({ok:true,template:{name:'파일선택 변환',tpl:'runningman',fields:{},source:'moti'}})}); return realFetch(u,o); };
+                }""")
+                page.set_input_files('#settingsTplFile', tfpath)
+                page.wait_for_timeout(700)
+                nxt = page.evaluate("""async () => {
+                  window.fetch=window.__restoreFetch||window.fetch;
+                  return {page:activePage(), n:JSON.parse(localStorage.getItem('photoshop-fun-templates')||'[]').length,
+                    toast:document.getElementById('toast').textContent}; }""")
+                self.assertEqual(nxt["page"], "fun")
+                self.assertEqual(nxt["n"], base_n + 1)
+                self.assertIn("이동", nxt["toast"])
+            finally:
+                try:
+                    os.unlink(tfpath)
+                except OSError:
+                    pass
+            # 4) 바로가기 자동 유지 토글 → 서버 settings.json 저장 확인
+            t = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              openPage('settings');
+              const cb=document.getElementById('autoShortcutKeepChk');
+              cb.checked=true; cb.dispatchEvent(new Event('change',{bubbles:true})); await wait(300);
+              const d1=await (await fetch('/api/app-settings')).json();
+              cb.checked=false; cb.dispatchEvent(new Event('change',{bubbles:true})); await wait(300);
+              const d2=await (await fetch('/api/app-settings')).json();
+              return {on:d1.auto_shortcut_keep,off:d2.auto_shortcut_keep,init:d1.shortcut_initialized};
+            }""")
+            self.assertTrue(t["on"])
+            self.assertFalse(t["off"])
+            # 5) 전체 비우기·화면 비우기 → 자동 넘김 즉시 끔 + Alt+Esc/Ctrl+Shift+X
+            a = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              openPage('broadcast'); state.cgRunning=false;
+              const sel=document.getElementById('autoTakeSec');
+              sel.value='5';
+              await clearAllOutput(); await wait(200);
+              const a1=sel.value;
+              sel.value='10';
+              document.getElementById('btnCgClear').click(); await wait(200);
+              const a2=sel.value;
+              document.getElementById('ovClockOn').checked=false; document.getElementById('ovWeatherOn').checked=false; document.getElementById('ovLogoOn').checked=false;
+              document.getElementById('ovClockOn').checked=true;
+              window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',altKey:true,bubbles:true,cancelable:true}));
+              await wait(250);
+              const a3=document.getElementById('ovClockOn').checked;
+              document.getElementById('ovClockOn').checked=true; document.getElementById('ovWeatherOn').checked=true;
+              window.dispatchEvent(new KeyboardEvent('keydown',{key:'x',code:'KeyX',ctrlKey:true,shiftKey:true,bubbles:true,cancelable:true}));
+              await wait(250);
+              return {a1,a2,a3,a4w:document.getElementById('ovWeatherOn').checked,
+                title:document.getElementById('btnCgClearAll').title,toast:document.getElementById('toast').textContent};
+            }""")
+            self.assertEqual(a["a1"], "0")
+            self.assertEqual(a["a2"], "0")
+            self.assertFalse(a["a3"])
+            self.assertFalse(a["a4w"])
+            self.assertIn("Alt+Esc", a["title"])
+            self.assertIn("Ctrl+Shift+X", a["title"])
             self.assertEqual(errs, [])

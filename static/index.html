@@ -2122,12 +2122,49 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
 .logo-item .lg-no{flex:0 0 auto;font-size:10.5px;color:#7fd0ff;font-weight:900;min-width:20px;text-align:right}
 .logo-list .logo-item{padding:4px 6px}
 .logo-list{max-height:none}
+
+/* ===== v1.6.8: 제작 목록 분리 · 예능 프로그램 편집 · 누끼 보관함 · 템플릿 변환 설정 ===== */
+.work-send-row{gap:4px}
+.work-send-row .act{flex:1 1 46%;min-height:34px;font-size:12px;padding:6px 6px;line-height:1.2}
+.fun-prog-tools{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 5px}
+.fun-prog-tools button{font:inherit;font-size:11.5px;font-weight:800;padding:4px 7px;border-radius:6px;border:1px solid #3a4757;background:#1a232f;color:#dfe8f3;cursor:pointer}
+.fun-prog-tools button:hover{border-color:#4da3ff;background:#223048}
+.fun-prog-tools button.danger{border-color:#7a3b36;color:#ffb4ab}
+.fun-card-tools{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.fun-card-tools button{font:inherit;font-size:11px;font-weight:800;padding:4px 7px;border-radius:6px;border:1px solid #3f6fb8;background:#22355c;color:#dce9ff;cursor:pointer}
+.fun-card-tools button:hover{background:#2d4a80}
+.fun-card-tools button.danger{border-color:#7a3b36;background:#3a1f1d;color:#ffb4ab}
+.bar-preset-row,.emoji-palette{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.bar-preset-row button{font:inherit;font-size:11px;font-weight:800;padding:4px 7px;border-radius:6px;border:1px solid #ffd166;background:#2d2a1a;color:#ffe9a8;cursor:pointer}
+.bar-preset-row button:hover{background:#3a3520}
+.emoji-palette button{font-size:20px;line-height:1;width:36px;height:36px;border-radius:8px;border:1px solid #3a4757;background:#1a232f;color:#fff;cursor:pointer;padding:0}
+.emoji-palette button:hover{border-color:#ffd166;background:#2d2a1a}
+.prod-safe-btn{font:inherit;font-size:12px;font-weight:800;padding:3px 8px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap}
+.prod-safe-btn.on{background:linear-gradient(180deg,#1f6fd0 0%,#164a94 100%);border-color:#6fb2ff;color:#fff}
+.prod-safe-btn b{font-size:10px;background:rgba(0,0,0,.12);border-radius:4px;padding:1px 4px}
+.prod-safe-btn.on b{background:rgba(255,255,255,.2)}
+#cutLibraryModal .app-modal-card{max-width:min(1100px,96vw)}
+#cutLibTop{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 10px}
+#cutLibTop select,#cutLibSearch{font:inherit;font-size:14px;padding:8px 10px;border-radius:8px;border:1px solid #3d4c5f;background:#101823;color:#eef4fb}
+#cutLibSearch{flex:1;min-width:160px}
+.cutlib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;max-height:56vh;overflow:auto;padding:2px}
+.cutlib-item{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 5px 6px;border:1px solid #3a4757;border-radius:10px;background:repeating-conic-gradient(#222c38 0% 25%,#1a232f 0% 50%) 0 0/16px 16px;color:#dfe8f3;cursor:pointer;font:inherit}
+.cutlib-item:hover{border-color:#ffd166}
+.cutlib-item img{width:76px;height:76px;object-fit:contain;pointer-events:none}
+.cutlib-item span{font-size:11px;font-weight:800;text-align:center;line-height:1.2;word-break:keep-all}
+.cutlib-item .cutlib-del{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;border:1px solid #7a3b36;background:#3a1f1d;color:#ffb4ab;font-weight:900;cursor:pointer;line-height:1;padding:0}
+.cutlib-cat-title{grid-column:1/-1;font-size:12.5px;font-weight:900;color:#ffd166;margin:4px 0 0}
+.tpl-convert-card{grid-column:1/-1!important}
+.tpl-convert-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;align-items:end;margin-top:6px}
+.tpl-convert-grid label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:800;color:var(--muted)}
+.tpl-convert-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.work-list-empty{font-size:12px;color:var(--muted);padding:6px}
 </style>
 </head>
 <body class="bcast-mode">
 <header>
   <div class="logo">Live<b>CG</b> Studio</div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.7</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.8</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
@@ -2165,6 +2202,9 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
     <p class="hint">캡처한 이미지는 <b>Ctrl+V</b>로 붙여넣으세요. 사진이 여러 장이어도 <b>AI 누끼를 자동으로 따서 하나하나 저장</b>할 수 있습니다. 누끼 이미지는 <b>Ctrl+C</b>로 복사한 뒤 뉴스자막·예능자막 작업창에서 <b>Ctrl+V</b>로 바로 붙여 넣을 수 있습니다.</p>
     <h3>누끼 → 자막으로 바로 보내기</h3>
     <div class="transfer-row">
+      <button type="button" id="btnCopyCut" title="누끼 결과를 클릭 한 번으로 복사합니다 (내부 누끼 클립보드 + 브라우저 클립보드) — 작업창에서 Ctrl+V 또는 [📋 누끼 붙여넣기]">📋 누끼 복사</button>
+      <button type="button" id="btnCutLibSave" title="누끼 결과를 내 누끼 보관함에 이름을 붙여 저장합니다">💾 누끼 보관함 저장</button>
+      <button type="button" id="btnOpenCutLibCut" title="내 누끼·기본 내장 스티커 보관함 열기">📚 누끼 보관함</button>
       <button type="button" id="btnSendToFun" title="누끼·변환한 사진을 예능자막 인물/배경으로 바로 넘깁니다">🎉 예능자막으로 보내기</button>
       <button type="button" id="btnSendToNews" title="누끼·변환한 사진을 뉴스자막 배경/인물로 바로 넘깁니다">📰 뉴스자막으로 보내기</button>
       <button type="button" id="btnSendToThumb" title="누끼·변환한 인물 사진을 썸네일 스티커(외곽선·그림자)로 바로 넘깁니다">🖼 썸네일로 보내기</button>
@@ -2260,24 +2300,28 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
 <!-- ============ 뉴스자막 (v1.6.4: 좌 목록 · 가운데 작업창 · 우 템플릿/요소 추가 · 아래 세부 설정) ============ -->
 <section class="page" id="page-news">
  <div class="layout prod3 prod-detail3" id="newsLayout">
-  <aside class="panel plist-panel" id="newsListPanel" title="현재 방송송출 페이지 목록 — 누르면 이 편집기로 불러옵니다 · 오른쪽 버튼 = 메뉴">
-    <div class="pl-head"><h3>방송송출 목록 <span class="val" id="newsListCount">0장</span></h3></div>
-    <p class="hint pl-hint">목록을 누르면 편집기로 불러옵니다 · 오른쪽 버튼 메뉴(빈 페이지·스탠바이·TAKE·복제·삭제)</p>
-    <div class="plist" id="newsSceneList"></div>
+  <aside class="panel plist-panel" id="newsListPanel" data-kind="news" title="뉴스 제작 목록 — 누르면 이 편집기로 불러옵니다 · 끌어 순서 변경 · 오른쪽 버튼 = 메뉴">
+    <div class="pl-head"><h3>📰 뉴스 제작 목록 <span class="val" id="newsListCount">0장</span></h3></div>
+    <p class="hint pl-hint">목록을 누르면 편집기로 불러옵니다 · 제작 초안만 모읍니다 · 끌어 순서 변경 · [📡 방송송출 목록으로 보내기]로 송출 목록에 보냅니다</p>
+    <div class="plist" id="newsWorkList"></div>
     <div class="row list-io plist-io">
-      <button class="act ghost listSaveBtn" type="button" title="전체 페이지 목록을 JSON으로 저장">💾 목록 저장</button>
-      <button class="act ghost listLoadBtn" type="button" title="저장한 목록 JSON 불러오기">📂 목록 불러오기</button>
-      <button class="act ghost listPngBtn" type="button" title="모든 페이지를 1920×1080 PNG로 일괄 ZIP 저장">🖼 전체 PNG</button>
-      <input type="file" class="listFileInput" accept=".json,application/json" hidden>
+      <button class="act ghost workListSaveBtn" id="btnNewsWorkSave" type="button" title="뉴스 제작 목록을 JSON 파일로 저장">💾 목록 저장</button>
+      <button class="act ghost workListLoadBtn" id="btnNewsWorkLoad" type="button" title="저장한 뉴스 제작 목록 JSON 불러오기">📂 목록 불러오기</button>
+      <button class="act ghost workListPngBtn" id="btnNewsWorkPng" type="button" title="뉴스 제작 목록 전체를 PNG ZIP으로 저장">🖼 전체 PNG</button>
+      <input type="file" class="workListFileInput" accept=".json,application/json" hidden>
+    </div>
+    <div class="row work-send-row">
+      <button type="button" class="act" id="btnNewsWorkSend" title="선택한 뉴스 제작 항목을 방송송출 목록에 추가합니다">📡 방송송출 목록으로 보내기</button>
+      <button type="button" class="act ghost" id="btnNewsWorkSendAll" title="뉴스 제작 목록 전체를 방송송출 목록에 추가합니다">📡 전체 보내기</button>
     </div>
     <div class="plist-foot">
-      <div class="plist-status" id="newsProdStatus">목록에서 편집할 페이지를 누르세요</div>
-      <button type="button" class="act" id="btnNewsUpdate" title="불러온 목록 항목을 지금 편집 내용으로 바꿉니다" disabled>↻ 목록 항목 수정 저장</button>
+      <div class="plist-status" id="newsProdStatus">제작 목록에서 편집할 항목을 누르세요</div>
+      <button type="button" class="act" id="btnNewsUpdate" title="불러온 제작 항목을 지금 편집 내용으로 바꿉니다" disabled>↻ 목록 항목 수정 저장</button>
     </div>
   </aside>
 
   <div class="stage" id="newsStage">
-    <div class="bar"><span id="newsPreviewLabel">뉴스자막 미리보기 · 1920×1080</span><span class="hint" id="newsPreviewHint" style="margin-left:auto">검정 작업창 · 세이프가드 표시(송출·저장에는 안 찍힘)</span></div>
+    <div class="bar"><span id="newsPreviewLabel">뉴스자막 미리보기 · 1920×1080</span><button type="button" class="prod-safe-btn on" id="btnProdSafeNews" title="제작 중에도 90% Action Safe / 80% Title Safe 선을 켜고 끕니다">🛡️ 세이프가드 <b id="prodSafeStateNews">ON</b></button><span class="hint" id="newsPreviewHint" style="margin-left:auto">검정 작업창 · 세이프가드 표시(송출·저장에는 안 찍힘)</span></div>
     <canvas class="view" id="cvNews" width="1920" height="1080"></canvas>
   </div>
 
@@ -2291,6 +2335,8 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
         <button type="button" class="act ghost fix" id="nAddText" title="텍스트 상자를 추가합니다">＋ 텍스트</button>
         <button type="button" class="act ghost fix" id="nAddRect" title="사각형/하단바 도형을 추가합니다">＋ 사각형·바</button>
         <button type="button" class="act ghost fix" id="nAddImage" title="PNG/GIF 이미지·로고를 추가합니다">＋ 이미지·로고</button>
+        <button type="button" class="act ghost fix" id="btnPasteCutNews" title="복사해 둔 누끼를 이미지 요소로 붙여넣습니다 (Ctrl+V)">📋 누끼 붙여넣기</button>
+        <button type="button" class="act ghost fix" id="btnLibraryNews" title="내 누끼·기본 내장 스티커 보관함에서 골라 바로 추가">📚 누끼 보관함</button>
         <input type="file" id="nElFile" accept="image/png,image/gif,image/webp,image/jpeg" hidden>
       </div>
       <button type="button" class="act ghost big" id="btnNewBlankPage" title="아무 템플릿 없이 빈 캔버스로 새 페이지를 추가합니다">📄 빈 페이지 추가 (템플릿 없이)</button>
@@ -2342,7 +2388,7 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
     <button class="act ghost fix" id="btnSaveNewsTpl">저장</button></div>
     <div class="ts-sub2">내 템플릿 <span>누르면 바로 적용 · × 삭제</span></div>
     <div class="tpl-btns onecol mytpl" id="newsMyTplBtns"></div>
-    <div class="row" style="margin-top:6px"><button type="button" class="act ghost btnTplConvert" data-kind="news" title="파이널컷(.moti/.zip)·다빈치(.setting/.drfx)·프리미어(.mogrt)·투명 자막틀 PNG/JPG을 내 템플릿으로 변환">+ 템플릿 변환 추가</button></div>
+    <p class="hint" style="display:block;margin-top:6px">📦 템플릿 변환(.moti·.zip·.setting·.drfx·.mogrt·PNG)과 폰트 다운로드는 <b>⚙ 설정</b> 맨 위에서 합니다.</p>
   </div>
 
   <div class="bottombar prod-detail" id="bottomNews">
@@ -2407,19 +2453,23 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
             <div class="efld"><label>글꼴</label><select id="nElFont" disabled></select></div>
             <div class="efld sm"><label>크기</label><input type="number" id="nElSize" min="8" max="400" step="1" value="72" disabled></div>
             <div class="efld sm"><label>글자색</label><input type="color" id="nElColor" value="#ffffff" disabled></div>
-            <div class="efld sm"><label>배경색</label><input type="color" id="nElBg" value="#0d2658" disabled></div>
+            <div class="efld sm"><label>배경색 (바 색상)</label><input type="color" id="nElBg" value="#0d2658" disabled></div>
             <div class="efld sm"><label>배경 투명도 <span class="val" id="nElBgAlphaVal">100%</span></label><input type="range" id="nElBgAlpha" min="0" max="100" value="100" disabled></div>
             <div class="efld sm"><label>요소 투명도 <span class="val" id="nElOpacityVal">100%</span></label><input type="range" id="nElOpacity" min="0" max="100" value="100" disabled></div>
+            <div class="efld sm"><label>회전(각도 °)</label><input type="number" id="nElRotate" min="-45" max="45" step="1" value="0" disabled></div>
+            <div class="efld sm"><label>외곽선 색</label><input type="color" id="nElOutlineColor" value="#ffffff" disabled></div>
+            <div class="efld sm"><label>외곽선 굵기</label><input type="number" id="nElOutlineW" min="0" max="80" step="1" value="0" disabled></div>
             <div class="efld sm"><label>모서리 둥글기</label><input type="number" id="nElRadius" min="0" max="200" step="1" value="16" disabled></div>
             <div class="efld sm"><label>테두리색</label><input type="color" id="nElBorderColor" value="#ffffff" disabled></div>
             <div class="efld sm"><label>테두리 굵기</label><input type="number" id="nElBorderW" min="0" max="40" step="1" value="0" disabled></div>
             <div class="efld sm"><label>정렬</label><select id="nElAlign" disabled><option value="left">좌</option><option value="center">중</option><option value="right">우</option></select></div>
             <div class="efld sm"><label>X</label><input type="number" id="nElX" step="2" disabled></div>
             <div class="efld sm"><label>Y</label><input type="number" id="nElY" step="2" disabled></div>
-            <div class="efld sm"><label>너비</label><input type="number" id="nElW" min="8" step="2" disabled></div>
-            <div class="efld sm"><label>높이</label><input type="number" id="nElH" min="8" step="2" disabled></div>
+            <div class="efld sm"><label>너비 (바 길이)</label><input type="number" id="nElW" min="8" step="2" disabled></div>
+            <div class="efld sm"><label>높이 (바 높이)</label><input type="number" id="nElH" min="8" step="2" disabled></div>
             <div class="efld row-efld">
               <div class="row design-btn-row">
+                <button type="button" class="tgl" id="nElDoubleShadow" disabled>이중 그림자</button>
                 <button type="button" class="tgl" id="nElBold" disabled><b>B</b> 진하게</button>
                 <button type="button" class="tgl" id="nElItalic" disabled><i>I</i> 기울임</button>
                 <button type="button" class="tgl" id="nElShadow" disabled>그림자</button>
@@ -2448,24 +2498,28 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
 <!-- ============ 예능자막 (v1.6.4: 좌 목록 · 가운데 작업창 · 우 템플릿/요소 추가 · 아래 세부 설정) ============ -->
 <section class="page" id="page-fun">
  <div class="layout prod3 prod-detail3" id="funLayout">
-  <aside class="panel plist-panel" id="funListPanel" title="현재 방송송출 페이지 목록 — 누르면 이 편집기로 불러옵니다 · 오른쪽 버튼 = 메뉴">
-    <div class="pl-head"><h3>방송송출 목록 <span class="val" id="funListCount">0장</span></h3></div>
-    <p class="hint pl-hint">목록을 누르면 편집기로 불러옵니다 · 오른쪽 버튼 메뉴(빈 페이지·스탠바이·TAKE·복제·삭제)</p>
-    <div class="plist" id="funSceneList"></div>
+  <aside class="panel plist-panel" id="funListPanel" data-kind="fun" title="예능 제작 목록 — 누르면 이 편집기로 불러옵니다 · 끌어 순서 변경 · 오른쪽 버튼 = 메뉴">
+    <div class="pl-head"><h3>🎉 예능 제작 목록 <span class="val" id="funListCount">0장</span></h3></div>
+    <p class="hint pl-hint">목록을 누르면 편집기로 불러옵니다 · 제작 초안만 모읍니다 · 끌어 순서 변경 · [📡 방송송출 목록으로 보내기]로 송출 목록에 보냅니다</p>
+    <div class="plist" id="funWorkList"></div>
     <div class="row list-io plist-io">
-      <button class="act ghost listSaveBtn" type="button" title="전체 페이지 목록을 JSON으로 저장">💾 목록 저장</button>
-      <button class="act ghost listLoadBtn" type="button" title="저장한 목록 JSON 불러오기">📂 목록 불러오기</button>
-      <button class="act ghost listPngBtn" type="button" title="모든 페이지를 1920×1080 PNG로 일괄 ZIP 저장">🖼 전체 PNG</button>
-      <input type="file" class="listFileInput" accept=".json,application/json" hidden>
+      <button class="act ghost workListSaveBtn" id="btnFunWorkSave" type="button" title="예능 제작 목록을 JSON 파일로 저장">💾 목록 저장</button>
+      <button class="act ghost workListLoadBtn" id="btnFunWorkLoad" type="button" title="저장한 예능 제작 목록 JSON 불러오기">📂 목록 불러오기</button>
+      <button class="act ghost workListPngBtn" id="btnFunWorkPng" type="button" title="예능 제작 목록 전체를 PNG ZIP으로 저장">🖼 전체 PNG</button>
+      <input type="file" class="workListFileInput" accept=".json,application/json" hidden>
+    </div>
+    <div class="row work-send-row">
+      <button type="button" class="act" id="btnFunWorkSend" title="선택한 예능 제작 항목을 방송송출 목록에 추가합니다">📡 방송송출 목록으로 보내기</button>
+      <button type="button" class="act ghost" id="btnFunWorkSendAll" title="예능 제작 목록 전체를 방송송출 목록에 추가합니다">📡 전체 보내기</button>
     </div>
     <div class="plist-foot">
-      <div class="plist-status" id="funProdStatus">목록에서 편집할 페이지를 누르세요</div>
-      <button type="button" class="act" id="btnFunUpdate" title="불러온 목록 항목을 지금 편집 내용으로 바꿉니다" disabled>↻ 목록 항목 수정 저장</button>
+      <div class="plist-status" id="funProdStatus">제작 목록에서 편집할 항목을 누르세요</div>
+      <button type="button" class="act" id="btnFunUpdate" title="불러온 제작 항목을 지금 편집 내용으로 바꿉니다" disabled>↻ 목록 항목 수정 저장</button>
     </div>
   </aside>
 
   <div class="stage" id="funStage">
-    <div class="bar"><span>예능자막 미리보기 · 1920×1080</span><span class="hint" style="margin-left:auto">검정 작업창 · 세이프가드 표시(저장은 투명)</span></div>
+    <div class="bar"><span>예능자막 미리보기 · 1920×1080</span><button type="button" class="prod-safe-btn on" id="btnProdSafeFun" title="제작 중에도 90% Action Safe / 80% Title Safe 선을 켜고 끕니다">🛡️ 세이프가드 <b id="prodSafeStateFun">ON</b></button><span class="hint" style="margin-left:auto">검정 작업창 · 세이프가드 표시(저장은 투명)</span></div>
     <canvas class="view darkbg" id="cvFun" width="1920" height="1080"></canvas>
   </div>
 
@@ -2474,8 +2528,19 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
     <div class="tpl-btns onecol" id="funTpl"></div>
     <div class="fun-pack-box" id="funPackBox">
       <div class="ts-sub2">🎯 프로그램별 세부 스타일 <span id="funPackTitle">런닝맨</span></div>
+      <div class="fun-prog-tools" id="funProgramTools">
+        <button type="button" id="btnFunProgAdd" title="새 예능 프로그램을 추가합니다 (기본 세부 스타일 5종 또는 현재 작업창 디자인으로 시작)">＋ 프로그램 추가</button>
+        <button type="button" id="btnFunProgRename" title="선택한 프로그램 이름을 바꿉니다">✏ 이름 수정</button>
+        <button type="button" id="btnFunProgDel" class="danger" title="선택한 프로그램을 삭제합니다">🗑 삭제</button>
+        <button type="button" id="btnFunProgReset" title="기본 7개 프로그램과 세부 스타일을 처음 상태로 되돌립니다">↺ 기본값 복원</button>
+      </div>
       <div class="fun-pack-cards" id="funPackCards"></div>
-      <button type="button" class="fun-pack-all" id="btnFunPackAll" title="이 프로그램의 세부 스타일을 모두 방송송출 목록에 한 번에 추가합니다">➕ 런닝맨 세트 전체 목록 추가</button>
+      <div class="fun-card-tools" id="funCardTools">
+        <button type="button" id="btnFunCardOverwrite" title="현재 작업창의 자막 글자·색·디자인 요소를 선택한 세부 스타일에 덮어씁니다">💾 현재 디자인을 이 스타일에 덮어쓰기</button>
+        <button type="button" id="btnFunCardAdd" title="현재 작업창 디자인으로 새 세부 스타일을 추가합니다">＋ 새 세부 스타일 추가</button>
+        <button type="button" id="btnFunCardDel" class="danger" title="선택한 세부 스타일을 삭제합니다">🗑 세부 스타일 삭제</button>
+      </div>
+      <button type="button" class="fun-pack-all" id="btnFunPackAll" title="이 프로그램의 세부 스타일을 모두 예능 제작 목록에 한 번에 추가합니다">➕ 런닝맨 세트 전체 목록 추가</button>
     </div>
     <div class="custom-shape-box" id="funCustomShapeBox">
       <div class="ts-sub2">내 모양 프리셋 <span>저장 · 덮어쓰기 · 이름 변경 · 삭제</span></div>
@@ -2505,16 +2570,27 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
         <button type="button" class="act ghost fix" id="fAddText" title="텍스트 상자를 추가합니다">＋ 텍스트</button>
         <button type="button" class="act ghost fix" id="fAddRect" title="사각형/하단바 도형을 추가합니다">＋ 사각형·바</button>
         <button type="button" class="act ghost fix" id="fAddImage" title="PNG/GIF 이미지·로고를 추가합니다">＋ 이미지·로고</button>
+        <button type="button" class="act ghost fix" id="btnPasteCutFun" title="복사해 둔 누끼를 이미지 요소로 붙여넣습니다 (Ctrl+V)">📋 누끼 붙여넣기</button>
+        <button type="button" class="act ghost fix" id="btnLibraryFun" title="내 누끼·기본 내장 스티커 보관함에서 골라 바로 추가">📚 누끼 보관함</button>
         <input type="file" id="fElFile" accept="image/png,image/gif,image/webp,image/jpeg" hidden>
       </div>
-      <button type="button" class="act ghost big" id="btnNewBlankFunPage" title="아무 템플릿 없이 빈 캔버스로 새 페이지를 추가합니다">📄 빈 페이지 추가 (템플릿 없이)</button>
+      <div class="ts-sub2" style="margin-top:6px">🎀 예능 바 모양 빠른 추가 <span>둥근 알약 · 기울어진 리본 · 형광펜 밑줄 · 2단 강조</span></div>
+      <div class="bar-preset-row" id="funBarPresets">
+        <button type="button" data-bar="pill" title="둥근 알약 모양 바를 추가합니다">둥근 알약 바</button>
+        <button type="button" data-bar="ribbon" title="살짝 기울어진(-4°) 리본 바를 추가합니다">기울어진 리본(-4°)</button>
+        <button type="button" data-bar="highlight" title="글자 아래 형광펜 밑줄 바를 추가합니다">형광펜 밑줄 바</button>
+        <button type="button" data-bar="double" title="두 줄 강조 바를 추가합니다">2단 강조 바</button>
+      </div>
+      <div class="ts-sub2" style="margin-top:6px">😆 예능 이모티콘 <span>한 번 누르면 96px 텍스트 요소로 추가</span></div>
+      <div class="emoji-palette" id="funEmojiPalette"></div>
+      <button type="button" class="act ghost big" id="btnNewBlankFunPage" title="아무 템플릿 없이 빈 캔버스로 새 제작 항목을 만듭니다">📄 빈 페이지 추가 (템플릿 없이)</button>
     </div>
     <label style="margin-top:8px">내 템플릿으로 저장 <span style="font-weight:700;color:var(--muted);font-size:11px">(폰트·B·I·테두리·그림자·색까지 저장)</span></label>
     <div class="row"><input type="text" id="fTplName" placeholder="예: 우리 프로그램 자막">
     <button class="act ghost fix" id="btnSaveFunTpl">저장</button></div>
     <div class="ts-sub2">내 템플릿 <span>누르면 바로 적용 · × 삭제</span></div>
     <div class="tpl-btns onecol mytpl" id="funMyTplBtns"></div>
-    <div class="row" style="margin-top:6px"><button type="button" class="act ghost btnTplConvert" data-kind="fun" title="파이널컷(.moti/.zip)·다빈치(.setting/.drfx)·프리미어(.mogrt)·투명 자막틀 PNG/JPG을 내 템플릿으로 변환">+ 템플릿 변환 추가</button></div>
+    <p class="hint" style="display:block;margin-top:6px">📦 템플릿 변환(.moti·.zip·.setting·.drfx·.mogrt·PNG)과 폰트 다운로드는 <b>⚙ 설정</b> 맨 위에서 합니다.</p>
   </div>
 
   <div class="bottombar prod-detail" id="bottomFun">
@@ -2559,19 +2635,23 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
             <div class="efld"><label>글꼴</label><select id="fElFont" disabled></select></div>
             <div class="efld sm"><label>크기</label><input type="number" id="fElSize" min="8" max="400" step="1" value="72" disabled></div>
             <div class="efld sm"><label>글자색</label><input type="color" id="fElColor" value="#ffffff" disabled></div>
-            <div class="efld sm"><label>배경색</label><input type="color" id="fElBg" value="#0d2658" disabled></div>
+            <div class="efld sm"><label>배경색 (바 색상)</label><input type="color" id="fElBg" value="#0d2658" disabled></div>
             <div class="efld sm"><label>배경 투명도 <span class="val" id="fElBgAlphaVal">100%</span></label><input type="range" id="fElBgAlpha" min="0" max="100" value="100" disabled></div>
-            <div class="efld sm"><label>요소 투명도 <span class="val" id="fElOpacityVal">100%</span></label><input type="range" id="fElOpacity" min="0" max="100" value="100" disabled></div>
+            <div class="efld sm"><label>요소 투명도 (바 투명도) <span class="val" id="fElOpacityVal">100%</span></label><input type="range" id="fElOpacity" min="0" max="100" value="100" disabled></div>
+            <div class="efld sm"><label>회전(각도 °)</label><input type="number" id="fElRotate" min="-45" max="45" step="1" value="0" disabled></div>
+            <div class="efld sm"><label>외곽선 색</label><input type="color" id="fElOutlineColor" value="#ffffff" disabled></div>
+            <div class="efld sm"><label>외곽선 굵기</label><input type="number" id="fElOutlineW" min="0" max="80" step="1" value="0" disabled></div>
             <div class="efld sm"><label>모서리 둥글기</label><input type="number" id="fElRadius" min="0" max="200" step="1" value="16" disabled></div>
             <div class="efld sm"><label>테두리색</label><input type="color" id="fElBorderColor" value="#ffffff" disabled></div>
             <div class="efld sm"><label>테두리 굵기</label><input type="number" id="fElBorderW" min="0" max="40" step="1" value="0" disabled></div>
             <div class="efld sm"><label>정렬</label><select id="fElAlign" disabled><option value="left">좌</option><option value="center">중</option><option value="right">우</option></select></div>
             <div class="efld sm"><label>X</label><input type="number" id="fElX" step="2" disabled></div>
             <div class="efld sm"><label>Y</label><input type="number" id="fElY" step="2" disabled></div>
-            <div class="efld sm"><label>너비</label><input type="number" id="fElW" min="8" step="2" disabled></div>
-            <div class="efld sm"><label>높이</label><input type="number" id="fElH" min="8" step="2" disabled></div>
+            <div class="efld sm"><label>너비 (바 길이)</label><input type="number" id="fElW" min="8" step="2" disabled></div>
+            <div class="efld sm"><label>높이 (바 높이)</label><input type="number" id="fElH" min="8" step="2" disabled></div>
             <div class="efld row-efld">
               <div class="row design-btn-row">
+                <button type="button" class="tgl" id="fElDoubleShadow" disabled>이중 그림자</button>
                 <button type="button" class="tgl" id="fElBold" disabled><b>B</b> 진하게</button>
                 <button type="button" class="tgl" id="fElItalic" disabled><i>I</i> 기울임</button>
                 <button type="button" class="tgl" id="fElShadow" disabled>그림자</button>
@@ -2798,6 +2878,8 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
         <button type="button" class="act ghost fix" id="tAddText" title="텍스트 박스를 추가합니다">＋ 텍스트</button>
         <button type="button" class="act ghost fix" id="tAddRect" title="형광펜 바·강조 박스를 추가합니다">＋ 형광펜 바</button>
         <button type="button" class="act ghost fix" id="tAddImage" title="인물 누끼·이미지를 추가합니다">＋ 이미지·누끼</button>
+        <button type="button" class="act ghost fix" id="btnPasteCutThumb" title="복사해 둔 누끼를 이미지 스티커로 붙여넣습니다 (Ctrl+V)">📋 누끼 붙여넣기</button>
+        <button type="button" class="act ghost fix" id="btnLibraryThumb" title="내 누끼·기본 내장 스티커 보관함에서 골라 바로 추가">📚 누끼 보관함</button>
         <input type="file" id="tElFile" accept="image/png,image/gif,image/webp,image/jpeg" hidden>
       </div>
       <button type="button" class="act ghost big" id="btnNewBlankThumbPage" title="빈 썸네일 페이지를 방송송출 목록에 추가">📄 빈 썸네일 페이지 추가</button>
@@ -2912,7 +2994,7 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
       <button class="tbtn take" id="btnCgTake" type="button" title="스탠바이 장면을 PGM으로 송출">TAKE</button>
       <button class="tbtn" id="btnCgNext" type="button" title="다음 장면을 바로 TAKE">다음 TAKE</button>
       <button class="tbtn" id="btnCgClear" type="button" title="화면 비우기 (투명)">화면 비우기</button>
-      <button class="tbtn clearall" id="btnCgClearAll" type="button" title="자막 · 시계 · 날씨 · 로고 · 스크롤을 한 번에 모두 끄고 검은 화면(투명)으로 (Shift+Esc)">⏹ 전체 비우기</button>
+      <button class="tbtn clearall" id="btnCgClearAll" type="button" title="자막 · 시계 · 날씨 · 로고 · 스크롤을 한 번에 모두 끄고 검은 화면(투명)으로 (Alt+Esc 또는 Ctrl+Shift+X)">⏹ 전체 비우기</button>
       <button class="tbtn scrollplay" id="btnScrollPlay" type="button" title="대기 중인 스크롤 자막을 재생합니다 — PGM 스크롤 대기 상태에서 Space 두 번째 누름과 같음">▶ 스크롤 재생 (Space)</button>
       <select id="autoTakeSec" title="송출 중 일정 시간마다 다음 페이지로 자동 TAKE합니다">
         <option value="0">자동 넘김 끔</option><option value="3">3초마다 자동 TAKE</option>
@@ -3158,6 +3240,29 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
  <div class="layout settings-layout">
   <div class="panel settings-panel">
     <h3>⚙ 설정 <span class="settings-sub">화면 · 송출 · 폰트 · 단축키 · 저장</span></h3>
+    <section class="settings-card tpl-convert-card" id="setTemplateConvert">
+      <h4>📦 템플릿 변환 · 폰트 다운로드 <span class="settings-sub">파이널컷 · 다빈치 · 프리미어 템플릿과 투명 자막틀을 내 템플릿으로 변환합니다</span></h4>
+      <div class="tpl-convert-grid">
+        <label>보낼 대상 메뉴
+          <select id="settingsTplTarget" title="변환한 템플릿을 어느 제작 메뉴로 보낼지 고릅니다">
+            <option value="news">📰 뉴스자막</option>
+            <option value="fun">🎉 예능자막</option>
+            <option value="both">📰 뉴스자막 + 🎉 예능자막 (둘 다)</option>
+          </select>
+        </label>
+        <label class="chk" style="flex-direction:row;align-items:center;gap:8px;margin-top:20px"><input type="checkbox" id="settingsTplGo" checked> 변환해서 해당 메뉴로 바로 이동</label>
+      </div>
+      <div class="tpl-convert-actions">
+        <button type="button" class="act ghost mini settingsTplConvert" data-kind="fcp" title="파이널컷 .moti 또는 .zip 템플릿을 변환합니다">🎬 FCP (.moti/.zip)</button>
+        <button type="button" class="act ghost mini settingsTplConvert" data-kind="resolve" title="다빈치 리졸브 .setting 또는 .drfx 템플릿을 변환합니다">🎨 다빈치 (.setting/.drfx)</button>
+        <button type="button" class="act ghost mini settingsTplConvert" data-kind="premiere" title="프리미어 .mogrt 템플릿을 변환합니다">🎞 프리미어 (.mogrt)</button>
+        <button type="button" class="act ghost mini settingsTplConvert" data-kind="image" title="투명 자막틀 PNG/JPG 이미지를 템플릿으로 변환합니다">🖼 투명 PNG/JPG 템플릿</button>
+        <button type="button" class="mini btnFontAdd" title="내려받은 ttf·otf·woff2 폰트를 앱에 추가합니다">🔤 ＋ 폰트 추가</button>
+        <button type="button" class="mini btnNoonnu" title="눈누(noonnu.cc) 무료 폰트 사이트를 엽니다">🌐 눈누 열기</button>
+        <input type="file" id="settingsTplFile" accept=".moti,.zip,.setting,.drfx,.mogrt,.png,.jpg,.jpeg" hidden>
+      </div>
+      <p class="hint">+ 템플릿 변환 추가 결과는 선택한 메뉴의 <b>내 템플릿</b>에 저장되고, 필요하면 변환 직후 그 메뉴로 바로 이동합니다.</p>
+    </section>
     <div class="settings-grid">
       <section class="settings-card" id="setDisplay">
         <h4>🖥 모니터 해상도</h4>
@@ -3258,9 +3363,10 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
         <h4>💾 저장 경로 · 바로가기 · GPU · 버전</h4>
         <label title="저장한 파일이 들어가는 폴더입니다">저장 경로</label>
         <div class="row"><input type="text" id="saveDir" placeholder="저장 폴더 경로"><button type="button" class="act ghost fix" id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button></div>
+        <label class="chk"><input type="checkbox" id="autoShortcutKeepChk"> 실행 시 바탕화면 바로가기 자동 유지 <span style="font-size:11px;color:var(--muted)">(최초 1회 생성 후에는 바탕화면에서 지워도 다시 만들지 않습니다)</span></label>
         <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 LiveCG Studio 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.6.7</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.6.8</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>
@@ -3327,6 +3433,21 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
     </div>
   </div>
 </div>
+<div id="cutLibraryModal" class="app-modal" hidden>
+  <div class="app-modal-card wide" role="dialog" aria-modal="true" aria-labelledby="cutLibTitle">
+    <h3 id="cutLibTitle">📚 누끼 보관함 <span class="ai-sub" id="cutLibCount">0종</span></h3>
+    <p class="hint">내가 저장한 누끼와 기본 내장 방송 스티커 106종입니다. 항목을 누르면 현재 작업창(뉴스자막·예능자막·썸네일)에 이미지 요소로 바로 추가됩니다 — 끌어 이동 · 모서리 크기 · 회전(°) 가능.</p>
+    <div id="cutLibTop">
+      <select id="cutLibCat" title="카테고리 필터"><option value="all">전체 카테고리</option></select>
+      <input type="text" id="cutLibSearch" placeholder="이름 검색 (예: 속보, 하트, 화살표)" autocomplete="off">
+      <button type="button" class="mini" id="cutLibClearSearch">검색 지우기</button>
+    </div>
+    <div class="cutlib-grid" id="cutLibGrid"></div>
+    <div class="app-modal-actions">
+      <button type="button" id="cutLibClose" class="primary">닫기</button>
+    </div>
+  </div>
+</div>
 <div id="aiCgModal" class="app-modal" hidden>
   <div class="app-modal-card wide" role="dialog" aria-modal="true" aria-labelledby="aiCgTitle">
     <h3 id="aiCgTitle">🤖 AI 기사→CG 자동 제작 <span class="ai-sub" id="aiCgProviderBadge">규칙 기반</span></h3>
@@ -3361,8 +3482,33 @@ body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;mi
   </div>
 </div>
 
+<!--LIVECG_TOKEN-->
 <script>
 "use strict";
+/* v1.6.8: 로컬 서버 세션 토큰 자동 첨부 fetch wrapper (상태 변경 POST 요청에 X-LiveCG-Token) */
+(function(){
+  const _livecgOrigFetch=(typeof window.fetch==="function")?window.fetch.bind(window):null;
+  if(!_livecgOrigFetch)return;
+  window.livecgFetch=function(u,o){
+    o=Object.assign({},o||{});
+    let url="";
+    try{url=typeof u==="string"?u:(u&&u.url)||String(u);}catch(e){url=String(u);}
+    const method=String(o.method||(u&&u.method)||"GET").toUpperCase();
+    const same=(url.startsWith("/")||url.startsWith(location.origin)||url.startsWith("http://127.0.0.1:"+location.port)||url.startsWith("http://localhost:"+location.port));
+    if(same&&method!=="GET"&&method!=="HEAD"&&window.__LIVECG_TOKEN__){
+      try{
+        const h=new Headers(o.headers||(u&&u.headers)||undefined);
+        h.set("X-LiveCG-Token",window.__LIVECG_TOKEN__);
+        o.headers=h;
+      }catch(e){}
+    }
+    return _livecgOrigFetch(u,o);
+  };
+  window.fetch=function(u,o){return window.livecgFetch(u,o);};
+  if(!window.__LIVECG_TOKEN__){
+    window.livecgFetch("/api/session-token").then(r=>r.json()).then(d=>{if(d&&d.token)window.__LIVECG_TOKEN__=d.token;}).catch(()=>{});
+  }
+})();
 const $=id=>document.getElementById(id);
 let toastTimer=null;
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2600);}
@@ -4432,6 +4578,7 @@ function mergePreflightFindings(a,b){
 }
 /* CORE END */
 </script>
+<script src="stickers.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -3287,12 +3287,7 @@ $("btnLayerLogo").addEventListener("click",()=>toggleLayer("logo"));
 window.addEventListener("keydown",e=>{
   if(!$("page-broadcast")||!$("page-broadcast").classList.contains("on"))return;
   if(e.isComposing)return;
-  // v1.6.7: Shift+Esc = 전체 비우기 (입력칸 포커스와 무관하게 동작)
-  if(e.shiftKey&&(e.key==="Escape"||e.key==="Esc"||e.code==="Escape")){
-    e.preventDefault();e.stopPropagation();
-    if(!e.repeat && typeof clearAllOutput==="function")clearAllOutput();
-    return;
-  }
+  // v1.6.8: Shift+Esc는 Edge/Chrome 작업 관리자 단축키와 겹치므로 Alt+Esc · Ctrl+Shift+X(아래 캡처 핸들러)로 변경
   if(typeof matchShortcut!=="function")return;
   const isClock=matchShortcut(e,"clock"),isWeather=matchShortcut(e,"weather"),isLogo=matchShortcut(e,"logo");
   if(!isClock&&!isWeather&&!isLogo)return;
@@ -3912,7 +3907,7 @@ $("btnCgClear").addEventListener("click",async()=>{
 });
 /* v1.6.7: [⏹ 전체 비우기] — 자막 + F7 시계 + F8 날씨 + F9 로고 + 스크롤을 한 번에 끄고 투명(검은) 화면 */
 async function clearAllOutput(){
-  /* v1.6.7: 버튼/Shift+Esc를 누르면 화면·레이어를 즉시 끄고 DeckLink 송출에도 비우기 신호를 보낸다 */
+  /* v1.6.8: 버튼/Alt+Esc/Ctrl+Shift+X를 누르면 화면·레이어를 즉시 끄고 DeckLink 송출에도 비우기 신호를 보낸다 */
   const fade=+$("cgFade").value;
   let pushed=false;
   const clearReq=cgPost("/api/cg/clear",{fade}).then(d=>{if(d)cgStatusText(d);return d;}).catch(err=>{state.cgLastError=String(err&&err.message||err);return null;});
@@ -3929,7 +3924,7 @@ async function clearAllOutput(){
   try{if(typeof renderLogoList==="function")renderLogoList();}catch(e){}
   try{if(typeof drawLogoStage==="function"&&isPageOn("logo"))drawLogoStage();}catch(e){}
   renderScenes();drawCgPvw();
-  toast("⏹ 전체 비우기 — 자막·시계·날씨·로고·스크롤을 모두 끄고 화면을 비웠습니다 (Shift+Esc)");
+  toast("⏹ 전체 비우기 — 자막·시계·날씨·로고·스크롤을 모두 끄고 화면을 비웠습니다 (Alt+Esc · Ctrl+Shift+X)");
   let d=null;
   try{d=await clearReq;pushed=!!d;}catch(e){}
   return {ok:true,pushed,clock:false,weather:false,logo:false,scroll:"idle",pgm:null};
@@ -4480,7 +4475,7 @@ function sendCutTo(target){
   const type=target==="fun"?"fun":"news";
   let url="";
   try{url=canvasToDataUrl(src);}catch(e){}
-  state.clipImg=url;
+  state.clipImg=url;state.cutClipboard=url;state.cutClipboardName=String(state.name||"누끼").replace(/\.[^.]+$/,"");
   if(target==="fun")$("fPhoto").checked=true;else $("nPhoto").checked=true;
   openPage(type);
   if(url){
@@ -4567,7 +4562,7 @@ function sceneListFileName(){
 }
 function saveSceneListFile(){
   const shapes=(typeof customShapesList==="function"?customShapesList():[]);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.7",savedAt:new Date().toISOString(),
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.8",savedAt:new Date().toISOString(),
     scenes:state.scenes,customShapes:shapes,customShapesVersion:(typeof CUSTOM_SHAPES_BACKUP_VERSION==="number"?CUSTOM_SHAPES_BACKUP_VERSION:1)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),sceneListFileName());
   toast("💾 페이지 목록 "+state.scenes.length+"장을 저장했습니다 (뉴스·예능·스크롤·변환 · 프리셋 "+shapes.length+"개 · backupVersion 1)");
@@ -4918,7 +4913,42 @@ function attachProdCanvasDrag(cv,type,redraw){
   let drag=null;
   function dimsNow(){return type==="thumb"?{w:(+cv.width||1280),h:(+cv.height||720)}:{w:1920,h:1080};}
   function pt(e){const r=cv.getBoundingClientRect();const d=dimsNow();return {x:(e.clientX-r.left)*d.w/Math.max(1,r.width),y:(e.clientY-r.top)*d.h/Math.max(1,r.height)};}
-  function curScene(){const pe=state.prodEditing;return pe&&pe.type===type&&state.scenes[pe.index]?state.scenes[pe.index]:null;}
+  function curScene(){
+    try{if(typeof designScene==="function"){const ds=designScene(type);if(ds)return ds;}}catch(err){}
+    const pe=state.prodEditing;return pe&&pe.type===type&&state.scenes[pe.index]?state.scenes[pe.index]:null;
+  }
+  /* v1.6.8: 예능 메인 자막 글자 + 말풍선 배경 바(드로잉 박스 그대로)의 장면 좌표 히트 검사 */
+  function funMainTextBox(){
+    if(type!=="fun")return null;
+    const txt=String(($("fText")&&$("fText").value)||"");
+    const lines=txt.split("\n").filter(s=>s.trim()!=="");
+    if(!lines.length)return null;
+    const size=+(($("fSize")&&$("fSize").value)||150),stroke=+(($("fStroke")&&$("fStroke").value)||0);
+    const fx=+(($("fX")&&$("fX").value)||50),fy=+(($("fY")&&$("fY").value)||78);
+    const rot=+(($("fRot")&&$("fRot").value)||0)*Math.PI/180;
+    try{
+      if(!funMainTextBox._c)funMainTextBox._c=mkCanvas(8,8).getContext("2d");
+      const x=funMainTextBox._c;
+      const fam=($("fFont")&&$("fFont").value)||"Black Han Sans";
+      const single=typeof MULTIWEIGHT_FONTS!=="undefined"&&!MULTIWEIGHT_FONTS.has(fam);
+      x.font=`${($("fItalic")&&$("fItalic").checked)?"italic ":""}${($("fBold")&&$("fBold").checked)?900:800} ${size}px ${typeof fontFamily==="function"?fontFamily(fam):FONT}`;
+      const maxW=Math.max(10,...lines.map(ln=>x.measureText(ln).width));
+      const totalH=size*1.16*lines.length;
+      const bubble=!!(typeof FUN_STYLES!=="undefined"&&FUN_STYLES[state.funTpl]&&FUN_STYLES[state.funTpl].bubble&&size>0);
+      const pad=Math.max(24,stroke*2+24);
+      let halfW=maxW/2+pad,yMin=-totalH/2-pad,yMax=totalH/2+pad;
+      if(bubble){halfW=maxW/2+56;yMin=-totalH/2-40;yMax=totalH/2+104;}
+      const cx=1920*fx/100,cy=1080*fy/100;
+      return {cx,cy,rot,xMin:-halfW,xMax:halfW,yMin,yMax};
+    }catch(err){return null;}
+  }
+  function funMainTextHit(q,box){
+    if(!box)return false;
+    const dx=q.x-box.cx,dy=q.y-box.cy;
+    const c=Math.cos(-box.rot),s=Math.sin(-box.rot);
+    const rx=dx*c-dy*s,ry=dx*s+dy*c;
+    return rx>=box.xMin&&rx<=box.xMax&&ry>=box.yMin&&ry<=box.yMax;
+  }
   function curEls(){return (type==="news"||type==="fun"||type==="thumb")?currentElements(type):[];}
   cv.style.cursor="grab";
   cv.title="요소를 끌어 이동 · 모서리 핸들로 크기 조절 · 빈 곳을 끌면 자막 전체 이동 · 클릭하면 글자 입력칸";
@@ -4950,6 +4980,13 @@ function attachProdCanvasDrag(cv,type,redraw){
         e.preventDefault();return;
       }
       if(state.selEl){state.selEl=null;if(typeof syncElementInspector==="function")syncElementInspector(type);if(redraw)redraw();}
+      // v1.6.8: 예능 메인 자막 글자를 클릭·드래그하면 자막 위치(fX/fY)가 따라 움직인다
+      if(type==="fun"&&funMainTextHit(q,funMainTextBox())){
+        drag={mode:"fun-text",startQ:q,orig:{fx:+(($("fX")&&$("fX").value)||50),fy:+(($("fY")&&$("fY").value)||78)},moved:false,cx:e.clientX,cy:e.clientY};
+        try{cv.setPointerCapture(e.pointerId);}catch(err){}
+        if(redraw)redraw();
+        e.preventDefault();return;
+      }
       // v1.6.6: 싱크자막 이름·직함 박스 직접 드래그 → nNameDx/nNameDy 즉시 저장
       if(type==="news"&&scene&&$("nShape")&&$("nShape").value==="sync"){
         const sf=collectFields(NEWS_FIELDS);
@@ -4991,6 +5028,24 @@ function attachProdCanvasDrag(cv,type,redraw){
       if($("nNameDy"))$("nNameDy").value=ny;
       if(scene){scene.fields=Object.assign({},scene.fields||{},{nNameDx:String(nx),nNameDy:String(ny)});persistScenes();}
       if(typeof redrawForType==="function")redrawForType(type);else drawNews();
+      if(typeof drawCgPvw==="function"&&$("page-broadcast")&&$("page-broadcast").classList.contains("on"))drawCgPvw(true);
+      e.preventDefault();return;
+    }
+    if(drag.mode==="fun-text"){
+      const dims=dimsNow();
+      const L=scene?sceneLayout(scene):{dx:0,dy:0,scale:1};
+      const q=canvasToSceneXY(p.x,p.y,L,dims.w,dims.h);
+      const nfx=Math.round(Math.max(2,Math.min(98,drag.orig.fx+(q.x-drag.startQ.x)/1920*100)));
+      const nfy=Math.round(Math.max(2,Math.min(98,drag.orig.fy+(q.y-drag.startQ.y)/1080*100)));
+      if($("fX"))$("fX").value=nfx;
+      if($("fY"))$("fY").value=nfy;
+      if(typeof syncProdValLabels==="function")try{syncProdValLabels();}catch(err){}
+      if(scene){
+        scene.fields=Object.assign({},scene.fields||{},{fX:String(nfx),fY:String(nfy)});
+        if(state.workEditing){try{saveWorkList(state.workEditing.kind);}catch(err){}}
+        else if(state.editingScene>=0||state.prodEditing){persistScenes();}
+      }
+      if(typeof redrawForType==="function")redrawForType(type);else drawFun();
       if(typeof drawCgPvw==="function"&&$("page-broadcast")&&$("page-broadcast").classList.contains("on"))drawCgPvw(true);
       e.preventDefault();return;
     }
@@ -5041,6 +5096,16 @@ function attachProdCanvasDrag(cv,type,redraw){
     }
     if(d.mode==="thumb-bg"){
       if(d.moved){drawThumb();syncThumbSceneFields();toast("배경 사진 위치를 옮겼습니다");}
+      return;
+    }
+    if(d.mode==="fun-text"){
+      if(d.moved){
+        if(state.workEditing){try{scheduleWorkListRefresh(state.workEditing.kind);}catch(e){}}
+        if(redraw)redraw();
+        toast("예능 메인 자막 위치를 저장했습니다");
+      }else{
+        focusProdText(type);
+      }
       return;
     }
     if(d.mode==="el-move"||d.mode==="el-resize"){
@@ -7514,7 +7579,7 @@ function sendCutTo(target){
   state.img=cloneCanvas(src);
   const type=target==="fun"?"fun":target==="thumb"?"thumb":"news";
   let url="";try{url=canvasToDataUrl(src);}catch(e){}
-  state.clipImg=url;
+  state.clipImg=url;state.cutClipboard=url;state.cutClipboardName=String(state.name||"누끼").replace(/\.[^.]+$/,"");
   if(target==="thumb"){
     openPage("thumb");
     if(url)addThumbCutout(url,true);else drawThumb();
@@ -9026,4 +9091,1309 @@ try{initV164UI();}catch(err){console.error("initV164UI",err);}
   if(btnShortcut)btnShortcut.addEventListener("click",()=>doMakeShortcut(btnShortcut,"바로가기 만들기"));
   if(btnShortcutTop)btnShortcutTop.addEventListener("click",()=>doMakeShortcut(btnShortcutTop,"🔗 바로가기"));
   poll();
+})();
+
+/* =====================================================================
+   v1.6.8 — 실사용 4대 요청 · 제작 목록 분리 · 예능 프로그램 편집 ·
+            예능 바 프리셋/이모티콘 · 누끼 보관함(내장 106종) · 보안/안정화
+   ===================================================================== */
+const V168_WORK_KEYS={news:"photoshop-news-worklist",fun:"photoshop-fun-worklist"};
+const V168_CUT_LIB_KEY="photoshop-cut-library";
+const V168_FUN_PROGRAMS_KEY="photoshop-fun-programs";
+
+function deepCloneV168(o){try{return JSON.parse(JSON.stringify(o));}catch(e){return o;}}
+
+/* ---------- B5: loadStore null/손상 방어 ---------- */
+function loadStore(key,def){
+  try{
+    const raw=localStorage.getItem(key);
+    if(raw==null||raw==="")return def;
+    const v=JSON.parse(raw);
+    if(v===null||v===undefined)return def;
+    if(Array.isArray(def)){
+      if(!Array.isArray(v))return def;
+      return v.filter(x=>x!==null&&x!==undefined);
+    }
+    if(def&&typeof def==="object"&&(typeof v!=="object"||Array.isArray(v)))return def;
+    return v;
+  }catch(e){return def;}
+}
+
+/* ---------- A2: 세이프가드 토글 (방송송출 + 제작 탭 공용) ---------- */
+function setSafeGuide(on,announce){
+  state.safeGuide=!!on;
+  try{localStorage.setItem("photoshop-safe-guide",on?"1":"0");}catch(e){}
+  const b=$("btnSafeGuide"),c=$("safeGuideChk"),st=$("safeGuideState");
+  if(b){b.classList.toggle("on",!!on);b.setAttribute("aria-pressed",on?"true":"false");}
+  if(st)st.textContent=on?"ON":"OFF";
+  if(c)c.checked=!!on;
+  for(const [bid,sid] of [["btnProdSafeNews","prodSafeStateNews"],["btnProdSafeFun","prodSafeStateFun"]]){
+    const pb=$(bid),ps=$(sid);
+    if(pb){pb.classList.toggle("on",!!on);pb.setAttribute("aria-pressed",on?"true":"false");}
+    if(ps)ps.textContent=on?"ON":"OFF";
+  }
+  if(announce)toast(on?"🛡️ 방송 세이프가드 ON — Action Safe 90% · Title Safe 80% (송출·저장에는 안 찍힘)":"🛡️ 방송 세이프가드 OFF");
+  if(typeof drawAll==="function")drawAll();
+  if(typeof drawCgPvw==="function"&&$("page-broadcast")&&$("page-broadcast").classList.contains("on"))drawCgPvw(true);
+}
+
+/* ---------- A3: 회전을 고려한 요소 히트 테스트 ---------- */
+function elementAt(els,qx,qy){
+  if(!Array.isArray(els))return null;
+  for(let i=els.length-1;i>=0;i--){
+    const e=els[i];if(!e)continue;
+    const ex=+e.x||0,ey=+e.y||0,ew=Math.max(4,+e.w||4),eh=Math.max(4,+e.h||4);
+    const rot=(+e.rotate||0)*Math.PI/180;
+    if(rot){
+      const cx=ex+ew/2,cy=ey+eh/2,dx=qx-cx,dy=qy-cy;
+      const rx=dx*Math.cos(-rot)-dy*Math.sin(-rot),ry=dx*Math.sin(-rot)+dy*Math.cos(-rot);
+      if(Math.abs(rx)<=ew/2&&Math.abs(ry)<=eh/2)return e;
+    }else if(qx>=ex&&qx<=ex+ew&&qy>=ey&&qy<=ey+eh)return e;
+  }
+  return null;
+}
+
+/* ---------- v1.6.8 제작 목록 (뉴스/예능) — 방송송출 목록(state.scenes)과 분리 ---------- */
+(function initV168WorkLists(){
+  const n=loadStore(V168_WORK_KEYS.news,null);
+  const f=loadStore(V168_WORK_KEYS.fun,null);
+  state.newsWorkList=Array.isArray(n)?n.filter(x=>x&&typeof x==="object"&&(x.type==="news"||x.type==="scroll")).slice(0,SCENE_MAX):null;
+  state.funWorkList=Array.isArray(f)?f.filter(x=>x&&typeof x==="object"&&x.type==="fun").slice(0,SCENE_MAX):null;
+  if(state.newsWorkList===null){
+    state.newsWorkList=state.scenes.filter(s=>s&&s.type==="news").map(s=>{const c=deepCloneV168(s);c.id=newSceneId();return c;});
+    saveStore(V168_WORK_KEYS.news,state.newsWorkList);
+  }
+  if(state.funWorkList===null){
+    state.funWorkList=state.scenes.filter(s=>s&&s.type==="fun").map(s=>{const c=deepCloneV168(s);c.id=newSceneId();return c;});
+    saveStore(V168_WORK_KEYS.fun,state.funWorkList);
+  }
+  state.newsWorkList.forEach(s=>{if(!Array.isArray(s.elements))s.elements=[];});
+  state.funWorkList.forEach(s=>{if(!Array.isArray(s.elements))s.elements=[];});
+  state.workEditing=null;
+  state.cutClipboard=state.cutClipboard||state.clipImg||"";
+  state.cutClipboardName=state.cutClipboardName||"";
+})();
+
+function workListOf(kind){return kind==="fun"?(state.funWorkList||[]):(state.newsWorkList||[]);}
+function workScene(kind,index){return workListOf(kind)[index]||null;}
+function saveWorkList(kind){return saveStore(V168_WORK_KEYS[kind],workListOf(kind));}
+function kindLabelV168(kind){return kind==="fun"?"🎉 예능":"📰 뉴스";}
+
+/* 편집기 대상 장면: 제작 항목(workEditing) → 방송송출 장면(prodEditing/editingScene) 순 */
+function designScene(type){
+  const we=state.workEditing;
+  if(we&&we.kind===type){const item=workScene(type,we.index);if(item)return item;}
+  const pe=state.prodEditing;
+  if(pe&&state.scenes[pe.index]&&state.scenes[pe.index].type===type)return state.scenes[pe.index];
+  const ei=state.editingScene;
+  if(ei>=0&&state.scenes[ei]&&state.scenes[ei].type===type)return state.scenes[ei];
+  return null;
+}
+function persistScenes(){
+  saveStore("photoshop-scenes",state.scenes);
+  const we=state.workEditing;
+  if(we&&we.kind)saveWorkList(we.kind);
+}
+
+let _workListRefreshTimer=null;
+function scheduleWorkListRefresh(kind){
+  clearTimeout(_workListRefreshTimer);
+  _workListRefreshTimer=setTimeout(()=>{try{renderWorkList(kind);updateProdEditUI();}catch(e){}},220);
+}
+function renderWorkList(kind){
+  const box=$(kind==="news"?"newsWorkList":"funWorkList");if(!box)return;
+  const list=workListOf(kind);
+  const cnt=$(kind==="news"?"newsListCount":"funListCount");if(cnt)cnt.textContent=list.length+"장";
+  box.innerHTML="";
+  if(!list.length){
+    const e=document.createElement("p");e.className="hint work-list-empty";e.style.cssText="display:block;margin:4px 0;font-size:12px";
+    e.textContent="아직 제작 항목이 없습니다. 템플릿을 고르고 [새 페이지로 목록 추가]를 누르거나 [＋ 프로그램 추가]로 만드세요.";
+    box.appendChild(e);return;
+  }
+  list.forEach((scene,i)=>{
+    const row=document.createElement("div");
+    const on=state.workEditing&&state.workEditing.kind===kind&&state.workEditing.index===i;
+    row.className="prow draggable"+(on?" on":"");
+    row.draggable=true;
+    row.dataset.i=i;row.dataset.workKind=kind;
+    row.title=(i+1)+"번 · "+sceneTitle(scene)+" — 누르면 이 편집기로 불러옵니다 · 끌어 순서 변경 · 오른쪽 버튼 메뉴 · [📡 방송송출 목록으로 보내기]로 송출";
+    const num=document.createElement("b");num.textContent=String(i+1).padStart(3,"0");
+    const title=document.createElement("span");title.className="ptitle";title.textContent=sceneTitle(scene);
+    const kb=document.createElement("span");kb.className="pkind";kb.textContent=(scene.type==="scroll"?"스크롤":sceneKindName(scene));
+    row.append(num,title,kb);
+    row.addEventListener("click",()=>loadWorkItem(kind,i));
+    box.appendChild(row);
+  });
+  const onRow=box.querySelector(".prow.on");if(onRow)try{onRow.scrollIntoView({block:"nearest"});}catch(e){}
+}
+function renderProdLists(){
+  renderWorkList("news");renderWorkList("fun");
+  const box=$("scrollSceneList");
+  if(box){
+    box.innerHTML="";
+    const cnt=$("scrollListCount");if(cnt)cnt.textContent=state.scenes.length+"장";
+    if(!state.scenes.length){
+      const e=document.createElement("p");e.className="hint";e.style.cssText="display:block;margin:4px 0;font-size:12px";
+      e.textContent="아직 페이지가 없습니다. 템플릿을 고르고 [새 페이지로 목록 추가]를 누르세요.";
+      box.appendChild(e);
+    }else{
+      state.scenes.forEach((scene,i)=>{
+        const row=document.createElement("div");
+        const on=state.prodEditing&&state.prodEditing.index===i;
+        row.className="prow draggable"+(on?" on":"");
+        row.draggable=true;row.dataset.i=i;
+        row.title=(i+1)+"번 · "+sceneTitle(scene)+" — 누르면 이 편집기로 불러옵니다 · 끌어 순서 변경 · 오른쪽 버튼 메뉴";
+        const num=document.createElement("b");num.textContent=String(i+1).padStart(3,"0");
+        const title=document.createElement("span");title.className="ptitle";title.textContent=sceneTitle(scene);
+        const kb=document.createElement("span");kb.className="pkind";kb.textContent=sceneKindName(scene);
+        row.append(num,title,kb);
+        row.addEventListener("click",()=>loadSceneIntoProd(i));
+        box.appendChild(row);
+      });
+    }
+  }
+  updateProdEditUI();
+}
+function updateProdEditUI(){
+  for(const kind of ["news","fun"]){
+    const we=state.workEditing&&state.workEditing.kind===kind;
+    const item=we?workScene(kind,state.workEditing.index):null;
+    const pe=state.prodEditing&&state.scenes[state.prodEditing.index]&&state.scenes[state.prodEditing.index].type===kind?state.prodEditing:null;
+    const sc=pe?state.scenes[pe.index]:null;
+    const st=$(kind==="news"?"newsProdStatus":"funProdStatus");
+    const b=$(kind==="news"?"btnNewsUpdate":"btnFunUpdate");
+    if(st)st.textContent=item?((state.workEditing.index+1)+"번 제작 항목 편집 중 · "+sceneTitle(item)):(sc?((pe.index+1)+"번 방송송출 항목 편집 중 · "+sceneTitle(sc)):"제작 목록에서 편집할 항목을 누르세요");
+    if(b)b.disabled=!(item||sc);
+  }
+  const pe=state.prodEditing;const scene=pe?state.scenes[pe.index]:null;
+  const s=$("scrollProdStatus"),b=$("btnScrollUpdate");
+  if(s)s.textContent=scene?((pe.index+1)+"번 항목 편집 중 · "+sceneTitle(scene)):"목록에서 편집할 페이지를 누르세요";
+  if(b)b.disabled=!scene;
+}
+function loadWorkItem(kind,i,quiet){
+  const list=workListOf(kind),item=list[i];
+  if(!item){toast("불러올 제작 항목이 없습니다");return null;}
+  if(item.type==="scroll"){
+    // 스크롤 초안은 스크롤 탭에서 편집
+    state.workEditing={kind,index:i};state.editingScene=-1;state.prodEditing=null;state.quickLoaded=-1;
+    if(!$("page-scroll").classList.contains("on"))openPage("scroll");
+    applyScene(item);
+    state.scrollTpl=item.tpl||"scroll_lower";
+    if(typeof prodScrollFill==="function")prodScrollFill(Object.assign(scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl)),item.fields||{}));
+    if(typeof markScrollTplButtons==="function")markScrollTplButtons(state.scrollTpl);
+    if(typeof drawScrollPreview==="function")drawScrollPreview();
+    renderProdLists();
+    if(quiet!==true)toast((i+1)+"번 스크롤 제작 항목을 불러왔습니다 — 고친 뒤 [↻ 목록 항목 수정 저장]");
+    return item;
+  }
+  state.editingScene=-1;state.prodEditing=null;state.quickLoaded=-1;
+  state.workEditing={kind,index:i};
+  if(!Array.isArray(item.elements))item.elements=[];
+  if(!item.spans||typeof item.spans!=="object")item.spans={};
+  applyScene(item);
+  if(!item.elements.some(e=>e&&e.id===state.selEl))state.selEl=null;
+  if(!$("page-"+kind).classList.contains("on"))openPage(kind);
+  if(typeof syncProdValLabels==="function")syncProdValLabels();
+  if(typeof markShapePreset==="function")markShapePreset();
+  if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();
+  if(typeof updateNewsLogoPreview==="function")updateNewsLogoPreview();
+  if(typeof syncElementInspector==="function")syncElementInspector(kind);
+  if(typeof redrawForType==="function")redrawForType(kind);else if(kind==="fun")drawFun();else drawNews();
+  if(typeof drawCgPvw==="function")drawCgPvw(true);
+  renderProdLists();
+  if(quiet!==true)toast((i+1)+"번 제작 항목을 편집기로 불러왔습니다 — 고친 뒤 [↻ 목록 항목 수정 저장] 또는 [📡 방송송출 목록으로 보내기]");
+  return item;
+}
+/* 작업창에서 입력할 때마다 제작 항목 자동 저장 */
+document.addEventListener("input",e=>{
+  if(state.applyingScene)return;
+  const we=state.workEditing;if(!we)return;
+  const item=workScene(we.kind,we.index);if(!item)return;
+  const type=we.kind;
+  if(item.type==="scroll"){
+    if(e.target&&SCENE_DEFS.scroll.fields.includes(e.target.id)){
+      const snap={type:"scroll",tpl:state.scrollTpl||"scroll_lower",
+        fields:Object.assign({},scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl||"scroll_lower")),collectProdScrollFields(),collectProdScrollStyle())};
+      snap.id=item.id;item.fields=snap.fields;item.tpl=snap.tpl;saveWorkList(we.kind);scheduleWorkListRefresh(we.kind);
+    }
+    return;
+  }
+  if(e.target&&SCENE_DEFS[type]&&SCENE_DEFS[type].fields.includes(e.target.id)){
+    const prev=item;
+    const snap=snapshotScene(type);
+    snap.id=prev.id||newSceneId();
+    if(prev.layout)snap.layout=prev.layout;
+    if(prev.cue)snap.cue=prev.cue;
+    if(Array.isArray(prev.elements))snap.elements=prev.elements;
+    if(prev.spans&&typeof prev.spans==="object")snap.spans=prev.spans;
+    snap.savedAt=Date.now();
+    workListOf(type)[we.index]=snap;
+    saveWorkList(type);
+    scheduleWorkListRefresh(type);
+  }
+});
+
+function addWorkItem(kind){
+  kind=kind==="fun"?"fun":"news";
+  const list=workListOf(kind);
+  if(list.length>=SCENE_MAX){toast("제작 목록을 더 추가할 수 없습니다");return null;}
+  const snap=snapshotScene(kind,{includeDraft:true});
+  snap.id=newSceneId();
+  if(kind==="fun"&&!snap.tpl)snap.tpl=state.funTpl||"runningman";
+  if(kind==="news"&&!snap.tpl)snap.tpl=state.newsTpl||"lower";
+  if(!Array.isArray(snap.elements))snap.elements=deepCloneV168(currentElements(kind)||[]);
+  if(!snap.spans||typeof snap.spans!=="object")snap.spans={};
+  snap.savedAt=Date.now();
+  list.push(snap);
+  saveWorkList(kind);
+  state.workEditing={kind,index:list.length-1};
+  state.editingScene=-1;state.prodEditing=null;state.quickLoaded=-1;state.selEl=null;
+  renderProdLists();
+  if(typeof redrawForType==="function")redrawForType(kind);else if(kind==="fun")drawFun();else drawNews();
+  if(typeof drawCgPvw==="function")drawCgPvw(true);
+  if(typeof syncElementInspector==="function")syncElementInspector(kind);
+  toast(kindLabelV168(kind)+" 제작 목록에 추가했습니다 — [📡 방송송출 목록으로 보내기]로 송출 목록에 보냅니다");
+  return snap;
+}
+function addBlankWorkItem(kind){
+  kind=kind==="fun"?"fun":"news";
+  const list=workListOf(kind);
+  if(list.length>=SCENE_MAX){toast("제작 목록을 더 추가할 수 없습니다");return null;}
+  let fields;
+  if(kind==="news")fields=Object.assign({},NEWS_DEFAULTS,{nLabel:"",nTitle:"",nSub:"",nName:"",nRole:"",nTrans:true,nPhoto:false});
+  else fields=Object.assign({},FUN_DEFAULTS,{fText:"",fPhoto:false});
+  const scene={id:newSceneId(),type:kind,tpl:kind==="news"?"blank":(state.funTpl||"runningman"),fields,elements:[],spans:{}};
+  list.push(scene);
+  saveWorkList(kind);
+  loadWorkItem(kind,list.length-1,true);
+  toast("📄 빈 페이지를 "+kindLabelV168(kind)+" 제작 목록 "+(list.length)+"번으로 추가했습니다 — [＋ 텍스트/사각형/이미지]로 꾸미세요");
+  return scene;
+}
+function updateProdScene(){
+  const we=state.workEditing;
+  if(we&&workScene(we.kind,we.index)){
+    const kind=we.kind,list=workListOf(kind),i=we.index,prev=list[i];
+    let snap;
+    if(prev.type==="scroll"){
+      snap={type:"scroll",tpl:state.scrollTpl||"scroll_lower",
+        fields:Object.assign({},scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl||"scroll_lower")),collectProdScrollFields(),collectProdScrollStyle())};
+    }else{
+      snap=snapshotScene(kind);
+      snap.elements=deepCloneV168(currentElements(kind));
+    }
+    snap.id=prev.id||newSceneId();
+    if(prev.layout)snap.layout=prev.layout;
+    if(prev.cue)snap.cue=prev.cue;
+    if(prev.spans&&typeof prev.spans==="object")snap.spans=prev.spans;
+    snap.savedAt=Date.now();
+    list[i]=snap;saveWorkList(kind);
+    renderProdLists();
+    if(prev.type==="scroll"){
+      if(typeof drawScrollPreview==="function")drawScrollPreview();
+    }else{
+      if(typeof markShapePreset==="function")markShapePreset();
+      if(typeof redrawForType==="function")redrawForType(kind);else if(kind==="fun")drawFun();else drawNews();
+    }
+    if(typeof drawCgPvw==="function")drawCgPvw(true);
+    toast((i+1)+"번 제작 항목을 수정 저장했습니다 — "+sceneTitle(snap));
+    return;
+  }
+  const pe=state.prodEditing;
+  if(!pe||!state.scenes[pe.index]){toast("먼저 왼쪽 제작 목록에서 편집할 항목을 누르세요");return;}
+  const i=pe.index,prev=state.scenes[i],type=pe.type;
+  let snap;
+  if(type==="scroll")snap={type:"scroll",tpl:state.scrollTpl||"scroll_lower",
+    fields:Object.assign({},scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl||"scroll_lower")),collectProdScrollFields(),collectProdScrollStyle())};
+  else snap=snapshotScene(type);
+  snap.id=prev.id||newSceneId();
+  if(prev.layout)snap.layout=prev.layout;
+  if(prev.cue)snap.cue=prev.cue;
+  if(prev.spans&&typeof prev.spans==="object")snap.spans=prev.spans;
+  if(type==="news"||type==="fun"||type==="thumb")snap.elements=deepCloneV168(currentElements(type));
+  state.scenes[i]=snap;persistScenes();renderScenes();drawCgPvw(true);
+  toast((i+1)+"번 목록 항목을 수정 저장했습니다 — "+sceneTitle(snap));
+}
+
+function reorderWorkList(kind,from,to){
+  const list=workListOf(kind);
+  if(from<0||to<0||from>=list.length||to>=list.length||from===to)return;
+  const [it]=list.splice(from,1);
+  list.splice(to,0,it);
+  if(state.workEditing&&state.workEditing.kind===kind){
+    let idx=state.workEditing.index;
+    if(idx===from)idx=to;
+    else if(from<idx&&idx<=to)idx--;
+    else if(to<=idx&&idx<from)idx++;
+    state.workEditing.index=Math.max(0,Math.min(list.length-1,idx));
+  }
+  saveWorkList(kind);
+  renderProdLists();
+  toast(kindLabelV168(kind)+" 제작 목록 순서를 옮겼습니다 ("+(to+1)+"번)");
+}
+function sendWorkToBroadcast(kind,all){
+  const list=workListOf(kind);
+  if(!list.length){toast("보낼 제작 항목이 없습니다");return 0;}
+  let indices;
+  if(all)indices=list.map((_,i)=>i);
+  else if(state.workEditing&&state.workEditing.kind===kind&&list[state.workEditing.index])indices=[state.workEditing.index];
+  else indices=list.map((_,i)=>i);
+  const room=SCENE_MAX-state.scenes.length;
+  if(room<=0){toast("방송송출 목록이 가득 찼습니다");return 0;}
+  const picked=indices.slice(0,room);
+  const first=state.scenes.length;
+  for(const i of picked){
+    const c=deepCloneV168(list[i]);
+    c.id=newSceneId();
+    if(Array.isArray(c.elements))c.elements.forEach(e=>{if(e)e.id=newElementId();});
+    state.scenes.push(c);
+  }
+  ensureSceneIds(state.scenes);
+  setCgCursor(first);setCgPreview(first);
+  persistScenes();renderScenes();renderProdLists();drawCgPvw(true);
+  toast("📡 "+(kind==="fun"?"예능":"뉴스")+" 제작 항목 "+picked.length+"장을 방송송출 목록 "+(first+1)+"번부터 추가했습니다");
+  return picked.length;
+}
+function appendWorkScenes(kind,scenes,append){
+  const list=workListOf(kind);
+  const clean=scenes.filter(s=>s&&SCENE_DEFS[s.type]).map(s=>{const c=deepCloneV168(s);c.id=newSceneId();if(!Array.isArray(c.elements))c.elements=[];if(!c.spans||typeof c.spans!=="object")c.spans={};return c;});
+  if(append){
+    const room=Math.max(0,SCENE_MAX-list.length);
+    const add=clean.slice(0,room);
+    list.push(...add);
+    saveWorkList(kind);
+    renderProdLists();
+    return add.length;
+  }
+  state[unitKey(kind)]=clean.slice(0,SCENE_MAX);
+  state.workEditing=null;state.selEl=null;
+  saveWorkList(kind);
+  renderProdLists();
+  return clean.length;
+}
+function unitKey(kind){return kind==="fun"?"funWorkList":"newsWorkList";}
+function workListFileName(kind){
+  const d=new Date(),p=n=>String(n).padStart(2,"0");
+  return "LiveCG_"+(kind==="fun"?"예능":"뉴스")+"_제작목록_"+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"_"+p(d.getHours())+p(d.getMinutes())+".json";
+}
+function saveWorkListFile(kind){
+  const list=workListOf(kind);
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.8",
+    savedAt:new Date().toISOString(),scenes:deepCloneV168(list)};
+  download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),workListFileName(kind));
+  toast("💾 "+kindLabelV168(kind)+" 제작 목록 "+list.length+"장을 저장했습니다 — 방송송출 탭 [📂 목록 불러오기]로도 그대로 불러올 수 있습니다");
+}
+function parseWorkListJson(kind,data){
+  const parsed=validateSceneData(data,SCENE_MAX);
+  if(!parsed.ok)return parsed;
+  const rawScenes=Array.isArray(data)?data:(data&&Array.isArray(data.scenes)?data.scenes:[]);
+  const wanted=parsed.scenes.filter(s=>kind==="fun"?s.type==="fun":(s.type==="news"||s.type==="scroll"));
+  if(kind==="fun"){
+    for(const s of wanted){
+      if(FUN_TEMPLATES.some(t=>t.id===s.tpl))continue;
+      const hit=rawScenes.find(r=>r&&r.type==="fun"&&r.tpl&&funProgramById(r.tpl)&&String((r.fields||{}).fText||"")===String(s.fields.fText||""));
+      if(hit)s.tpl=hit.tpl;
+    }
+  }
+  return {ok:wanted.length>0,scenes:wanted,skipped:parsed.skipped+(parsed.scenes.length-wanted.length),
+    error:wanted.length?"":"이 파일에는 "+(kind==="fun"?"예능":"뉴스")+" 항목이 없습니다"};
+}
+async function loadWorkListFile(kind,file){
+  try{
+    if(file.size>SCENE_LIST_MAX_BYTES)throw new Error("파일이 너무 큽니다 (최대 20MB)");
+    const text=await file.text();
+    if(!text||!text.trim())throw new Error("빈 파일입니다");
+    let data;try{data=JSON.parse(text);}catch(e){throw new Error("JSON을 읽지 못했습니다 — 목록 파일이 아닙니다");}
+    const parsed=parseWorkListJson(kind,data);
+    if(!parsed.ok)throw new Error(parsed.error||"불러올 항목이 없습니다");
+    const n=parsed.scenes.length;
+    const list=workListOf(kind);
+    if(!list.length){appendWorkScenes(kind,parsed.scenes,false);toast("📂 "+n+"장을 "+kindLabelV168(kind)+" 제작 목록에 불러왔습니다");return;}
+    const append=await appModalConfirm({title:"제작 목록 불러오기",message:"'"+file.name+"' · "+n+"장을 현재 제작 목록("+list.length+"장)에 이어 붙일까요?\n[취소]를 누르면 덮어쓸지 다시 묻습니다.",okText:"이어 붙이기",cancelText:"취소"});
+    if(append){const added=appendWorkScenes(kind,parsed.scenes,true);toast("📂 "+added+"장을 제작 목록에 이어 붙였습니다");return;}
+    const over=await appModalConfirm({title:"제작 목록 덮어쓰기",message:"현재 "+kindLabelV168(kind)+" 제작 목록 "+list.length+"장을 지우고 "+n+"장으로 바꿀까요?",okText:"덮어쓰기",danger:true});
+    if(!over){toast("제작 목록 불러오기를 취소했습니다");return;}
+    appendWorkScenes(kind,parsed.scenes,false);toast("📂 제작 목록을 "+n+"장으로 덮어썼습니다");
+  }catch(err){toast("제작 목록 불러오기 실패: "+err.message);}
+}
+async function exportWorkPngZip(kind){
+  const list=workListOf(kind);
+  if(!list.length){toast("내보낼 제작 항목이 없습니다");return;}
+  const keep=Object.assign(snapshotAll(),{editing:state.editingScene,prod:state.prodEditing,work:state.workEditing,sel:state.selEl});
+  const files=[];
+  try{
+    for(let i=0;i<list.length;i++){
+      const scene=list[i];
+      const c=renderSceneFinal(scene,null);
+      const blob=await canvasBlob(c,"png");
+      files.push({name:String(i+1).padStart(3,"0")+"_"+safeFileName(sceneTitle(scene))+".png",
+        data:new Uint8Array(await blob.arrayBuffer())});
+    }
+    download(makeZip(files),"LiveCG_"+(kind==="fun"?"예능":"뉴스")+"_제작목록_전체PNG_"+list.length+"장.zip");
+    toast("🖼 "+kindLabelV168(kind)+" 제작 목록 전체 PNG "+files.length+"장을 ZIP으로 내보냈습니다");
+  }catch(err){toast("제작 목록 PNG 내보내기 실패: "+err.message);}
+  finally{
+    try{applyScene(keep.news);applyScene(keep.fun);applyScene(keep.thumb);applyScene(keep.scroll);}catch(e){}
+    state.editingScene=keep.editing;state.prodEditing=keep.prod;state.workEditing=keep.work;state.selEl=keep.sel;
+    drawAll();renderScenes();renderProdLists();drawCgPvw(true);
+  }
+}
+
+/* 제작 목록 우클릭 메뉴 */
+(function wireWorkListContextMenuV168(){
+  let menu=null;
+  function ensureMenu(){if(menu)return menu;menu=document.createElement("div");menu.id="psWorkContextMenu";menu.setAttribute("role","menu");document.body.appendChild(menu);return menu;}
+  function hide(){if(menu)menu.classList.remove("on");}
+  document.addEventListener("contextmenu",e=>{
+    const row=e.target.closest&&e.target.closest("#newsWorkList .prow, #funWorkList .prow");
+    if(!row)return;
+    e.preventDefault();
+    const zone=row.closest("#newsWorkList, #funWorkList");
+    const kind=zone&&zone.id==="funWorkList"?"fun":"news";
+    const i=+row.dataset.i;const list=workListOf(kind);const item=list[i];
+    if(!item)return;
+    const m=ensureMenu();m.innerHTML="";
+    const add=(icon,label,fn,danger)=>{
+      const b=document.createElement("button");b.type="button";b.setAttribute("role","menuitem");
+      if(danger)b.className="danger";
+      const ic=document.createElement("span");ic.textContent=icon;
+      const lb=document.createElement("span");lb.textContent=label;
+      b.append(ic,lb);
+      b.addEventListener("click",ev=>{ev.stopPropagation();hide();fn();});
+      m.appendChild(b);
+    };
+    add("✏","제작 목록에서 편집",()=>loadWorkItem(kind,i));
+    add("📡","방송송출 목록으로 보내기",()=>{state.workEditing={kind,index:i};sendWorkToBroadcast(kind,false);});
+    add("⧉","제작 항목 복제",()=>{const c=deepCloneV168(item);c.id=newSceneId();list.splice(i+1,0,c);saveWorkList(kind);renderProdLists();toast("제작 항목을 복제했습니다");});
+    add("🗑","제작 항목 삭제",()=>{const removed=list.splice(i,1)[0];if(state.workEditing&&state.workEditing.kind===kind&&state.workEditing.index===i){state.workEditing=null;state.selEl=null;}saveWorkList(kind);renderProdLists();toast("제작 항목을 삭제했습니다"+(removed?" — "+sceneTitle(removed):""));},true);
+    m.classList.add("on");m.style.left="0px";m.style.top="0px";
+    const r=m.getBoundingClientRect(),vw=innerWidth,vh=innerHeight;
+    let px=e.clientX,py=e.clientY;
+    if(px+r.width>vw-8)px=Math.max(8,vw-r.width-8);
+    if(py+r.height>vh-8)py=Math.max(8,vh-r.height-8);
+    m.style.left=px+"px";m.style.top=py+"px";
+  });
+  document.addEventListener("click",e=>{if(menu&&menu.classList.contains("on")&&!e.target.closest("#psWorkContextMenu"))hide();});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape")hide();});
+  window.addEventListener("resize",hide);
+})();
+
+/* 제작 목록 드래그 순서 변경 */
+let workDragInfoV168=null;
+(function wireWorkListDragV168(){
+  const ROW="#newsWorkList .prow, #funWorkList .prow";
+  const ZONE="#newsWorkList, #funWorkList";
+  document.addEventListener("dragstart",e=>{
+    const row=e.target.closest&&e.target.closest(ROW);if(!row)return;
+    const zone=row.closest(ZONE);if(!zone)return;
+    workDragInfoV168={row,zone};
+    try{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",row.dataset.i||"");}catch(err){}
+    row.classList.add("dragging");
+  });
+  document.addEventListener("dragover",e=>{
+    if(!workDragInfoV168)return;
+    const over=e.target.closest&&e.target.closest(ROW);if(!over||over.closest(ZONE)!==workDragInfoV168.zone)return;
+    e.preventDefault();try{e.dataTransfer.dropEffect="move";}catch(err){}
+    document.querySelectorAll(".drag-insert-before,.drag-insert-after").forEach(el=>{if(el!==over)el.classList.remove("drag-insert-before","drag-insert-after");});
+    const r=over.getBoundingClientRect();const after=+e.clientY>r.top+r.height/2;
+    over.classList.toggle("drag-insert-after",after);over.classList.toggle("drag-insert-before",!after);
+  });
+  document.addEventListener("drop",e=>{
+    if(!workDragInfoV168)return;
+    const over=e.target.closest&&e.target.closest(ROW);
+    if(!over||over.closest(ZONE)!==workDragInfoV168.zone){workDragInfoV168=null;clearListDragMarks();return;}
+    e.preventDefault();
+    const r=over.getBoundingClientRect();const after=+e.clientY>r.top+r.height/2;
+    const info=workDragInfoV168;workDragInfoV168=null;
+    const kind=info.zone.id==="funWorkList"?"fun":"news";
+    const from=+info.row.dataset.i,tj=+over.dataset.i;
+    clearListDragMarks();
+    if(!isFinite(from)||!isFinite(tj)||from===tj)return;
+    const to=after?(from<tj?tj:tj+1):(from<tj?tj-1:tj);
+    if(to!==from)reorderWorkList(kind,from,to);
+  });
+  document.addEventListener("dragend",()=>{clearListDragMarks();workDragInfoV168=null;});
+})();
+
+/* ---------- A1: 누끼 복사/붙여넣기 (state.cutClipboard + 브라우저 클립보드) ---------- */
+async function copyCutImageToClipboard(){
+  const src=state.work||state.img;
+  if(!src){toast("복사할 누끼 이미지가 없습니다 — 누끼·변환 탭에서 사진을 열고 AI 자동 누끼를 먼저 실행하세요");return false;}
+  const url=canvasToDataUrl(src);
+  state.clipImg=url;
+  state.cutClipboard=url;
+  state.cutClipboardName=String(state.name||"누끼").replace(/\.[^.]+$/,"");
+  try{
+    if(navigator.clipboard&&window.ClipboardItem){
+      const blob=await (await fetch(url)).blob();
+      await navigator.clipboard.write([new ClipboardItem({"image/png":blob})]);
+      toast("📋 누끼를 복사했습니다 — 뉴스자막·예능자막·썸네일에서 Ctrl+V 또는 [📋 누끼 붙여넣기]");
+      return true;
+    }
+  }catch(e){}
+  toast("📋 누끼를 복사했습니다 — 뉴스자막·예능자막·썸네일 작업창에서 Ctrl+V 또는 [📋 누끼 붙여넣기]로 붙여넣으세요");
+  return true;
+}
+function pasteCutToType(type,announce){
+  const url=state.cutClipboard||state.clipImg||"";
+  if(!url){toast("복사해 둔 누끼가 없습니다 — 누끼·변환 탭에서 [📋 누끼 복사]를 먼저 누르세요");return;}
+  if(type==="thumb"){
+    if(!$("page-thumb").classList.contains("on"))openPage("thumb");
+    addThumbCutout(url,false).then(el=>{if(el&&announce!==false)toast("📋 누끼를 썸네일 스티커로 붙여넣었습니다 — 끌어서 이동·모서리로 크기 조절");});
+    return;
+  }
+  type=type==="fun"?"fun":"news";
+  if(!$("page-"+type).classList.contains("on"))openPage(type);
+  addImageElementToType(type,url,false).then(el=>{
+    if(el&&announce!==false)toast("📋 누끼를 "+(type==="fun"?"예능자막":"뉴스자막")+" 작업창에 이미지 요소로 붙여넣었습니다 — 끌어서 이동·모서리로 크기·회전(°) 조절");
+  });
+}
+/* Ctrl+V: state.cutClipboard 에 누끼가 있으면 스크린샷 스타일 복제보다 우선해 누끼 이미지 요소로 붙여넣기 */
+window.addEventListener("keydown",e=>{
+  if(e.isComposing)return;
+  const tag=(e.target&&e.target.tagName||"").toLowerCase();
+  const editable=["input","textarea","select"].includes(tag)||(e.target&&e.target.isContentEditable);
+  if(editable)return;
+  if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey)return;
+  if((e.key||"").toLowerCase()!=="v")return;
+  const page=activePage();
+  if(state.cutClipboard&&(page==="news"||page==="fun"||page==="thumb")){
+    e.preventDefault();e.stopImmediatePropagation();
+    pasteCutToType(page,true);
+  }
+},true);
+document.addEventListener("paste",e=>{
+  const tag=(e.target&&e.target.tagName||"").toLowerCase();
+  const editable=["input","textarea","select"].includes(tag)||(e.target&&e.target.isContentEditable);
+  if(editable)return;
+  const page=activePage();
+  if(state.cutClipboard&&(page==="news"||page==="fun"||page==="thumb")){
+    e.preventDefault();e.stopImmediatePropagation();
+    pasteCutToType(page,true);
+  }
+},true);
+/* 누끼 작업 캔버스에서 이미지 요소를 만들 때 — 방송송출 목록 대신 제작 목록에 초안을 만든다 */
+function ensureDesignScene(type){
+  type=type==="fun"?"fun":"news";
+  let sc=designScene(type);
+  if(sc)return sc;
+  const list=workListOf(type);
+  if(list.length>=SCENE_MAX)return null;
+  let fields;
+  if(type==="news")fields=Object.assign({},NEWS_DEFAULTS,{nLabel:$("nLabel")?$("nLabel").value:"",nTitle:$("nTitle")?$("nTitle").value:"",nSub:$("nSub")?$("nSub").value:"",nName:$("nName")?$("nName").value:"",nRole:$("nRole")?$("nRole").value:""});
+  else fields=Object.assign({},FUN_DEFAULTS,{fText:$("fText")?$("fText").value:""});
+  const scene={id:newSceneId(),type,tpl:type==="news"?(state.newsTpl||"lower"):(state.funTpl||"runningman"),fields,elements:[],spans:{}};
+  list.push(scene);
+  saveWorkList(type);
+  const i=list.length-1;
+  state.editingScene=-1;state.quickLoaded=-1;state.prodEditing=null;state.workEditing={kind:type,index:i};state.selEl=null;
+  renderProdLists();
+  return scene;
+}
+
+/* ---------- A3: 예능 바 모양 빠른 추가 · 이모티콘 팔레트 ---------- */
+function addFunBarPreset(shape){
+  let el=null;
+  if(shape==="pill")el=addDesignElement("fun","rect",{x:400,y:790,w:1120,h:140,text:"",bg:"#111111",bgAlpha:0.88,radius:70,borderColor:"#ffe600",borderW:5,shadow:true,rotate:0,opacity:1});
+  else if(shape==="ribbon")el=addDesignElement("fun","rect",{x:360,y:770,w:1200,h:132,text:"",bg:"#ff3b30",bgAlpha:0.95,radius:10,borderColor:"#ffffff",borderW:3,shadow:true,rotate:-4,opacity:1});
+  else if(shape==="highlight")el=addDesignElement("fun","rect",{x:360,y:860,w:1200,h:48,text:"",bg:"#ffe600",bgAlpha:0.85,radius:8,borderColor:"#ffffff",borderW:0,shadow:false,rotate:0,opacity:1});
+  else if(shape==="double"){
+    addDesignElement("fun","rect",{x:340,y:780,w:1240,h:120,text:"",bg:"#0d2658",bgAlpha:0.95,radius:18,borderColor:"#ffffff",borderW:0,shadow:true,rotate:0,opacity:1});
+    el=addDesignElement("fun","rect",{x:340,y:930,w:1240,h:36,text:"",bg:"#ffe600",bgAlpha:1,radius:8,borderColor:"#ffffff",borderW:0,shadow:false,rotate:0,opacity:1});
+  }
+  if(el){
+    const nm={pill:"둥근 알약 바",ribbon:"기울어진 리본(-4°)",highlight:"형광펜 밑줄 바",double:"2단 강조 바"}[shape]||"예능 바";
+    toast("🎀 "+nm+" 추가 — 길이(너비)·높이·색상·투명도·회전(°)을 아래 속성에서 조절하고 캔버스에서 끌어 이동하세요");
+  }
+  return el;
+}
+const FUN_EMOJIS_V168=["⚡","💢","💦","💖","✨","❓","❗","🔥","😂","👏","🎉","💣"];
+function addFunEmoji(em){
+  const list=currentElements("fun");
+  const off=(list.length%6)*24;
+  const el=addDesignElement("fun","text",{text:em,size:96,w:150,h:140,x:Math.min(1700,760+off),y:Math.min(860,360+off),
+    bg:"#000000",bgAlpha:0,radius:0,borderW:0,shadow:true,color:"#ffffff",align:"center",font:"Pretendard",bold:true,rotate:(list.length%3-1)*6});
+  if(el)toast("😆 이모티콘 "+em+" 추가 — 끌어 이동·모서리 크기·회전(°) 조절");
+  return el;
+}
+
+/* ---------- A3: 템플릿은 항상 깊은 복사로만 초안에 적용 (원본/다른 프리셋 오염 방지) ---------- */
+function applyCustomShapeToEditor(kind,sh){
+  if(!sh)return;
+  const copy=deepCloneV168(sh);
+  state.editingScene=-1;state.quickLoaded=-1;state.prodEditing=null;state.workEditing=null;
+  if(kind==="news"){
+    const tplOk=copy.baseTpl&&(NEWS_TEMPLATES.some(t=>t.id===copy.baseTpl)||copy.baseTpl==="blank")?copy.baseTpl:"lower";
+    state.newsTpl=tplOk;renderTplButtons("newsTpl",NEWS_TEMPLATES,state.newsTpl);
+    if($("nShape")&&[...$("nShape").options].some(o=>o.value===tplOk))$("nShape").value=tplOk;
+    applyFields(Object.assign({},NEWS_DEFAULTS,deepCloneV168(copy.fields||{})));
+    if(copy.fields&&copy.fields.nBg)loadBgImage(copy.fields.nBg);
+    if(typeof updateNewsLogoPreview==="function")updateNewsLogoPreview();
+  }else{
+    const tplOk=copy.baseTpl&&funProgramById(copy.baseTpl)?copy.baseTpl:(copy.baseTpl&&FUN_TEMPLATES.some(t=>t.id===copy.baseTpl)?copy.baseTpl:FUN_TEMPLATES[0].id);
+    state.funTpl=tplOk;renderTplButtons("funTpl",FUN_TEMPLATES,state.funTpl);renderFunPack(tplOk);
+    applyFields(Object.assign({},FUN_DEFAULTS,deepCloneV168(copy.fields||{})));
+  }
+  const els=deepCloneV168(copy.elements||[]).map(e=>{if(typeof newElementId==="function")e.id=newElementId();return e;});
+  const sc=designScene(kind);
+  if(sc){const arr=sceneEls(sc);arr.length=0;arr.push(...els);persistScenes();}
+  else{state.draftEls=state.draftEls||{};state.draftEls[kind]=els;}
+  if(typeof syncProdValLabels==="function")syncProdValLabels();
+  if(typeof markShapePreset==="function")markShapePreset();
+  if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();
+  if(kind==="news")drawNews();else drawFun();
+  drawCgPvw(true);scheduleThumbRefresh();
+  if(typeof syncElementInspector==="function")syncElementInspector(kind);
+}
+
+/* ---------- 예능 프로그램(세부 스타일) 추가·수정·삭제 + 기본값 복원 ---------- */
+function defaultFunPrograms(){
+  const out=[];
+  for(const id of Object.keys(FUN_PACKS)){
+    const p=deepCloneV168(FUN_PACKS[id]);
+    const t=FUN_TEMPLATES.find(x=>x.id===id);
+    p.base=p.base||(t?deepCloneV168(t):{id,name:p.name,fill:"#ffe600",line:"#111111",font:"Black Han Sans",size:150,stroke:18,rot:-3,bubble:false});
+    p.id=id; p.name=(t&&t.name)||p.name; p.builtin=true;
+    out.push(p);
+  }
+  return out;
+}
+function normalizeFunProgram(p){
+  p=deepCloneV168(p||{});
+  p.id=String(p.id||"fp"+Date.now().toString(36)+Math.random().toString(36).slice(2,5));
+  p.name=String(p.name||"프로그램").slice(0,60);
+  const t=FUN_TEMPLATES.find(x=>x.id===p.id);
+  p.base=Object.assign({},(t||FUN_TEMPLATES[0]),p.base||{});
+  p.cards=Array.isArray(p.cards)?p.cards.filter(c=>c&&c.id&&c.name).map(c=>({
+    id:String(c.id),name:String(c.name).slice(0,60),desc:String(c.desc||"").slice(0,120),
+    fields:deepCloneV168(c.fields||{}),elements:Array.isArray(c.elements)?deepCloneV168(c.elements):[]
+  })):[];
+  return p;
+}
+function ensureFunPrograms(){
+  if(!Array.isArray(state.funPrograms)||!state.funPrograms.length){
+    const saved=loadStore(V168_FUN_PROGRAMS_KEY,null);
+    let list=null;
+    if(Array.isArray(saved)&&saved.length)list=saved;
+    else if(saved&&typeof saved==="object"&&Array.isArray(saved.programs)&&saved.programs.length)list=saved.programs;
+    state.funPrograms=(list&&list.length)?list.map(normalizeFunProgram):defaultFunPrograms();
+  }
+  return state.funPrograms;
+}
+function saveFunPrograms(){return saveStore(V168_FUN_PROGRAMS_KEY,state.funPrograms||[]);}
+function funProgramById(id){return (state.funPrograms||[]).find(p=>p&&p.id===id)||null;}
+function syncFunProgramStyles(){
+  for(const p of ensureFunPrograms()){
+    if(!FUN_STYLES[p.id])FUN_STYLES[p.id]={fill:(p.base&&p.base.fill)||"#ffe600",line:(p.base&&p.base.line)||"#111111",bubble:!!(p.base&&p.base.bubble)};
+  }
+}
+function funPackFor(programId){
+  if(!Array.isArray(state.funPrograms)||!state.funPrograms.length){
+    if(FUN_PACKS[programId])return FUN_PACKS[programId];
+    const t=FUN_TEMPLATES.find(x=>x.id===programId);
+    return t?FUN_PACKS[t.id]||null:null;
+  }
+  const programs=state.funPrograms;
+  return programs.find(p=>p.id===programId)||programs.find(p=>p.id===state.funTpl)||programs[0]||null;
+}
+function funPackCardFields(pack,card){
+  const t=(pack&&pack.base)||FUN_TEMPLATES[0];
+  const base=Object.assign({},FUN_DEFAULTS,{fText:"",fFill:t.fill||"#ffe600",fLine:t.line||"#111111",fFont:t.font||"Black Han Sans",
+    fSize:String(t.size==null?150:t.size),fStroke:String(t.stroke==null?18:t.stroke),fRot:String(t.rot==null?-3:t.rot),
+    fBold:false,fItalic:false,fShadow:false,fSpacing:"0",fAlign:"center",fX:"50",fY:"78",fBg:"",fPhoto:false});
+  return Object.assign(base,deepCloneV168(card&&card.fields||{}));
+}
+function funPackCardScene(pack,card){
+  return {id:newSceneId(),type:"fun",tpl:pack.id,fields:funPackCardFields(pack,card),
+    elements:cloneElsWithIds(deepCloneV168(card&&card.elements||[])),spans:{}};
+}
+function renderFunProgramButtons(current){
+  const box=$("funTpl");if(!box)return;
+  const cur=current||state.funTpl;
+  const programs=Array.isArray(state.funPrograms)&&state.funPrograms.length?state.funPrograms:null;
+  const list=programs?programs.map(p=>({id:p.id,name:p.name})):FUN_TEMPLATES.map(t=>({id:t.id,name:t.name}));
+  box.dataset.tpl=cur;box.innerHTML="";
+  for(const t of list){
+    const b=document.createElement("button");b.type="button";b.dataset.tpl=t.id;b.textContent=t.name;
+    b.title=t.name+" — 누르면 이 프로그램의 세부 스타일 카드가 열립니다";
+    b.classList.toggle("on",t.id===cur);
+    box.appendChild(b);
+  }
+}
+function renderTplButtons(boxId,templates,current){
+  if(boxId==="funTpl"){renderFunProgramButtons(current);return;}
+  const box=$(boxId);if(!box)return;
+  if(box.dataset.tpl===current&&box.children.length===templates.length){
+    [...box.children].forEach(b=>b.classList.toggle("on",b.dataset.tpl===current));return;
+  }
+  box.dataset.tpl=current;box.innerHTML="";
+  for(const t of templates){
+    const b=document.createElement("button");b.type="button";b.dataset.tpl=t.id;b.textContent=t.name;
+    b.title=t.name+" — 누르면 이 자막 형태로 바로 바뀝니다";
+    b.classList.toggle("on",t.id===current);box.appendChild(b);
+  }
+}
+function applyFunProgramBase(pack){
+  const base=(pack&&pack.base)||{};
+  FUN_STYLES[pack.id]={fill:base.fill||"#ffe600",line:base.line||"#111111",bubble:!!base.bubble};
+  const set=(id,v)=>{const el=$(id);if(el)el.value=v;};
+  set("fFill",base.fill||"#ffe600");set("fLine",base.line||"#111111");set("fFont",base.font||"Black Han Sans");
+  set("fSize",base.size==null?150:base.size);set("fStroke",base.stroke==null?18:base.stroke);set("fRot",base.rot==null?-3:base.rot);
+  const bg=$("fBg");if(bg)bg.value="";
+}
+function selectFunProgram(id,opts){
+  const programs=ensureFunPrograms();
+  const pack=programs.find(p=>p.id===id)||programs.find(p=>p.id===state.funTpl)||programs[0];
+  if(!pack)return null;
+  state.editingScene=-1;state.prodEditing=null;state.workEditing=null;state.quickLoaded=-1;state.selEl=null;
+  state.funTpl=pack.id;state.funPackActive="";
+  applyFunProgramBase(pack);
+  state.draftEls=state.draftEls||{};state.draftEls.fun=[];
+  renderFunProgramButtons(pack.id);renderFunPack(pack.id);
+  if(typeof syncProdValLabels==="function")syncProdValLabels();
+  if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();
+  drawFun();
+  if(typeof drawCgPvw==="function"&&$("page-broadcast")&&$("page-broadcast").classList.contains("on"))drawCgPvw(true);
+  if(opts&&opts.focusPack){
+    const pb=$("funPackBox");if(pb&&pb.scrollIntoView)try{pb.scrollIntoView({block:"nearest"});}catch(err){}
+  }
+  return pack;
+}
+function applyFunTemplate(t){
+  if(!t)return;
+  const p=ensureFunPrograms().find(x=>x.id===t.id);
+  if(p){selectFunProgram(p.id);return;}
+  state.funTpl=t.id;$("fFill").value=t.fill;$("fLine").value=t.line;$("fFont").value=t.font;
+  $("fSize").value=t.size;$("fStroke").value=t.stroke;$("fRot").value=t.rot;
+  if($("fBg"))$("fBg").value="";
+  ["fSize","fStroke","fRot"].forEach(id=>$(id).dispatchEvent(new Event("input")));
+  renderTplButtons("funTpl",FUN_TEMPLATES,t.id);renderFunPack(t.id);drawFun();
+}
+function renderFunPack(programId){
+  const box=$("funPackCards");if(!box)return;
+  let pack=null;
+  if(Array.isArray(state.funPrograms)&&state.funPrograms.length){
+    pack=state.funPrograms.find(p=>p.id===(programId||state.funTpl))||state.funPrograms.find(p=>p.id===state.funTpl)||state.funPrograms[0];
+  }
+  if(!pack){
+    const id=programId||state.funTpl;
+    pack=FUN_PACKS[id]||FUN_PACKS.runningman||null;
+    if(!pack){box.innerHTML="";return;}
+  }
+  const ttl=$("funPackTitle");if(ttl)ttl.textContent=pack.name+" 세부 스타일";
+  const allBtn=$("btnFunPackAll");
+  if(allBtn){allBtn.textContent="➕ "+pack.name+" 세트 전체 목록 추가";allBtn.dataset.pack=pack.id;}
+  const active=state.funPackActive||"";
+  box.dataset.pack=pack.id;box.innerHTML="";
+  for(const card of (pack.cards||[])){
+    const b=document.createElement("button");b.type="button";
+    b.className="fun-pack-card"+(active===pack.id+":"+card.id?" on":"");
+    b.dataset.pack=pack.id;b.dataset.card=card.id;
+    const nm=document.createElement("b");nm.textContent=card.name;
+    const ds=document.createElement("span");ds.textContent=card.desc||"";
+    b.append(nm,ds);
+    b.addEventListener("click",()=>applyFunPackCard(pack.id,card.id));
+    box.appendChild(b);
+  }
+}
+function applyFunPackCard(programId,cardId,announce){
+  const programs=ensureFunPrograms();
+  const pack=programs.find(p=>p.id===programId)||programs.find(p=>p.id===state.funTpl)||programs[0];
+  if(!pack)return null;
+  const card=(pack.cards||[]).find(c=>c.id===cardId)||pack.cards[0];if(!card)return null;
+  state.editingScene=-1;state.prodEditing=null;state.workEditing=null;state.quickLoaded=-1;state.selEl=null;
+  state.funTpl=pack.id;
+  applyFunProgramBase(pack);
+  state.draftEls=state.draftEls||{};
+  state.draftEls.fun=cloneElsWithIds(deepCloneV168(card.elements||[]));
+  applyFields(deepCloneV168(funPackCardFields(pack,card)));
+  state.funPackActive=pack.id+":"+card.id;
+  renderFunProgramButtons(pack.id);renderFunPack(pack.id);
+  if(typeof syncProdValLabels==="function")syncProdValLabels();
+  if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();
+  if(typeof drawAll==="function")drawAll();else drawFun();
+  drawFun();
+  if(typeof syncElementInspector==="function")syncElementInspector("fun");
+  if(typeof drawCgPvw==="function"&&$("page-broadcast")&&$("page-broadcast").classList.contains("on"))drawCgPvw(true);
+  if(announce!==false)toast("🎯 "+pack.name+" · "+card.name+" 적용 — 글자·디자인을 고친 뒤 [새 페이지로 목록 추가]");
+  return card;
+}
+function addFunPackAll(programId){
+  const programs=ensureFunPrograms();
+  const pack=programs.find(p=>p.id===(programId||state.funTpl))||programs.find(p=>p.id===state.funTpl)||programs[0];
+  if(!pack){toast("프로그램 세트를 찾지 못했습니다");return 0;}
+  const list=workListOf("fun");
+  const room=SCENE_MAX-list.length;
+  if(room<=0){toast("예능 제작 목록을 더 추가할 수 없습니다");return 0;}
+  const cards=(pack.cards||[]).slice(0,room);
+  const first=list.length;
+  for(const card of cards)list.push(funPackCardScene(pack,card));
+  saveWorkList("fun");
+  state.workEditing={kind:"fun",index:first};
+  state.editingScene=-1;state.prodEditing=null;state.quickLoaded=-1;state.selEl=null;
+  renderProdLists();
+  toast("🎉 "+pack.name+" 세트 "+cards.length+"종을 예능 제작 목록에 추가했습니다 — [📡 방송송출 목록으로 보내기]로 송출 목록에 보냅니다");
+  return cards.length;
+}
+function buildFunProgramCardsV168(pack,curFields,curElements){
+  const base=pack.base||{};const font=base.font||"Black Han Sans";
+  const accent=curFields.fFill||base.fill||"#ffe600";const line=curFields.fLine||base.line||"#111111";
+  const mkEl=(o)=>Object.assign({id:newElementId(),kind:"text",x:0,y:0,w:200,h:80,text:"",font:font,size:48,bold:true,italic:false,
+    color:"#ffffff",bg:"#111111",bgAlpha:1,radius:14,borderColor:"#ffffff",borderW:0,shadow:false,align:"center",opacity:1,
+    spacing:0,rotate:0,outlineColor:"#ffffff",outlineW:0,doubleShadow:false,highlight:"",sticker:"",spans:[],imgSrc:""},o||{});
+  const f=Object.assign({},curFields||{});
+  return [
+    {id:"main",name:"메인 말자막",desc:"화면 아래 큰 예능 자막 — 크기·색·기울기",
+     fields:Object.assign({},f,{fText:f.fText||"대박!\n이게 된다고?"}),elements:[]},
+    {id:"badge",name:"좌상단 상황·장소 배지",desc:"프로그램 해시태그 · 장소 표시 배지",
+     fields:{fText:"",fBold:false,fShadow:false,fItalic:false},elements:[
+       mkEl({kind:"text",x:56,y:48,w:560,h:88,text:"#"+pack.name,font:font,size:48,bold:true,color:"#111111",bg:accent,bgAlpha:1,radius:14,borderColor:line,borderW:4,shadow:true,align:"left"}),
+       mkEl({kind:"rect",x:56,y:144,w:72,h:8,text:"",bg:"#ff3b30",bgAlpha:1,radius:4,borderW:0,shadow:false})
+     ]},
+    {id:"nameplate",name:"출연자 이름표",desc:"이름 + 역할을 한 줄 이름표로",
+     fields:{fText:"",fBold:false,fShadow:false,fItalic:false},elements:[
+       mkEl({kind:"rect",x:64,y:896,w:640,h:112,text:"",bg:"#111111",bgAlpha:1,radius:20,borderColor:accent,borderW:5,shadow:true}),
+       mkEl({kind:"text",x:96,y:912,w:230,h:80,text:"홍길동",font:font,size:60,bold:true,color:accent,bg:"#000000",bgAlpha:0,radius:0,borderW:0,shadow:false,align:"left"}),
+       mkEl({kind:"text",x:342,y:920,w:330,h:66,text:"출연자 · MC",font:font,size:42,bold:true,color:"#ffffff",bg:"#000000",bgAlpha:0,radius:0,borderW:0,shadow:false,align:"left"})
+     ]},
+    {id:"mission",name:"미션·점수 박스",desc:"오른쪽 위 미션·점수 안내 박스",
+     fields:{fText:"",fBold:false,fShadow:false,fItalic:false},elements:[
+       mkEl({kind:"rect",x:1220,y:70,w:620,h:260,text:"",bg:"#0e1726",bgAlpha:0.92,radius:22,borderColor:accent,borderW:5,shadow:true}),
+       mkEl({kind:"text",x:1250,y:94,w:560,h:66,text:"오늘의 미션",font:font,size:46,bold:true,color:accent,bg:"#000000",bgAlpha:0,radius:0,borderW:0,shadow:false,align:"center"}),
+       mkEl({kind:"text",x:1250,y:168,w:560,h:124,text:"미션 내용을 입력하세요",font:font,size:58,bold:true,color:"#ffffff",bg:"#000000",bgAlpha:0,radius:0,borderW:0,shadow:true,align:"center"})
+     ]},
+    {id:"reaction",name:"포인트 리액션",desc:"큰 리액션 자막 + POINT 배지",
+     fields:{fText:"대박!!",fSize:"220",fStroke:String(Math.max(24,(+f.fStroke||18)+6)),fRot:"-6",fFill:f.fFill||"#ffe600",fLine:f.fLine||"#111111",
+       fFont:font,fX:"50",fY:"50",fBold:true,fItalic:false,fShadow:true,fSpacing:"0",fAlign:"center"},elements:[
+       mkEl({kind:"text",x:1310,y:86,w:380,h:84,text:"⚡ POINT!",font:font,size:46,bold:true,color:"#111111",bg:accent,bgAlpha:1,radius:20,borderColor:line,borderW:4,shadow:true,align:"center"})
+     ]}
+  ];
+}
+async function addFunProgram(){
+  const programs=ensureFunPrograms();
+  const nmRaw=await appModalPrompt({title:"예능 프로그램 추가",message:"새 프로그램 이름을 입력하세요.\n기본 세부 스타일 5종이 만들어지고, 현재 작업창 디자인은 [💾 현재 디자인을 이 스타일에 덮어쓰기]로 넣을 수 있습니다.",value:"새 프로그램",placeholder:"예: 우리 회사 예능",okText:"추가"});
+  const nm=String(nmRaw==null?"":nmRaw).trim();
+  if(!nm)return null;
+  if(programs.some(p=>p.name===nm)){toast("같은 이름의 프로그램이 이미 있습니다 — [✏ 이름 수정]으로 바꾸세요");return null;}
+  const id="fp"+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  const curFields=collectFields(FUN_FIELDS);
+  const base={id,name:nm,fill:curFields.fFill||"#ffe600",line:curFields.fLine||"#111111",font:curFields.fFont||"Black Han Sans",
+    size:+curFields.fSize||150,stroke:+curFields.fStroke||18,rot:+curFields.fRot||-3,bubble:false};
+  const pack={id,name:nm,base,cards:[],builtin:false};
+  pack.cards=buildFunProgramCardsV168(pack,curFields,currentElements("fun"));
+  programs.push(pack);
+  saveFunPrograms();
+  FUN_STYLES[id]={fill:base.fill,line:base.line,bubble:false};
+  state.funTpl=id;state.funPackActive="";
+  renderFunProgramButtons(id);renderFunPack(id);
+  if(typeof drawFun==="function")drawFun();
+  toast("＋ 프로그램 '"+nm+"' 추가 — 세부 스타일을 골라 글자·디자인을 편집하고 [💾 덮어쓰기]로 저장하세요");
+  return pack;
+}
+async function renameFunProgram(){
+  const pack=funProgramById(state.funTpl);
+  if(!pack){toast("먼저 이름을 바꿀 프로그램을 선택하세요");return;}
+  const nmRaw=await appModalPrompt({title:"프로그램 이름 수정",message:"'"+pack.name+"'의 새 이름을 입력하세요",value:pack.name,placeholder:"예: 우리 회사 예능",okText:"이름 수정"});
+  const nm=String(nmRaw==null?"":nmRaw).trim();
+  if(!nm||nm===pack.name)return;
+  if((state.funPrograms||[]).some(p=>p.id!==pack.id&&p.name===nm)){toast("같은 이름의 프로그램이 이미 있습니다");return;}
+  const old=pack.name;pack.name=nm;if(pack.base)pack.base.name=nm;
+  saveFunPrograms();renderFunProgramButtons(pack.id);renderFunPack(pack.id);
+  toast("프로그램 이름 수정: "+old+" → "+nm);
+}
+async function deleteFunProgram(){
+  const programs=ensureFunPrograms();
+  const pack=funProgramById(state.funTpl);
+  if(!pack){toast("먼저 삭제할 프로그램을 선택하세요");return;}
+  if(programs.length<=1){toast("프로그램은 최소 1개 남아야 합니다");return;}
+  const ok=await appModalConfirm({title:"프로그램 삭제",message:"프로그램 '"+pack.name+"'과 세부 스타일 "+(pack.cards||[]).length+"종을 삭제할까요?\n삭제하면 되돌릴 수 없습니다.",okText:"삭제",danger:true});
+  if(!ok){toast("삭제를 취소했습니다");return;}
+  const idx=programs.findIndex(p=>p.id===pack.id);
+  programs.splice(idx,1);
+  saveFunPrograms();
+  const next=programs[Math.max(0,Math.min(idx,programs.length-1))];
+  state.funTpl=next.id;state.funPackActive="";
+  renderFunProgramButtons(next.id);renderFunPack(next.id);
+  toast("프로그램 삭제: "+pack.name);
+}
+async function resetFunPrograms(){
+  const ok=await appModalConfirm({title:"예능 프로그램 기본값 복원",message:"사용자가 추가·수정·삭제한 예능 프로그램과 세부 스타일을 모두 지우고 기본 7개 프로그램으로 되돌릴까요?",okText:"기본값 복원",danger:true});
+  if(!ok){toast("복원을 취소했습니다");return;}
+  state.funPrograms=defaultFunPrograms();
+  saveFunPrograms();syncFunProgramStyles();
+  if(!funProgramById(state.funTpl))state.funTpl=state.funPrograms[0].id;
+  state.funPackActive="";
+  renderFunProgramButtons(state.funTpl);renderFunPack(state.funTpl);
+  toast("↺ 예능 프로그램을 기본 7개 구성으로 되돌렸습니다");
+}
+function activeFunCard(){
+  const pack=funProgramById(state.funTpl);if(!pack)return null;
+  const key=state.funPackActive||"";
+  let card=null;
+  if(key.startsWith(pack.id+":"))card=(pack.cards||[]).find(c=>c.id===key.slice(pack.id.length+1));
+  if(!card)card=(pack.cards||[])[0]||null;
+  return card?{pack,card}:null;
+}
+async function overwriteFunCard(){
+  const hit=activeFunCard();
+  if(!hit){toast("먼저 세부 스타일 카드를 선택하세요");return;}
+  const ok=await appModalConfirm({title:"세부 스타일 덮어쓰기",message:"'"+hit.pack.name+" · "+hit.card.name+"'을(를) 현재 작업창의 글자·색·디자인 요소로 덮어쓸까요?",okText:"덮어쓰기",danger:true});
+  if(!ok){toast("덮어쓰기를 취소했습니다");return;}
+  hit.card.fields=collectFields(FUN_FIELDS);
+  hit.card.elements=deepCloneV168(currentElements("fun"));
+  state.funPackActive=hit.pack.id+":"+hit.card.id;
+  saveFunPrograms();renderFunPack(hit.pack.id);
+  toast("💾 '"+hit.pack.name+" · "+hit.card.name+"'에 현재 디자인을 덮어썼습니다");
+}
+async function addFunCard(){
+  const pack=funProgramById(state.funTpl);
+  if(!pack){toast("먼저 프로그램을 선택하세요");return;}
+  const nmRaw=await appModalPrompt({title:"새 세부 스타일 추가",message:"'"+pack.name+"'에 추가할 세부 스타일 이름을 입력하세요 (현재 작업창 디자인으로 만듭니다)",value:"새 스타일",placeholder:"예: 코너 리액션 자막",okText:"추가"});
+  const nm=String(nmRaw==null?"":nmRaw).trim();
+  if(!nm)return;
+  const card={id:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,4),name:nm,desc:"현재 작업창 디자인으로 만든 세부 스타일",
+    fields:collectFields(FUN_FIELDS),elements:deepCloneV168(currentElements("fun"))};
+  pack.cards=pack.cards||[];pack.cards.push(card);
+  state.funPackActive=pack.id+":"+card.id;
+  saveFunPrograms();renderFunPack(pack.id);
+  toast("＋ '"+pack.name+"'에 세부 스타일 '"+nm+"' 추가 — 카드를 눌러 언제든 다시 적용할 수 있습니다");
+}
+async function deleteFunCard(){
+  const hit=activeFunCard();
+  if(!hit){toast("선택한 세부 스타일이 없습니다");return;}
+  if((hit.pack.cards||[]).length<=1){toast("세부 스타일은 최소 1개 남아야 합니다");return;}
+  const ok=await appModalConfirm({title:"세부 스타일 삭제",message:"'"+hit.pack.name+" · "+hit.card.name+"' 세부 스타일을 삭제할까요?",okText:"삭제",danger:true});
+  if(!ok){toast("삭제를 취소했습니다");return;}
+  hit.pack.cards=hit.pack.cards.filter(c=>c!==hit.card);
+  state.funPackActive="";
+  saveFunPrograms();renderFunPack(hit.pack.id);
+  toast("세부 스타일 삭제: "+hit.card.name);
+}
+
+/* ---------- 누끼 보관함: 내 누끼 저장 + 기본 내장 스티커(106종) ---------- */
+state.cutLibrary=loadStore(V168_CUT_LIB_KEY,[]).filter(x=>x&&typeof x==="object"&&x.id&&x.dataUrl);
+state.cutLibTarget=state.cutLibTarget||"news";
+function saveCutToLibrary(){
+  const src=state.work||state.img;
+  if(!src){toast("먼저 누끼·변환 탭에서 사진을 열고 누끼를 딴 뒤 저장하세요");return;}
+  const d=new Date();
+  const autoName="누끼 "+(d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  const baseName=(state.name&&state.name!=="image")?String(state.name).replace(/\.[^.]+$/,""):autoName;
+  appModalPrompt({title:"누끼 보관함 저장",message:"보관함에 저장할 이름을 입력하세요 (비우면 자동 이름)",value:baseName,placeholder:"예: 우리 기자 누끼",okText:"저장"}).then(async nm=>{
+    if(nm==null)return;
+    const name=String(nm).trim().slice(0,40)||autoName;
+    let url=canvasToDataUrl(src);
+    try{
+      const im=await loadImageEl(url);
+      const mx=512,k=Math.min(1,mx/Math.max(im.naturalWidth||1,im.naturalHeight||1));
+      if(k<1){
+        const c=mkCanvas(Math.max(1,Math.round(im.naturalWidth*k)),Math.max(1,Math.round(im.naturalHeight*k)));
+        c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+        url=c.toDataURL("image/png");
+      }
+    }catch(e){}
+    const list=loadStore(V168_CUT_LIB_KEY,[]).filter(x=>x&&typeof x==="object"&&x.id&&x.dataUrl);
+    const item={id:"uc"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name,dataUrl:url,addedAt:Date.now()};
+    list.unshift(item);
+    const ok=saveStore(V168_CUT_LIB_KEY,list.slice(0,60));
+    state.cutLibrary=ok?loadStore(V168_CUT_LIB_KEY,[]).filter(x=>x&&x.id&&x.dataUrl):list.slice(0,60);
+    if(!ok){toast("⚠ 누끼 보관함에 저장하지 못했습니다 — 저장 공간이 부족합니다. 오래된 항목을 삭제해 주세요");return;}
+    toast("💾 누끼 보관함에 저장했습니다: "+name+" (내 누끼 "+state.cutLibrary.length+"개)");
+    if($("cutLibraryModal")&&!$("cutLibraryModal").hidden)renderCutLibrary();
+  });
+}
+function removeUserCut(id){
+  const list=loadStore(V168_CUT_LIB_KEY,[]).filter(x=>x&&x.id&&x.id!==id);
+  saveStore(V168_CUT_LIB_KEY,list);
+  state.cutLibrary=list;
+  renderCutLibrary();
+  toast("누끼 보관함에서 삭제했습니다");
+}
+function cutLibInsertTarget(){
+  const p=activePage();
+  if(p==="news"||p==="fun"||p==="thumb")return p;
+  return state.cutLibTarget||"news";
+}
+function insertCutLibraryItem(item){
+  if(!item)return;
+  const target=cutLibInsertTarget();
+  state.cutLibTarget=target;
+  const url=item.user?item.dataUrl:(window.livecgStickerDataUrl?window.livecgStickerDataUrl(item.id,256):"");
+  if(!url){toast("스티커 이미지를 만들지 못했습니다");return;}
+  const modal=$("cutLibraryModal");if(modal)modal.hidden=true;
+  if(target==="thumb"){
+    if(!$("page-thumb").classList.contains("on"))openPage("thumb");
+    addThumbCutout(url,false).then(el=>{if(el)toast("📚 '"+item.name+"'을(를) 썸네일 스티커로 추가했습니다 — 끌어서 이동·모서리로 크기·회전(°) 조절");});
+    return;
+  }
+  if(!$("page-"+target).classList.contains("on"))openPage(target);
+  addImageElementToType(target,url,false).then(el=>{
+    if(el)toast("📚 '"+item.name+"'을(를) "+(target==="fun"?"예능자막":"뉴스자막")+" 작업창에 추가했습니다 — 끌어서 이동·모서리로 크기·회전(°) 조절");
+  });
+}
+function renderCutLibrary(){
+  const grid=$("cutLibGrid");if(!grid)return;
+  const catSel=$("cutLibCat"),search=$("cutLibSearch");
+  const cats=(window.LIVECG_STICKER_CATEGORIES||[]).slice();
+  if(catSel&&!catSel.dataset.filled){
+    catSel.innerHTML='<option value="all">전체 카테고리</option><option value="user">💾 내 누끼</option>';
+    cats.forEach(c=>{const o=document.createElement("option");o.value=c;o.textContent=c;catSel.appendChild(o);});
+    catSel.dataset.filled="1";
+  }
+  const cat=catSel?catSel.value:"all";
+  const q=search?String(search.value||"").trim().toLowerCase():"";
+  const users=state.cutLibrary||[];
+  const builtins=window.LIVECG_BUILTIN_STICKERS||[];
+  grid.innerHTML="";
+  let shown=0;
+  const mkCard=(name,src,onClick,delFn)=>{
+    const b=document.createElement("button");b.type="button";b.className="cutlib-item";
+    const img=document.createElement("img");img.src=src;img.alt=name;
+    const sp=document.createElement("span");sp.textContent=name;
+    b.append(img,sp);
+    if(delFn){
+      const del=document.createElement("button");del.type="button";del.className="cutlib-del";del.textContent="×";del.title="이 누끼 삭제";
+      del.addEventListener("click",ev=>{ev.stopPropagation();delFn();});
+      b.appendChild(del);
+    }
+    b.addEventListener("click",onClick);
+    grid.appendChild(b);shown++;
+  };
+  const addTitle=t=>{const d=document.createElement("div");d.className="cutlib-cat-title";d.textContent=t;grid.appendChild(d);};
+  if(cat==="all"||cat==="user"){
+    const list=users.filter(u=>!q||String(u.name||"").toLowerCase().includes(q)||"내 누끼".includes(q));
+    if(list.length){
+      if(cat==="all")addTitle("💾 내 누끼 ("+list.length+")");
+      for(const u of list)mkCard(u.name,u.dataUrl,()=>insertCutLibraryItem(Object.assign({user:true},u)),()=>removeUserCut(u.id));
+    }
+  }
+  if(cat!=="user"){
+    const catList=cat==="all"?cats:[cat];
+    for(const c of catList){
+      const list=builtins.filter(d=>d.cat===c&&(!q||String(d.name).toLowerCase().includes(q)||String(d.cat).toLowerCase().includes(q)||String(d.glyph||"").includes(q)));
+      if(!list.length)continue;
+      if(cat==="all")addTitle(c+" ("+list.length+")");
+      for(const d of list){
+        const url=window.livecgStickerDataUrl?window.livecgStickerDataUrl(d,128):"";
+        mkCard(d.name,url,()=>insertCutLibraryItem({id:d.id,name:d.name,def:d}));
+      }
+    }
+  }
+  const cnt=$("cutLibCount");
+  if(cnt)cnt.textContent="표시 "+shown+"종 · 내 누끼 "+users.length+"개 + 기본 내장 "+builtins.length+"종";
+}
+function openCutLibraryModal(){
+  const p=activePage();
+  if(p==="news"||p==="fun"||p==="thumb")state.cutLibTarget=p;
+  const modal=$("cutLibraryModal");if(!modal)return;
+  const catSel=$("cutLibCat");if(catSel){catSel.value="all";}
+  const sr=$("cutLibSearch");if(sr)sr.value="";
+  renderCutLibrary();
+  modal.hidden=false;
+  setTimeout(()=>{try{if(sr)sr.focus();}catch(e){}},30);
+}
+
+/* ---------- B3: 전체 비우기 / 화면 비우기 시 자동 넘김 즉시 끔 ---------- */
+function stopAutoTake(){
+  const sel=$("autoTakeSec");let stopped=false;
+  if(sel&&String(sel.value)!=="0"){sel.value="0";stopped=true;}
+  if(state.autoTimer){try{clearInterval(state.autoTimer);}catch(e){}state.autoTimer=null;}
+  state.autoTakeEnabled=false;
+  state.lastTakeAt=Date.now();
+  return stopped;
+}
+async function cgClear(){
+  stopAutoTake();
+  let d=null;
+  try{d=await cgPost("/api/cg/clear",{fade:+$("cgFade").value});}
+  catch(err){state.cgLastError=String(err&&err.message||err);}
+  state.cgPgm=-1;state.cgPgmId=null;state.cgPgmHeld=null;state.cgPgmLast=null;
+  if(typeof scrollSeqReset==="function")scrollSeqReset();
+  renderScenes();drawCgPvw();if(d)cgStatusText(d);
+  toast("화면을 비웠습니다 (투명) — 자동 넘김도 꺼졌습니다");
+}
+async function clearAllOutput(){
+  const autoWasOn=stopAutoTake();
+  const fade=+$("cgFade").value;
+  let pushed=false;
+  const clearReq=cgPost("/api/cg/clear",{fade}).then(d=>{if(d)cgStatusText(d);return d;}).catch(err=>{state.cgLastError=String(err&&err.message||err);return null;});
+  state.cgPgm=-1;state.cgPgmId=null;state.cgPgmHeld=null;state.cgPgmLast=null;
+  if(typeof scrollSeqReset==="function")scrollSeqReset();
+  for(const id of ["ovClockOn","ovWeatherOn","ovLogoOn"]){
+    const cb=$(id);if(cb&&cb.checked){cb.checked=false;}
+  }
+  if(state.logoPlay){state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;}
+  try{syncLayerButtons();}catch(e){}
+  try{if(typeof syncLogoMasterUI==="function")syncLogoMasterUI();}catch(e){}
+  try{saveOverlay();}catch(e){}
+  try{updateOverlayDataStatusUI();}catch(e){}
+  try{if(typeof renderLogoList==="function")renderLogoList();}catch(e){}
+  try{if(typeof drawLogoStage==="function"&&isPageOn("logo"))drawLogoStage();}catch(e){}
+  renderScenes();drawCgPvw();
+  toast("⏹ 전체 비우기 — 자막·시계·날씨·로고·스크롤을 모두 끄고 화면을 비웠습니다"+(autoWasOn?" · 자동 넘김도 꺼짐":"")+" (Alt+Esc · Ctrl+Shift+X)");
+  let d=null;
+  try{d=await clearReq;pushed=!!d;}catch(e){}
+  return {ok:true,pushed,clock:false,weather:false,logo:false,scroll:"idle",pgm:null,autoOff:true};
+}
+/* Alt+Esc · Ctrl+Shift+X = 전체 비우기 (Shift+Esc는 Edge/Chrome 작업 관리자 단축키라 구형 별칭만 유지) */
+window.addEventListener("keydown",e=>{
+  if(e.isComposing)return;
+  const isAltEsc=e.altKey&&!e.shiftKey&&!e.ctrlKey&&(e.key==="Escape"||e.key==="Esc"||e.code==="Escape");
+  const isCtrlShiftX=(e.ctrlKey||e.metaKey)&&e.shiftKey&&!e.altKey&&((e.key||"").toLowerCase()==="x");
+  if(!isAltEsc&&!isCtrlShiftX)return;
+  if(!$("page-broadcast")||!$("page-broadcast").classList.contains("on"))return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(!e.repeat&&typeof clearAllOutput==="function")clearAllOutput();
+},true);
+
+/* ---------- B5: 설정 템플릿 변환 · 폰트 · 바로가기 자동 유지 ---------- */
+function rebindBtnV168(id,fn){
+  const b=$(id);if(!b)return null;
+  const nb=b.cloneNode(true);
+  b.parentNode.replaceChild(nb,b);
+  nb.addEventListener("click",fn);
+  return nb;
+}
+function bindClickV168(id,fn){const b=$(id);if(b)b.addEventListener("click",fn);}
+
+(function initV168UI(){
+  // B3: 화면 비우기 버튼은 자동 넘김 정지까지 하는 cgClear 로 다시 연결
+  rebindBtnV168("btnCgClear",()=>cgClear());
+  // 제작 목록 전용 버튼 (기존 방송송출 목록에 넣던 동작을 제작 목록으로 분리)
+  rebindBtnV168("btnNewsScene",()=>addWorkItem("news"));
+  rebindBtnV168("btnFunScene",()=>addWorkItem("fun"));
+  rebindBtnV168("btnNewBlankPage",()=>addBlankWorkItem("news"));
+  rebindBtnV168("btnNewBlankFunPage",()=>addBlankWorkItem("fun"));
+  // 제작 목록 IO + 방송송출로 보내기
+  for(const kind of ["news","fun"]){
+    const K=kind==="news"?"News":"Fun";
+    bindClickV168("btn"+K+"WorkSave",()=>saveWorkListFile(kind));
+    bindClickV168("btn"+K+"WorkLoad",()=>{const p=$(kind==="news"?"newsListPanel":"funListPanel");const inp=p&&p.querySelector(".workListFileInput");if(inp){inp.value="";inp.click();}});
+    const panel=$(kind==="news"?"newsListPanel":"funListPanel");
+    const inp=panel&&panel.querySelector(".workListFileInput");
+    if(inp)inp.addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(f)await loadWorkListFile(kind,f);});
+    bindClickV168("btn"+K+"WorkPng",()=>exportWorkPngZip(kind));
+    bindClickV168("btn"+K+"WorkSend",()=>sendWorkToBroadcast(kind,false));
+    bindClickV168("btn"+K+"WorkSendAll",()=>sendWorkToBroadcast(kind,true));
+  }
+  // A2 세이프가드 제작 탭 토글
+  bindClickV168("btnProdSafeNews",()=>setSafeGuide(!safeGuideEnabled(),true));
+  bindClickV168("btnProdSafeFun",()=>setSafeGuide(!safeGuideEnabled(),true));
+  try{setSafeGuide(state.safeGuide,false);}catch(e){}
+  // A1 누끼 복사/붙여넣기 + 누끼 보관함
+  bindClickV168("btnCopyCut",()=>copyCutImageToClipboard());
+  bindClickV168("btnPasteCutNews",()=>pasteCutToType("news",true));
+  bindClickV168("btnPasteCutFun",()=>pasteCutToType("fun",true));
+  bindClickV168("btnPasteCutThumb",()=>pasteCutToType("thumb",true));
+  bindClickV168("btnCutLibSave",()=>saveCutToLibrary());
+  bindClickV168("btnOpenCutLibCut",()=>openCutLibraryModal());
+  bindClickV168("btnLibraryNews",()=>openCutLibraryModal());
+  bindClickV168("btnLibraryFun",()=>openCutLibraryModal());
+  bindClickV168("btnLibraryThumb",()=>openCutLibraryModal());
+  bindClickV168("cutLibClose",()=>{const m=$("cutLibraryModal");if(m)m.hidden=true;});
+  bindClickV168("cutLibClearSearch",()=>{const s=$("cutLibSearch");if(s){s.value="";renderCutLibrary();s.focus();}});
+  const cutCat=$("cutLibCat"),cutSearch=$("cutLibSearch"),cutModal=$("cutLibraryModal");
+  if(cutCat)cutCat.addEventListener("change",renderCutLibrary);
+  if(cutSearch)cutSearch.addEventListener("input",renderCutLibrary);
+  if(cutModal)cutModal.addEventListener("click",e=>{if(e.target===cutModal)cutModal.hidden=true;});
+  document.addEventListener("keydown",e=>{const m=$("cutLibraryModal");if(e.key==="Escape"&&m&&!m.hidden)m.hidden=true;});
+  // A3 예능 바 프리셋 + 이모티콘 팔레트
+  const bp=$("funBarPresets");
+  if(bp)bp.addEventListener("click",e=>{const b=e.target.closest("button[data-bar]");if(!b)return;addFunBarPreset(b.dataset.bar);});
+  const ep=$("funEmojiPalette");
+  if(ep){
+    ep.innerHTML="";
+    for(const em of FUN_EMOJIS_V168){
+      const b=document.createElement("button");b.type="button";b.textContent=em;b.title="이모티콘 "+em+" 추가 (96px 텍스트 요소)";
+      b.addEventListener("click",()=>addFunEmoji(em));
+      ep.appendChild(b);
+    }
+  }
+  // 예능 프로그램(세부 스타일) 편집 도구
+  ensureFunPrograms();syncFunProgramStyles();
+  bindClickV168("btnFunProgAdd",()=>addFunProgram());
+  bindClickV168("btnFunProgRename",()=>renameFunProgram());
+  bindClickV168("btnFunProgDel",()=>deleteFunProgram());
+  bindClickV168("btnFunProgReset",()=>resetFunPrograms());
+  bindClickV168("btnFunCardOverwrite",()=>overwriteFunCard());
+  bindClickV168("btnFunCardAdd",()=>addFunCard());
+  bindClickV168("btnFunCardDel",()=>deleteFunCard());
+  // #funTpl 클릭: 프로그램 목록(기본 7 + 사용자 추가)에서 선택
+  const ft=rebindBtnV168("funTpl",()=>{});
+  if(ft){
+    ft.addEventListener("click",e=>{
+      const b=e.target.closest("button[data-tpl]");if(!b)return;
+      const p=funProgramById(b.dataset.tpl);
+      if(p){selectFunProgram(p.id,{focusPack:true});return;}
+      const t=FUN_TEMPLATES.find(x=>x.id===b.dataset.tpl);
+      if(t){applyFunTemplate(t);const pb=$("funPackBox");if(pb&&pb.scrollIntoView)try{pb.scrollIntoView({block:"nearest"});}catch(err){}}
+    });
+    renderFunProgramButtons(state.funTpl);
+  }
+  renderFunPack(state.funTpl);
+  // 새 속성 입력칸(회전·외곽선·이중 그림자) 연결
+  for(const type of ["news","fun"]){
+    const p=elPrefix(type);
+    const wire=(sfx,field,ev)=>{
+      const c=$(p+"El"+sfx);if(!c)return;
+      c.addEventListener(ev||"input",()=>{
+        let v=c.value;
+        if(c.type==="checkbox")v=c.checked;
+        else if(field==="rotate")v=Math.max(-45,Math.min(45,+v||0));
+        else if(field==="outlineW")v=Math.max(0,Math.min(80,+v||0));
+        applyElChange(type,field,v);
+      });
+    };
+    wire("Rotate","rotate");
+    wire("OutlineColor","outlineColor");
+    wire("OutlineW","outlineW");
+    wire("Highlight","highlight");
+    const ds=$(p+"ElDoubleShadow");
+    if(ds)ds.addEventListener("click",()=>{const el=selectedDesignElement(type);if(!el)return;el.doubleShadow=!el.doubleShadow;applyElChange(type,"doubleShadow",el.doubleShadow);});
+  }
+  // 설정 탭 맨 위 템플릿 변환
+  let settingsTplKind=null;
+  document.querySelectorAll(".settingsTplConvert").forEach(b=>b.addEventListener("click",()=>{
+    settingsTplKind=b.dataset.kind||"fcp";
+    const inp=$("settingsTplFile");if(inp){inp.value="";inp.click();}
+  }));
+  const stf=$("settingsTplFile");
+  if(stf)stf.addEventListener("change",async e=>{
+    const f=e.target.files[0];e.target.value="";if(!f)return;
+    const tsel=$("settingsTplTarget");const tv=tsel?tsel.value:"news";
+    const kinds=tv==="both"?["news","fun"]:[tv==="fun"?"fun":"news"];
+    for(const k of kinds){await convertTemplateFile(f,k);}
+    const go=$("settingsTplGo")?$("settingsTplGo").checked:true;
+    if(go){
+      const dest=kinds[0];
+      openPage(dest);
+      toast("📦 템플릿 변환 완료 — "+(dest==="news"?"📰 뉴스자막":"🎉 예능자막")+" 메뉴로 이동했습니다 (내 템플릿에서 확인)");
+    }
+  });
+  // 바로가기 자동 유지 토글
+  const ask=$("autoShortcutKeepChk");
+  if(ask){
+    fetch("/api/app-settings").then(r=>r.json()).then(d=>{ask.checked=!!d.auto_shortcut_keep;}).catch(()=>{});
+    ask.addEventListener("change",async()=>{
+      try{
+        const r=await fetch("/api/app-settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({auto_shortcut_keep:ask.checked})});
+        const d=await r.json();
+        ask.checked=!!d.auto_shortcut_keep;
+        toast(ask.checked?"실행 시 바탕화면 바로가기를 자동으로 유지합니다":"바탕화면에서 지운 바로가기를 다시 만들지 않습니다 — 상단 [🔗 바로가기]로 언제든 다시 만들 수 있습니다");
+      }catch(err){toast("바로가기 설정을 저장하지 못했습니다");}
+    });
+  }
+  // 저장 폴더를 바꾸면 서버 허용 내보내기 폴더로 등록
+  (function registerSavedExportDir(){
+    const input=$("saveDir");if(!input)return;
+    async function reg(dir){
+      if(!dir)return;
+      try{const r=await fetch("/api/save-config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dir})});const d=await r.json();if(!d.ok&&d.message)toast(d.message);}catch(e){}
+    }
+    input.addEventListener("change",()=>reg(input.value.trim()));
+    setTimeout(()=>{try{if(input.value.trim()&&localStorage.getItem("photoshop-save-dir")===input.value.trim())reg(input.value.trim());}catch(e){}},700);
+  })();
+  // 초기 렌더
+  renderProdLists();
+  if(typeof drawFun==="function"){try{drawFun();}catch(e){}}
+  if(typeof drawNews==="function"){try{drawNews();}catch(e){}}
 })();

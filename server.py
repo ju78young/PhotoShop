@@ -19,12 +19,16 @@ exe가 그냥 꺼져서 화면이 옛 버전(v1.0.0 등)으로 남아 있었다.
 import datetime
 import email.utils
 import hashlib
+import hmac
+import http.client
 import ipaddress
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -42,8 +46,12 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.7"
+VERSION = "1.6.8"
 PORT = 8791
+# v1.6.8: 로컬 서버 상태 변경 API 보호용 세션 토큰 (실행마다 새로 생성)
+SESSION_TOKEN = secrets.token_urlsafe(24)
+MAX_BODY_BYTES = 64 * 1024 * 1024
+MAX_JSON_BYTES = 4 * 1024 * 1024
 
 UPDATE_API_URL = os.environ.get(
     "PHOTOSHOP_UPDATE_API_URL",
@@ -209,50 +217,97 @@ def extract_image_urls(html_text: str, base_url: str, limit: int = 200):
     return out, parser.title
 
 
-def _host_is_public(host: str) -> bool:
+def _resolve_public_ips(host: str):
+    """공개 호스트인지 확인하고, 해석된 공인 IP 목록을 돌려준다(사설·루프백·링크로컬 거부)."""
     if not host or host.lower() in ("localhost",):
-        return False
+        raise ValueError("공개 웹 주소(http/https)만 가져올 수 있습니다")
     try:
         infos = socket.getaddrinfo(host, None)
-    except OSError:
-        return False
+    except OSError as exc:
+        raise ValueError("주소를 찾을 수 없습니다: %s" % exc)
     if not infos:
-        return False
+        raise ValueError("주소를 찾을 수 없습니다")
+    ips = []
     for info in infos:
         try:
             ip = ipaddress.ip_address(info[4][0])
         except ValueError:
-            return False
+            raise ValueError("올바른 IP가 아닙니다")
         if not ip.is_global:
-            return False
-    return True
+            raise ValueError("내부망 주소로는 접근할 수 없습니다")
+        ips.append(str(ip))
+    return ips
 
 
-class _SafeRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        host = urllib.parse.urlparse(newurl).hostname
-        if not _host_is_public(host or ""):
-            raise urllib.error.URLError("내부망 주소로는 이동할 수 없습니다")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+def _host_is_public(host: str) -> bool:
+    try:
+        _resolve_public_ips(host)
+        return True
+    except ValueError:
+        return False
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    """DNS 핀닝: 검증된 IP로 직접 연결하고 Host 헤더/SNI는 원래 호스트를 쓴다."""
+    def __init__(self, host, port, pinned_ip, timeout=30):
+        super().__init__(host, port, timeout=timeout)
+        self._pinned_ip = pinned_ip
+
+    def connect(self):
+        self.sock = socket.create_connection((self._pinned_ip, self.port), self.timeout)
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, host, port, pinned_ip, timeout=30):
+        super().__init__(host, port, timeout=timeout, context=ssl.create_default_context())
+        self._pinned_ip = pinned_ip
+
+    def connect(self):
+        sock = socket.create_connection((self._pinned_ip, self.port), self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)
 
 
 def fetch_url(url: str, max_bytes: int = 25 * 1024 * 1024):
-    """공개 웹 주소만 받아 온다. (바이트, content-type, 최종 주소) 반환."""
+    """공개 웹 주소만 받아 온다. DNS 핀닝 + 리다이렉트 차단. (바이트, content-type, 최종 주소) 반환."""
     parsed = urllib.parse.urlparse(url or "")
-    if parsed.scheme not in ("http", "https") or not _host_is_public(parsed.hostname or ""):
+    if parsed.scheme not in ("http", "https"):
         raise ValueError("공개 웹 주소(http/https)만 가져올 수 있습니다")
-    req = urllib.request.Request(url, headers={
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PhotoShop/1.1",
-        "Accept": "image/*,text/html;q=0.9,*/*;q=0.5",
-    })
-    opener = urllib.request.build_opener(_SafeRedirect())
-    with opener.open(req, timeout=30) as resp:
+    host = parsed.hostname or ""
+    ips = _resolve_public_ips(host)
+    scheme = parsed.scheme.lower()
+    port = parsed.port or (443 if scheme == "https" else 80)
+    path = parsed.path or "/"
+    if parsed.query:
+        path += "?" + parsed.query
+    pinned = ips[0]
+    if scheme == "https":
+        conn = _PinnedHTTPSConnection(host, port, pinned, timeout=30)
+    else:
+        conn = _PinnedHTTPConnection(host, port, pinned, timeout=30)
+    try:
+        hdrs = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) PhotoShop/1.1",
+            "Accept": "image/*,text/html;q=0.9,*/*;q=0.5",
+            "Host": parsed.netloc.split("@")[-1],
+            "Connection": "close",
+        }
+        conn.request("GET", path, headers=hdrs)
+        resp = conn.getresponse()
+        if resp.status in (301, 302, 303, 307, 308):
+            raise ValueError("리다이렉트하는 주소는 허용되지 않습니다")
+        if resp.status >= 400:
+            body = resp.read(400)
+            raise urllib.error.HTTPError(url, resp.status, resp.reason, resp.headers, io.BytesIO(body))
         data = resp.read(max_bytes + 1)
         if len(data) > max_bytes:
             raise ValueError("파일이 너무 큽니다")
-        ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        return data, ctype, resp.geturl()
-
+        ctype = (resp.getheader("Content-Type") or "").split(";")[0].strip().lower()
+        return data, ctype, url
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
 
 
 # ---------- 방송송출 모드 (덱링크 Fill/Key 문자발생기) ----------
@@ -1187,9 +1242,14 @@ class Updater:
                         if pct != last_pct:
                             last_pct = pct
                             self._set(progress=pct)
-            want = str(self.asset.get("digest") or "")
-            if want.startswith("sha256:") and digest.hexdigest() != want[7:]:
+            want = str(self.asset.get("digest") or "").strip().lower()
+            if not want:
+                raise ValueError("릴리즈에 sha256 digest 정보가 없어 파일 무결성을 확인할 수 없습니다. 다시 시도해 주세요.")
+            if not want.startswith("sha256:"):
+                raise ValueError("지원하지 않는 digest 형식입니다: " + want[:24])
+            if digest.hexdigest() != want[7:]:
                 raise ValueError("받은 파일이 릴리즈와 다릅니다(해시 불일치). 다시 시도해 주세요.")
+            self._log("sha256 무결성 확인 완료")
             if total and got != total:
                 raise ValueError("다운로드가 중간에 끊겼습니다. 다시 시도해 주세요.")
             self._log(f"다운로드 완료: {got}바이트")
@@ -1257,9 +1317,14 @@ class Updater:
                 "function Log($m) { \"[$(Get-Date -Format o)] $m\" | Out-File -Append -Encoding utf8 $log }",
                 f"Log 'update start (old pid {pid})'",
                 "$tries = 0",
-                f"while ((Get-Process -Id {pid} -ErrorAction SilentlyContinue) -and $tries -lt 40) {{ Start-Sleep -Milliseconds 500; $tries++ }}",
-                f"if (Get-Process -Id {pid} -ErrorAction SilentlyContinue) {{ Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 800; Log 'old process force-stopped' }}",
-                "Get-Process -Name 'PhotoShop' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue",
+                "$selfPath = ''",
+                f"try {{ $me = Get-Process -Id {pid} -ErrorAction SilentlyContinue; if ($me) {{ $selfPath = $me.MainModule.FileName }} }} catch {{ $selfPath = '' }}",
+                "if (-not $selfPath) { $selfPath = Join-Path $base 'PhotoShop.exe' }",
+                "$targetExe = Join-Path $base 'PhotoShop.exe'",
+                "function Test-SameProcess($proc) { if (-not $proc) { return $false }; $pp = $null; try { $pp = $proc.MainModule.FileName } catch { $pp = $null }; if (-not $pp) { try { $pp = $proc.Path } catch { $pp = $null } }; if (-not $pp) { return $false }; if ($pp -ieq $selfPath) { return $true }; return ($pp -ieq $targetExe) }",
+                f"while ($tries -lt 40) {{ $cur = Get-Process -Id {pid} -ErrorAction SilentlyContinue; if (-not $cur) {{ break }}; if (-not (Test-SameProcess $cur)) {{ Log 'pid reused by another program - leave it' ; break }}; Start-Sleep -Milliseconds 500; $tries++ }}",
+                f"$cur = Get-Process -Id {pid} -ErrorAction SilentlyContinue",
+                f"if ($cur -and (Test-SameProcess $cur)) {{ Stop-Process -Id {pid} -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 800; Log 'old process force-stopped (PID+path matched)' }}",
                 "Start-Sleep -Milliseconds 400",
                 "$p = Join-Path $base 'PhotoShop.exe'",
                 "$old = \"$p.old\"",
@@ -1281,9 +1346,9 @@ class Updater:
                 "$exeOk = $false",
             ]
             if is_exe:
-                ps_lines.append("$exeOk = Test-Path -LiteralPath $p")
+                ps_lines.append("$exeOk = (Test-Path -LiteralPath $p)")
             else:
-                ps_lines.append("$exeOk = Test-Path -LiteralPath $p -or Test-Path -LiteralPath (Join-Path $base 'server.py')")
+                ps_lines.append("$exeOk = (Test-Path -LiteralPath $p) -or (Test-Path -LiteralPath (Join-Path $base 'server.py'))")
             ps_lines += [
                 "if ($rc -ge 8 -or -not $exeOk) {",
                 "  if ((-not (Test-Path -LiteralPath $p)) -and (Test-Path -LiteralPath $old)) {",
@@ -1300,7 +1365,7 @@ class Updater:
                 "  $env:PYINSTALLER_RESET_ENVIRONMENT = '1'",
             ]
             if is_exe:
-                ps_lines.append(f"  if (Test-Path -LiteralPath $p) {{ Start-Process -FilePath $p -WorkingDirectory $base; Start-Sleep -Seconds 3; if (Get-Process -Name 'PhotoShop' -ErrorAction SilentlyContinue) {{ $started = $true }} else {{ Log \"relaunch try=$try exited early\" }} }}")
+                ps_lines.append(f"  if (Test-Path -LiteralPath $p) {{ $proc = Start-Process -FilePath $p -WorkingDirectory $base -PassThru; Start-Sleep -Seconds 3; $pp = $null; try {{ $pp = $proc.Path }} catch {{ $pp = $null }}; if ($proc -and -not $proc.HasExited -and $pp -and ($pp -ieq $p)) {{ $started = $true }} else {{ Log \"relaunch try=$try exited early\" }} }}")
             else:
                 args = ", ".join(q(c) for c in cmd[1:])
                 ps_lines.append(f"  Start-Process -FilePath {q(cmd[0])} -ArgumentList @({args}) -WorkingDirectory $base; $started = $true")
@@ -1451,7 +1516,8 @@ def request_shutdown(port: int = PORT, timeout: float = 2.0) -> bool:
     try:
         req = urllib.request.Request(
             f"http://127.0.0.1:{port}/api/shutdown", data=b"{}",
-            headers={"Content-Type": "application/json"}, method="POST")
+            headers={"Content-Type": "application/json",
+                     "X-LiveCG-Token": SESSION_TOKEN}, method="POST")
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status == 200
     except Exception:
@@ -2459,7 +2525,8 @@ def _vision_fallback_analyze(raw, kind):
         sw = min(240, max(32, iw))
         sh = max(16, int(round(ih * sw / max(1, iw))))
         small = im.resize((sw, sh))
-        px = list(small.getdata())
+        _flat = getattr(small, "get_flattened_data", None)
+        px = list(_flat()) if callable(_flat) else list(small.getdata())
 
         def q(c):
             return ((c[0] >> 4) << 8) | ((c[1] >> 4) << 4) | (c[2] >> 4)
@@ -2765,19 +2832,64 @@ def shortcut_needs_create(desktop=None, executable=None, frozen=None):
     return not _lnk_mentions_path(data, exe)
 
 
+# ---------- v1.6.8: 앱 설정 파일 (바로가기 최초 생성 기록 · 자동 유지 토글 · 내보내기 폴더) ----------
+APP_SETTINGS_FILE = "settings.json"
+
+
+def app_settings_path() -> Path:
+    return data_root_dir() / APP_SETTINGS_FILE
+
+
+def load_app_settings() -> dict:
+    p = app_settings_path()
+    try:
+        if p.exists():
+            raw = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return raw
+    except Exception:
+        pass
+    return {}
+
+
+def save_app_settings(patch: dict) -> dict:
+    cur = load_app_settings()
+    if isinstance(patch, dict):
+        cur.update(patch)
+    try:
+        p = app_settings_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError:
+        pass
+    return cur
+
+
 def ensure_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=None,
-                            osname=None, env=None):
+                            osname=None, env=None, settings=None):
     """조건이 맞을 때만(부족하거나 대상이 바뀐 경우) 바탕화면 바로가기를 만든다.
 
-    반환: (ok, message, path). 조건이 아니면 (False, "건너뜀", "") 대신
-    (True, "건너뜀", "") 로 안전하게 알린다.
+    v1.6.8: 최초 1회 생성 여부를 설정 파일(shortcut_initialized)에 기록해
+    사용자가 바탕화면에서 지웠을 때 매번 다시 만들지 않는다.
+    설정의 '실행 시 바로가기 자동 유지'(auto_shortcut_keep)가 켜져 있을 때만 다시 만든다.
+    반환: (ok, message, path).
     """
     if not auto_shortcut_enabled(frozen=frozen, osname=osname, env=env):
         return True, "자동 바로가기 건너뜀", ""
+    cfg = load_app_settings() if settings is None else settings
+    first = not bool(cfg.get("shortcut_initialized"))
+    keep = bool(cfg.get("auto_shortcut_keep"))
     if not shortcut_needs_create(desktop=desktop, executable=executable, frozen=frozen):
+        if first:
+            save_app_settings({"shortcut_initialized": True})
         return True, "바탕화면 바로가기 최신 상태", ""
-    return create_desktop_shortcut(desktop=desktop, executable=executable,
-                                   frozen=frozen, runner=runner)
+    if not first and not keep:
+        return True, "자동 바로가기 유지 꺼짐 — 건너뜀", ""
+    res = create_desktop_shortcut(desktop=desktop, executable=executable,
+                                  frozen=frozen, runner=runner)
+    if res and res[0] and first:
+        save_app_settings({"shortcut_initialized": True})
+    return res
 
 
 def start_auto_shortcut_thread(spawn=None, **kwargs):
@@ -2882,6 +2994,77 @@ def default_save_dir(home=None) -> Path:
     return home
 
 
+def export_dirs() -> list:
+    """허용된 저장 폴더 목록: 기본 SAVE_DIR + 환경변수 + 설정에 등록한 내보내기 폴더."""
+    out = []
+    try:
+        out.append(default_save_dir())
+    except Exception:
+        pass
+    env = os.environ.get("PHOTOSHOP_EXPORT_DIRS") or ""
+    for part in env.split(os.pathsep):
+        if part.strip():
+            out.append(Path(part).expanduser())
+    try:
+        cfg = load_app_settings()
+        for part in (cfg.get("export_dirs") or []):
+            if isinstance(part, str) and part.strip():
+                out.append(Path(part).expanduser())
+    except Exception:
+        pass
+    return out
+
+
+def _is_system_path(target: Path) -> bool:
+    s = str(target).replace("\\", "/").lower()
+    if s in ("/", ""):
+        return True
+    bad = ("/windows", "/program files", "/program files (x86)", "/system", "/usr/bin", "/bin", "/etc")
+    for b in bad:
+        if s == b or s.startswith(b + "/"):
+            return True
+    return False
+
+
+def is_allowed_save_dir(directory: str) -> bool:
+    """빈 값(기본 폴더)이거나 허용된 폴더 하위일 때만 True."""
+    raw = str(directory or "").strip()
+    if not raw:
+        return True
+    try:
+        target = Path(raw).expanduser().resolve()
+    except Exception:
+        return False
+    if _is_system_path(target):
+        return False
+    for root in export_dirs():
+        try:
+            rr = Path(root).expanduser().resolve()
+        except Exception:
+            continue
+        if target == rr or rr in target.parents:
+            return True
+    return False
+
+
+def register_export_dir(directory: str) -> bool:
+    raw = str(directory or "").strip()
+    if not raw:
+        return False
+    try:
+        target = Path(raw).expanduser().resolve()
+    except Exception:
+        return False
+    if _is_system_path(target):
+        return False
+    cur = load_app_settings()
+    dirs = [d for d in (cur.get("export_dirs") or []) if isinstance(d, str)]
+    if str(target) not in dirs:
+        dirs.append(str(target))
+        save_app_settings({"export_dirs": dirs[-20:]})
+    return True
+
+
 def safe_save_name(name: str) -> str:
     name = Path(str(name or "image")).name.strip()
     name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name)
@@ -2973,6 +3156,81 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _server_port(self):
+        try:
+            return int(self.server.server_address[1])
+        except Exception:
+            return PORT
+
+    def _origin_host_ok(self):
+        """v1.6.8: 로컬 주소(127.0.0.1/localhost:현재 포트) 외의 Host/Origin 요청은 거부."""
+        port = self._server_port()
+        host = str(self.headers.get("Host") or "").strip().lower()
+        allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if port == 80:
+            allowed |= {"127.0.0.1", "localhost"}
+        if host not in allowed:
+            return False
+        origin = str(self.headers.get("Origin") or "").strip()
+        if origin:
+            if origin.lower() == "null":
+                return False
+            try:
+                u = urllib.parse.urlparse(origin)
+                oh = (u.hostname or "").lower()
+                op = u.port or (443 if u.scheme == "https" else 80)
+            except Exception:
+                return False
+            if oh not in ("127.0.0.1", "localhost") or op != port:
+                return False
+        return True
+
+    def _reject_forbidden(self, message: str):
+        self._send_json({"ok": False, "error": message, "message": message}, status=403)
+
+    def _token_ok(self):
+        tok = str(self.headers.get("X-LiveCG-Token") or "")
+        return bool(tok) and hmac.compare_digest(tok, SESSION_TOKEN)
+
+    def _content_length(self, max_bytes: int = MAX_BODY_BYTES) -> int:
+        raw = self.headers.get("Content-Length")
+        if raw is None:
+            return 0
+        txt = str(raw).strip()
+        if txt == "":
+            return 0
+        try:
+            n = int(txt)
+        except (TypeError, ValueError):
+            raise ValueError("Content-Length 헤더가 올바르지 않습니다")
+        if n < 0:
+            raise ValueError("Content-Length 헤더가 올바르지 않습니다")
+        if n > max_bytes:
+            raise ValueError("요청 본문이 너무 큽니다 (최대 %dMB)" % (max_bytes // (1024 * 1024)))
+        return n
+
+    def _serve_index_with_token(self):
+        """index.html 을 내보내면서 실행 중 세션 토큰을 주입한다(같은 출처에서만 읽힘)."""
+        fp = STATIC_DIR / "index.html"
+        try:
+            html = fp.read_text(encoding="utf-8")
+        except OSError:
+            self.send_error(404)
+            return
+        inject = '<script>window.__LIVECG_TOKEN__=' + json.dumps(SESSION_TOKEN) + ';</script>'
+        if "<!--LIVECG_TOKEN-->" in html:
+            html = html.replace("<!--LIVECG_TOKEN-->", inject, 1)
+        else:
+            html = html.replace("<script>", inject + "\n<script>", 1)
+        body = html.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if getattr(self, "command", "GET") != "HEAD":
+            self.wfile.write(body)
+
     def _serve_logo_range(self, head_only=False):
         """로고 파일을 Range(206 Partial Content) 지원 + 청크 스트리밍으로 전송한다(영상 로고 탐색·루프용)."""
         path = urllib.parse.unquote(urllib.parse.urlparse(self.path).path)
@@ -3043,12 +3301,36 @@ class Handler(SimpleHTTPRequestHandler):
             pass
 
     def do_HEAD(self):
+        if not self._origin_host_ok():
+            self._send_json({"ok": False, "error": "허용되지 않은 Origin/Host 요청입니다"}, status=403)
+            return
+        if urllib.parse.urlparse(self.path).path in ("/", "/index.html"):
+            self._serve_index_with_token()
+            return
         if self.path.startswith("/logos/"):
             self._serve_logo_range(head_only=True)
             return
         super().do_HEAD()
 
     def do_GET(self):
+        if not self._origin_host_ok():
+            self._send_json({"ok": False, "error": "허용되지 않은 Origin/Host 요청입니다"}, status=403)
+            return
+        _gp = urllib.parse.urlparse(self.path).path
+        if _gp == "/api/session-token":
+            self._send_json({"ok": True, "token": SESSION_TOKEN})
+            return
+        if _gp == "/api/app-settings":
+            cfg = load_app_settings()
+            self._send_json({"ok": True,
+                             "shortcut_initialized": bool(cfg.get("shortcut_initialized")),
+                             "auto_shortcut_keep": bool(cfg.get("auto_shortcut_keep")),
+                             "export_dirs": cfg.get("export_dirs") or [],
+                             "save_dirs": [str(d) for d in export_dirs()]})
+            return
+        if _gp in ("/", "/index.html"):
+            self._serve_index_with_token()
+            return
         if self.path in ("/api/health", "/api/version"):
             payload = {"ok": True, "app": "PhotoShop", "version": VERSION}
             if self.path == "/api/health":
@@ -3104,7 +3386,8 @@ class Handler(SimpleHTTPRequestHandler):
             self._send_json(self.updater.status())
             return
         if self.path == "/api/save-dir":
-            self._send_json({"ok": True, "dir": str(default_save_dir())})
+            self._send_json({"ok": True, "dir": str(default_save_dir()),
+                             "allowed": [str(d) for d in export_dirs()]})
             return
         if self.path == "/api/clock":
             epoch, source = naver_clock_epoch()
@@ -3163,11 +3446,15 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
-        if self.path == "/":
-            self.path = "/index.html"
         super().do_GET()
 
     def do_POST(self):
+        if not self._origin_host_ok():
+            self._reject_forbidden("허용되지 않은 Origin/Host 요청입니다")
+            return
+        if not self._token_ok():
+            self._reject_forbidden("세션 토큰(X-LiveCG-Token)이 필요합니다")
+            return
         if self.path not in (
             "/api/window/claim",
             "/api/window/heartbeat",
@@ -3178,17 +3465,20 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/update/check", "/api/update/apply", "/api/update/restart",
             "/api/shutdown", "/api/shortcut", "/api/fonts/add",
             "/api/ai/config", "/api/ai/test", "/api/ai/chat", "/api/ai/vision-template",
+            "/api/save-config", "/api/app-settings",
         ) and not self.path.startswith(("/api/cg/frame", "/api/save?", "/api/templates/convert",
                                          "/api/logo/upload")):
             self.send_error(404)
             return
+        try:
+            body_len = self._content_length(MAX_BODY_BYTES)
+        except ValueError as exc:
+            self._send_json({"ok": False, "error": str(exc), "message": str(exc)}, status=400)
+            return
         if self.path.startswith("/api/logo/upload"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             fname = (qs.get("name") or ["logo.png"])[0]
-            try:
-                length = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                length = 0
+            length = body_len
             if length > LOGO_MAX_BYTES:
                 self._send_json({"ok": False, "message": "로고 파일이 너무 큽니다 (최대 %dMB)" % (LOGO_MAX_BYTES // (1024 * 1024))}, status=413)
                 return
@@ -3201,19 +3491,56 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self.path.startswith("/api/save?"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            length = int(self.headers.get("Content-Length") or 0)
+            length = body_len
+            want_dir = (qs.get("dir") or [""])[0]
+            if not is_allowed_save_dir(want_dir):
+                self._send_json({"ok": False, "message": "허용된 저장 폴더(기본 저장 폴더·등록한 내보내기 폴더) 밖에는 저장할 수 없습니다: " + str(want_dir)}, status=403)
+                return
             data = self.rfile.read(length) if length else b""
             ok, msg, path = save_file_to_dir(
-                data, (qs.get("name") or ["image.png"])[0],
-                (qs.get("dir") or [""])[0])
+                data, (qs.get("name") or ["image.png"])[0], want_dir)
             self._send_json({"ok": ok, "message": msg, "path": path},
                             status=200 if ok else 500)
+            return
+        if self.path == "/api/save-config":
+            try:
+                data = json.loads(self.rfile.read(body_len).decode("utf-8")) if body_len else {}
+            except Exception:
+                data = {}
+            if not isinstance(data, dict):
+                data = {}
+            d = str(data.get("dir") or "").strip()
+            if not d:
+                self._send_json({"ok": False, "message": "폴더 경로를 입력하세요"}, status=400)
+                return
+            if not register_export_dir(d):
+                self._send_json({"ok": False, "message": "허용할 수 없는 폴더입니다 (시스템 폴더는 내보내기 폴더로 지정할 수 없습니다)"}, status=400)
+                return
+            self._send_json({"ok": True, "dir": str(Path(d).expanduser().resolve()),
+                             "allowed": [str(x) for x in export_dirs()]})
+            return
+        if self.path == "/api/app-settings":
+            try:
+                data = json.loads(self.rfile.read(body_len).decode("utf-8")) if body_len else {}
+            except Exception:
+                data = {}
+            if not isinstance(data, dict):
+                data = {}
+            patch = {}
+            if "auto_shortcut_keep" in data:
+                patch["auto_shortcut_keep"] = bool(data.get("auto_shortcut_keep"))
+            if patch:
+                save_app_settings(patch)
+            cfg = load_app_settings()
+            self._send_json({"ok": True,
+                             "shortcut_initialized": bool(cfg.get("shortcut_initialized")),
+                             "auto_shortcut_keep": bool(cfg.get("auto_shortcut_keep"))})
             return
         if self.path.startswith("/api/templates/convert"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             fname = (qs.get("name") or ["template"])[0]
             kind = (qs.get("kind") or ["news"])[0]
-            length = int(self.headers.get("Content-Length") or 0)
+            length = body_len
             if length > 40 * 1024 * 1024:
                 self._send_json({"ok": False, "message": "파일이 너무 큽니다 (최대 40MB)"}, status=413)
                 return
@@ -3230,15 +3557,20 @@ class Handler(SimpleHTTPRequestHandler):
                 fade = int((qs.get("fade") or ["0"])[0])
             except ValueError:
                 fade = 0
-            length = int(self.headers.get("Content-Length") or 0)
+            length = body_len
+            if length > 32 * 1024 * 1024:
+                self._send_json({"ok": False, "message": "프레임이 너무 큽니다 (최대 32MB)"}, status=413)
+                return
             frame = self.rfile.read(length) if length else b""
             ok, msg = CG.set_frame(frame, fade_ms=max(0, min(fade, 5000)))
             self._send_json({"ok": ok, "message": msg, **CG.status()},
                             status=200 if ok else 400)
             return
+        if body_len > MAX_JSON_BYTES:
+            self._send_json({"ok": False, "message": "요청 본문이 너무 큽니다 (최대 4MB)"}, status=413)
+            return
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            data = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+            data = json.loads(self.rfile.read(body_len).decode("utf-8")) if body_len else {}
         except (ValueError, UnicodeDecodeError):
             data = {}
         if self.path == "/api/fonts/add":
@@ -3275,18 +3607,34 @@ class Handler(SimpleHTTPRequestHandler):
                     self._send_json({"ok": False, "message": str(exc), "assistant": ai_public_status()}, status=400)
                 return
             if self.path == "/api/ai/test":
-                cfg = ai_get_config()
-                if str(data.get("provider") or "") in AI_PROVIDERS:
-                    cfg["provider"] = str(data.get("provider"))
+                # v1.6.8: 요청의 provider/endpoint 가 저장된 설정과 다르면 저장된 apiKey 를 절대 보내지 않는다
+                saved = ai_get_config()
+                saved_provider = str(saved.get("provider") or "rules")
+                saved_endpoint = str(saved.get("endpoint") or "").strip().rstrip("/")
+                req_provider = str(data.get("provider") or "")
+                provider = req_provider if req_provider in AI_PROVIDERS else saved_provider
+                defs = AI_PROVIDERS.get(provider, {})
                 if "endpoint" in data:
-                    cfg["endpoint"] = str(data.get("endpoint") or "").strip().rstrip("/") or AI_PROVIDERS.get(cfg["provider"], {}).get("endpoint", "")
+                    endpoint = str(data.get("endpoint") or "").strip().rstrip("/") or defs.get("endpoint", "")
+                else:
+                    endpoint = saved_endpoint if provider == saved_provider else defs.get("endpoint", "")
                 if "model" in data:
-                    cfg["model"] = str(data.get("model") or "").strip() or AI_PROVIDERS.get(cfg["provider"], {}).get("model", "")
-                if "apiKey" in data and str(data.get("apiKey") or "").strip():
-                    cfg["api_key"] = str(data.get("apiKey"))
+                    model = str(data.get("model") or "").strip() or defs.get("model", "")
+                else:
+                    model = (saved.get("model") or defs.get("model", "")) if provider == saved_provider else defs.get("model", "")
+                provider_changed = bool(req_provider) and req_provider != saved_provider
+                endpoint_changed = str(endpoint).rstrip("/") != saved_endpoint
+                new_key = str(data.get("apiKey") or "").strip()
                 if data.get("clearKey"):
-                    cfg["api_key"] = ""
-                res = ai_test_connection(cfg)
+                    key = ""
+                elif new_key:
+                    key = new_key
+                elif not provider_changed and not endpoint_changed:
+                    key = str(saved.get("api_key") or "")
+                else:
+                    key = ""   # 다른 제공자·엔드포인트로는 저장된 키를 넘기지 않는다
+                test_cfg = {"provider": provider, "endpoint": endpoint, "model": model, "api_key": key}
+                res = ai_test_connection(test_cfg)
                 self._send_json(res)
                 return
             if self.path == "/api/ai/chat":
@@ -3342,10 +3690,11 @@ class Handler(SimpleHTTPRequestHandler):
             if not isinstance(data, dict):
                 data = {}
             if self.path == "/api/cg/devices":
-                ffmpeg = find_ffmpeg(str(data.get("ffmpeg") or ""))
+                # v1.6.8: 요청 바디의 임의 ffmpeg 경로 실행 금지 — 서버가 자동 탐색한 바이너리만 사용
+                ffmpeg = find_ffmpeg()
                 self._send_json({"ok": True, **decklink_info(ffmpeg)})
             elif self.path == "/api/cg/start":
-                ffmpeg = find_ffmpeg(str(data.get("ffmpeg") or ""))
+                ffmpeg = find_ffmpeg()
                 ok, msg = CG.start(
                     ffmpeg, str(data.get("fill") or ""), str(data.get("key") or ""),
                     str(data.get("format") or "1080i59.94"),
