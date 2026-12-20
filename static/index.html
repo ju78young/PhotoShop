@@ -1270,7 +1270,7 @@ body.bcast-mode #updateBar .ulog{color:#e8d9b8;background:#1a150a}
    1) 방송송출 (tournado → v1.6.4 깔끔한 2단)
    ===================================================================== */
 .layout.tornado{
-  --playlistw:480px;--bcast-bottomh:442px;--tbarh:56px;
+  --playlistw:480px;--bcast-bottomh:394px;--tbarh:56px;
   grid-template-columns:var(--playlistw) minmax(0,1fr)!important;
   grid-template-rows:minmax(var(--tbarh),auto) minmax(0,1fr) var(--bcast-bottomh)!important;
   grid-template-areas:"toolbar toolbar" "left center" "left bottom"!important;
@@ -2064,12 +2064,70 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
 .vision-row{align-items:center;gap:6px;margin:4px 0 6px}
 .vision-hint{font-size:10px;font-weight:700;color:var(--muted);line-height:1.25}
 #btnVisionNews,#btnVisionFun{border-color:#3ec6ff!important;color:#bfeaff!important;background:rgba(62,198,255,.12)!important}
+
+/* ===== v1.6.7: 현장 운영자 6대 개선 ===== */
+.maker .hdr-mini{font-size:12px!important;min-height:30px!important;padding:3px 9px!important;margin-left:5px!important;border-radius:7px!important;white-space:nowrap}
+.maker .hdr-mini:disabled{opacity:.55}
+body[data-monitor="qhd"] .maker .hdr-mini{font-size:14px!important;min-height:34px!important;padding:4px 11px!important}
+body[data-monitor="uhd"] .maker .hdr-mini{font-size:18px!important;min-height:42px!important;padding:6px 14px!important}
+/* 1) 목록 드래그 순서 변경 삽입선 */
+.scene.dragging,.prow.dragging,.logo-item.dragging{opacity:.42}
+.scene.drag-insert-before,.prow.drag-insert-before,.logo-item.drag-insert-before{position:relative;box-shadow:inset 0 4px 0 0 #3ec6ff!important}
+.scene.drag-insert-after,.prow.drag-insert-after,.logo-item.drag-insert-after{position:relative;box-shadow:inset 0 -4px 0 0 #3ec6ff!important}
+.scene.draggable,.prow.draggable,.logo-item.draggable{cursor:grab}
+.scene.drag-insert-before::before,.prow.drag-insert-before::before,.logo-item.drag-insert-before::before{content:"";position:absolute;left:0;right:0;top:-3px;height:0;border-top:4px dashed #7fdcff;pointer-events:none;z-index:5}
+.scene.drag-insert-after::after,.prow.drag-insert-after::after,.logo-item.drag-insert-after::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:0;border-top:4px dashed #7fdcff;pointer-events:none;z-index:5}
+/* 2) PGM 옆 큰 스크롤 재생/정지 버튼 */
+.pgm-scroll-actions{display:flex;gap:8px;align-items:center;justify-content:center;margin:4px 0 2px;flex:0 0 auto}
+.pgm-scroll-actions .pgm-scroll-btn{font:inherit;font-weight:900;border-radius:10px;cursor:pointer;white-space:nowrap;transition:filter .12s}
+.pgm-scroll-actions #btnScrollPlayBig{flex:1 1 auto;max-width:340px;min-height:42px;font-size:15px;padding:6px 16px;border:2px solid #ffb340;background:linear-gradient(180deg,#ffcf5c,#f59e0b);color:#1b1300;box-shadow:0 3px 0 #8a5a12}
+.pgm-scroll-actions #btnScrollPlayBig:hover{filter:brightness(1.08)}
+.pgm-scroll-actions #btnScrollPlayBig.armed{box-shadow:0 0 0 3px rgba(255,209,102,.45),0 3px 0 #8a5a12}
+.pgm-scroll-actions #btnScrollStopBig{flex:0 1 auto;min-height:42px;font-size:14px;padding:6px 14px;border:2px solid #b04a3a;background:#3a1a1a;color:#ffd0c9}
+.pgm-scroll-actions #btnScrollStopBig:disabled{opacity:.42;cursor:default}
+.pgm-scroll-actions #btnScrollStopBig.armed{background:#7a1f1a;border-color:#ff6b5a;color:#fff}
+body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollPlayBig{font-size:20px;min-height:56px}
+body[data-monitor="uhd"] .pgm-scroll-actions #btnScrollStopBig{font-size:18px;min-height:56px}
+/* 낮은 창(≈720p 이하)에서는 모니터 공간을 줄이지 않도록 버튼을 아래쪽 여백에 겹쳐 놓는다 */
+@media(max-height:820px){
+  .pgm-scroll-actions{position:absolute;right:8px;bottom:22px;margin:0;gap:4px;z-index:5}
+  .pgm-scroll-actions #btnScrollPlayBig{min-height:24px;font-size:11px;padding:2px 8px;max-width:220px;border-width:1px;box-shadow:0 1px 0 #8a5a12}
+  .pgm-scroll-actions #btnScrollStopBig{min-height:24px;font-size:11px;padding:2px 8px;border-width:1px}
+}
+/* 3) 전체 비우기 */
+.tbtn.clearall{border-color:#b04a3a;background:#3a1a1a;color:#ffd0c9}
+.tbtn.clearall:hover{background:#5a2422;border-color:#ff6b5a}
+/* 4) 날씨 배치 */
+.weather-box .cd-row{flex-wrap:wrap;gap:4px 6px}
+/* 5) 예능 프로그램별 세부 스타일 묶음 */
+.fun-pack-box{margin-top:6px;border:1px solid #2c3a4b;border-radius:9px;background:#101823;padding:6px 7px}
+.fun-pack-box .ts-sub2{margin:0 0 4px}
+.fun-pack-cards{display:flex;flex-direction:column;gap:4px;max-height:none;overflow:visible}
+.fun-pack-card{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;font:inherit;padding:5px 8px;border:1px solid #3a4757;border-radius:7px;background:#1a232f;color:#dfe8f3;cursor:pointer}
+.fun-pack-card:hover{border-color:#4da3ff;background:#223048}
+.fun-pack-card.on{border-color:#ffd166;background:#2d2a1a;color:#fff}
+.fun-pack-card b{font-size:12.5px;font-weight:900}
+.fun-pack-card span{font-size:10px;font-weight:700;color:#8b99ab}
+.fun-pack-all{margin-top:5px;width:100%;font:inherit;font-size:12.5px;font-weight:900;min-height:34px;border-radius:7px;border:1px solid #3f6fb8;background:#2a4880;color:#fff;cursor:pointer}
+.fun-pack-all:hover{background:#335aa0}
+/* 6) 로고 슬롯 섹션 실행 · 방송송출 빠른 선택기 */
+.logo-section-bar{display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin:4px 0 2px}
+.logo-section-bar select{flex:1 1 140px;min-width:0;background:#10161d;color:#fff;border:1.5px solid #3b4757;border-radius:6px;padding:4px 6px;font:inherit;font-size:11.5px}
+.logo-section-bar .act{font:inherit;font-size:11.5px;font-weight:900;min-height:30px;padding:2px 8px;border-radius:6px;border:1px solid #ffb340;background:#4a3410;color:#ffe0a3;cursor:pointer}
+.logo-section-bar .act:hover{background:#5e4214}
+.broadcast-logo-quick{margin:4px 0 6px;padding:5px 6px;border:1px dashed #3b4c60;border-radius:8px;background:#10161d}
+.broadcast-logo-quick select{width:100%;background:#10161d;color:#fff;border:1.5px solid #3b4757;border-radius:6px;padding:4px 6px;font:inherit;font-size:12px;margin-bottom:4px}
+.broadcast-logo-quick .act{font:inherit;font-size:11.5px;font-weight:900;min-height:30px;padding:2px 8px;border-radius:6px}
+.logo-item.blank .lg-nm{color:#9fb0c4;font-style:italic}
+.logo-item .lg-no{flex:0 0 auto;font-size:10.5px;color:#7fd0ff;font-weight:900;min-width:20px;text-align:right}
+.logo-list .logo-item{padding:4px 6px}
+.logo-list{max-height:none}
 </style>
 </head>
 <body class="bcast-mode">
 <header>
   <div class="logo">Live<b>CG</b> Studio</div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.6</span><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.7</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
@@ -2414,6 +2472,11 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
   <div class="panel edit-panel top-right-panel" id="funEditor">
     <h3>예능 자막 템플릿 <span style="font-size:11px;color:var(--muted);font-weight:700">목록을 누르면 바로 적용</span></h3>
     <div class="tpl-btns onecol" id="funTpl"></div>
+    <div class="fun-pack-box" id="funPackBox">
+      <div class="ts-sub2">🎯 프로그램별 세부 스타일 <span id="funPackTitle">런닝맨</span></div>
+      <div class="fun-pack-cards" id="funPackCards"></div>
+      <button type="button" class="fun-pack-all" id="btnFunPackAll" title="이 프로그램의 세부 스타일을 모두 방송송출 목록에 한 번에 추가합니다">➕ 런닝맨 세트 전체 목록 추가</button>
+    </div>
     <div class="custom-shape-box" id="funCustomShapeBox">
       <div class="ts-sub2">내 모양 프리셋 <span>저장 · 덮어쓰기 · 이름 변경 · 삭제</span></div>
       <div class="row vision-row">
@@ -2601,6 +2664,11 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
     <div class="row logo-quick-row">
       <button type="button" class="act ghost fix" id="btnLogoAddLive" title="LIVE 배지 이미지를 바로 추가합니다">＋ LIVE 배지</button>
       <button type="button" class="act ghost fix" id="btnLogoAddNotice" title="화면해설방송 공지 배너를 추가합니다">＋ 공지 배너</button>
+      <button type="button" class="act ghost fix" id="btnLogoAddBlank" title="아무것도 표시하지 않는 공백(빈 페이지) 슬롯을 추가합니다">＋ 빈 페이지 추가</button>
+    </div>
+    <div class="logo-section-bar">
+      <select id="logoSectionStart" title="구간 자동 체인지의 시작 슬롯을 고릅니다"></select>
+      <button type="button" class="act" id="btnLogoSectionRun" title="선택한 시작 슬롯을 표시 시간만큼 보낸 뒤 바로 다음 슬롯으로 자동 전환해 계속 유지합니다">▶ 선택 구간 실행</button>
     </div>
     <div class="logo-list" id="logoItemList"></div>
     <div class="plist-foot">
@@ -2642,6 +2710,7 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
     <div class="cols">
       <div class="logo-play-btns">
         <button type="button" class="act" id="btnLogoPlay" title="목록 순서대로 표시 시간만큼 자동 체인지합니다">▶ 플레이리스트 시작</button>
+        <button type="button" class="act ghost" id="btnLogoSectionRun2" title="시작 슬롯 → 다음 슬롯 자동 전환 후 유지">▶ 선택 구간 실행</button>
         <button type="button" class="act ghost" id="btnLogoStop" title="플레이리스트를 멈추고 체크된 로고를 동시에 표시합니다">■ 정지</button>
         <button type="button" class="act ghost" id="btnLogoNext" title="다음 로고로 바로 넘어갑니다">⏭ 다음</button>
         <label class="chk"><input type="checkbox" id="lgLoop" checked> 반복</label>
@@ -2843,7 +2912,8 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
       <button class="tbtn take" id="btnCgTake" type="button" title="스탠바이 장면을 PGM으로 송출">TAKE</button>
       <button class="tbtn" id="btnCgNext" type="button" title="다음 장면을 바로 TAKE">다음 TAKE</button>
       <button class="tbtn" id="btnCgClear" type="button" title="화면 비우기 (투명)">화면 비우기</button>
-      <button class="tbtn scrollplay" id="btnScrollPlay" type="button" title="대기 중인 스크롤 자막을 재생합니다 — 설정 횟수만큼 반복한 뒤 자동으로 아웃(화면 비우기)">▶ 스크롤 재생</button>
+      <button class="tbtn clearall" id="btnCgClearAll" type="button" title="자막 · 시계 · 날씨 · 로고 · 스크롤을 한 번에 모두 끄고 검은 화면(투명)으로 (Shift+Esc)">⏹ 전체 비우기</button>
+      <button class="tbtn scrollplay" id="btnScrollPlay" type="button" title="대기 중인 스크롤 자막을 재생합니다 — PGM 스크롤 대기 상태에서 Space 두 번째 누름과 같음">▶ 스크롤 재생 (Space)</button>
       <select id="autoTakeSec" title="송출 중 일정 시간마다 다음 페이지로 자동 TAKE합니다">
         <option value="0">자동 넘김 끔</option><option value="3">3초마다 자동 TAKE</option>
         <option value="5">5초마다 자동 TAKE</option><option value="10">10초마다 자동 TAKE</option>
@@ -2916,6 +2986,10 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
         <div class="mbar">● PGM 송출 <span class="mname" id="cgPgmName">없음</span><span class="onair" id="cgOnAir">송출 꺼짐</span></div>
         <canvas class="view" id="cvCgPgm" width="1920" height="1080"></canvas>
       </div>
+    </div>
+    <div class="pgm-scroll-actions" id="pgmScrollActions">
+      <button type="button" class="pgm-scroll-btn" id="btnScrollPlayBig" title="PGM이 스크롤 대기(lead) 상태일 때 누르거나 Space를 한 번 더 누르면 바로 스크롤 재생을 시작합니다">▶ 스크롤 재생 (Space)</button>
+      <button type="button" class="pgm-scroll-btn" id="btnScrollStopBig" disabled title="재생 중인 스크롤을 즉시 정지하고 아웃합니다">■ 정지/아웃</button>
     </div>
     <div class="center-strip">
       <span id="centerTip">PVW 화면을 끌면 자막 위치, 모서리를 끌면 크기가 바뀝니다 · 입력 즉시 PVW/PGM 반영</span>
@@ -3033,6 +3107,15 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
               <label class="insel">크기 <span class="val" id="ovLogoSizeVal">180</span><input type="range" id="ovLogoSize" min="60" max="420" value="180"></label>
             </div>
             <div class="row lay-row"><input type="file" id="ovLogoFile" accept="image/gif,image/png,image/webp,image/jpeg,.webm,video/webm,.mp4,video/mp4,.mov,video/quicktime"></div>
+            <div class="broadcast-logo-quick" id="bcastLogoQuick">
+              <label class="hint" style="display:block;margin:0 0 2px" for="ovLogoQuickSlot">로고 슬롯 · 구간 빠른 전환</label>
+              <select id="ovLogoQuickSlot" title="저장된 로고 슬롯을 골라 바로 전환하거나 선택 구간(이 슬롯 → 다음 슬롯 유지)을 실행합니다"></select>
+              <div class="row lay-row" style="margin-top:0">
+                <button type="button" class="act" id="btnOvLogoQuickShow" title="선택한 슬롯을 바로 표시하고 유지합니다">▶ 슬롯 전환</button>
+                <button type="button" class="act ghost" id="btnOvLogoQuickSection" title="선택한 슬롯을 표시 시간만큼 보낸 뒤 다음 슬롯으로 자동 전환해 계속 유지합니다">▶ 구간 실행 (→ 다음 유지)</button>
+                <button type="button" class="act ghost" id="btnOvLogoQuickPlaylist" title="체크된 로고 전체를 순서대로 자동 순환합니다">↻ 전체 순환</button>
+              </div>
+            </div>
             <p class="hint" id="ovLogoStatus">PNG·GIF·영상(WebM/MOV/MP4)을 넣으면 로고가 무한 반복 재생되며 PVW·PGM·송출 프레임에 매 프레임 합성됩니다. (투명 알파 WebM/MOV 지원)</p>
             <span class="datachip" id="logoDataChip" data-state="off">로고: 꺼짐</span>
             <p class="hint">여러 로고·LIVE 배지·공지 배너를 동시에 켜거나 순서대로 자동 체인지하려면 <b>🏷 로고</b> 탭을 쓰세요.</p>
@@ -3044,6 +3127,13 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
                 <button class="act ghost fix" id="btnWeatherRefresh" type="button" title="Open-Meteo에서 지금 바로 새로고침">↻ 새로고침</button>
               </div>
               <div class="row cd-row">
+                <label class="insel cinsel">배치 <select id="ovWeatherLayout" title="날씨 표시 배치 레이아웃">
+                  <option value="twoline" selected>2줄 기본</option>
+                  <option value="oneline">한 줄 가로</option>
+                  <option value="vertical">세로 중앙 정렬</option>
+                  <option value="chip">미니 칩</option>
+                </select></label>
+                <label class="chk cchk" title="끄면 시계처럼 테두리 선 없이 깔끔하게 표시합니다"><input type="checkbox" id="ovWeatherBorder" checked> 테두리</label>
                 <label class="insel cinsel">글꼴 <select id="ovWeatherFont"></select></label>
                 <label class="insel cinsel">크기 <input type="number" id="ovWeatherSize" min="14" max="120" step="1" value="44"></label>
                 <label class="insel cinsel">글자색 <input type="color" id="ovWeatherColor" value="#ffffff"></label>
@@ -3170,7 +3260,7 @@ body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
         <div class="row"><input type="text" id="saveDir" placeholder="저장 폴더 경로"><button type="button" class="act ghost fix" id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button></div>
         <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 LiveCG Studio 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.6.6</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.6.7</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>
@@ -3702,6 +3792,58 @@ function weatherDisplayCity(cities,mode,cityId,idx){
   const n=list.length;
   return list[((Math.floor(+idx||0)%n)+n)%n];
 }
+/* v1.6.7: 날씨(F8) 배치 레이아웃 — drawWeatherBox·composeBroadcast 공통 */
+function weatherLayoutMode(v){return ["twoline","oneline","vertical","chip"].includes(v)?v:"twoline";}
+function weatherLayoutBase(layout){
+  const l=weatherLayoutMode(layout);
+  if(l==="oneline")return {w:560,h:96};
+  if(l==="vertical")return {w:280,h:210};
+  if(l==="chip")return {w:240,h:84};
+  return {w:420,h:120};
+}
+function weatherLayoutPlan(o){
+  o=o||{};
+  const layout=weatherLayoutMode(o.layout);
+  const base=weatherLayoutBase(layout);
+  const w=Math.max(40,+o.w||base.w),h=Math.max(24,+o.h||base.h);
+  const size=Math.max(12,Math.min(120,+o.size||44));
+  const measure=typeof o.measure==="function"?o.measure:((t,wt,fs)=>String(t).length*fs*(wt>=900?0.62:0.58));
+  const name=String(o.name==null?"":o.name),temp=String(o.tempText==null?"":o.tempText);
+  const label=String(o.label==null?"":o.label),icon=String(o.icon==null?"":o.icon);
+  const fit=(text,wt,fs,maxW)=>{let f=fs;const mw=measure(text,wt,f);if(mw>maxW&&mw>0)f=Math.max(8,Math.floor(f*maxW/mw));return {fontSize:f,textWidth:measure(text,wt,f)};};
+  const rows=[];
+  if(layout==="oneline"||layout==="chip"){
+    const text=(layout==="chip"?[name,temp]:[name,temp,label]).filter(x=>x!=="").join(layout==="chip"?"  ":" · ");
+    const wt=900,fs0=layout==="chip"?Math.round(size*0.72):Math.round(size*0.82);
+    const ft=fit(text,wt,fs0,w-28);
+    rows.push({role:"line",text,x:w/2,y:h/2,fontSize:ft.fontSize,weight:wt,align:"center",alpha:1,maxW:w-24});
+  }else if(layout==="vertical"){
+    const hasLabel=!!label;
+    const ys=hasLabel?[0.19,0.52,0.83]:[0.34,0.68];
+    const nft=fit(name,800,Math.round(size*0.42),w-24);
+    rows.push({role:"city",text:name,x:w/2,y:h*ys[0],fontSize:nft.fontSize,weight:800,align:"center",alpha:0.9,maxW:w-24});
+    const tft=fit(temp,900,Math.min(Math.round(size*1.15),Math.round(h*0.38)),w-24);
+    rows.push({role:"temp",text:temp,x:w/2,y:h*ys[1],fontSize:tft.fontSize,weight:900,align:"center",alpha:1,maxW:w-24});
+    if(hasLabel){
+      const ltxt=(icon&&icon!=="--"?icon+" ":"")+label;
+      const lft=fit(ltxt,800,Math.round(size*0.46),w-24);
+      rows.push({role:"label",text:ltxt,x:w/2,y:h*ys[2],fontSize:lft.fontSize,weight:800,align:"center",alpha:0.92,maxW:w-24});
+    }
+  }else{
+    const leftX=86,iconFs=Math.round(size*1.15),cityFs=Math.max(11,Math.round(size*0.4)),labelFs=Math.round(size*0.5);
+    rows.push({role:"icon",text:icon,x:44,y:h*0.52,fontSize:iconFs,weight:400,align:"center",alpha:1,maxW:72});
+    rows.push({role:"city",text:name,x:leftX,y:h*0.24,fontSize:cityFs,weight:800,align:"left",alpha:0.88,maxW:w-leftX-16});
+    let tempFs=size;
+    const lw=label?measure(label,800,labelFs):0;
+    const tw=measure(temp,900,tempFs);
+    const maxTempW=w-leftX-16-(lw>0?Math.min(150,lw+8):0);
+    if(tw>maxTempW&&tw>0)tempFs=Math.max(12,Math.floor(tempFs*maxTempW/tw));
+    rows.push({role:"temp",text:temp,x:leftX,y:h*0.64,fontSize:tempFs,weight:900,align:"left",alpha:1,maxW:maxTempW});
+    if(label)rows.push({role:"label",text:label,x:w-14,y:h*0.64,fontSize:labelFs,weight:800,align:"right",alpha:0.92,maxW:Math.min(150,Math.max(lw+8,80))});
+  }
+  return {layout,w,h,size,rows};
+}
+
 var THUMB_RATIOS=[
   {id:"16x9_720",w:1280,h:720,label:"유튜브 가로 16:9 · 1280×720"},
   {id:"16x9_1080",w:1920,h:1080,label:"유튜브 가로 16:9 · 1920×1080 (FHD)"},

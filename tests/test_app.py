@@ -267,8 +267,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.6.6", html)
-        self.assertEqual(server.VERSION, "1.6.6")
+        self.assertIn("v1.6.7", html)
+        self.assertEqual(server.VERSION, "1.6.7")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -931,8 +931,9 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.6")
+        self.assertEqual(server.VERSION, "1.6.7")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
         self.assertIn("### v1.6.4", readme)
@@ -1089,7 +1090,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.6")
+            self.assertEqual(h["version"], "1.6.7")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -2517,7 +2518,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, backupVersion: p.backupVersion, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.6")
+            self.assertEqual(r["version"], "1.6.7")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["backupVersion"], 1)
             self.assertEqual(r["n"], 3)
@@ -2820,11 +2821,12 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.6")
+        self.assertEqual(server.VERSION, "1.6.7")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
-        self.assertIn("v1.6.6", html)
+        self.assertIn("v1.6.7", html)
+        self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
         self.assertIn("### v1.6.4", readme)
@@ -3432,7 +3434,8 @@ class TestV165Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.6")
+        self.assertEqual(server.VERSION, "1.6.7")
+        self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
         for token in ['id="btnScrollPlay"', 'id="btnScrollPlayProd"', 'id="scRepeat"',
@@ -4781,9 +4784,9 @@ class TestV166Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.6")
+        self.assertEqual(server.VERSION, "1.6.7")
         self.assertIn("### v1.6.6", readme)
-        self.assertIn("v1.6.6", html)
+        self.assertIn("v1.6.7", html)
         for token in ['id="appModal"', 'id="appModalInput"', 'id="btnScrollStop"', 'id="scrollSeqStatus"',
                       'id="weatherDataChip"', 'id="clockDataChip"', 'id="logoDataChip"',
                       'id="weatherIntervalMin"', 'id="weatherCityChecks"', 'id="btnWeatherAllCities"',
@@ -5807,3 +5810,556 @@ class TestV166Browser(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# =====================================================================
+# v1.6.7 테스트 — 현장 운영자 6대 개선 · 상단 버튼 · 자동 바로가기 · 새 아이콘
+# =====================================================================
+class TestV167Core(unittest.TestCase):
+    def test_weather_layout_modes_and_plan_bounds(self):
+        out = run_node(r"""
+const measure=(t,wt,fs)=>{const n=String(t).length;return n*fs*(wt>=900?0.62:0.58);};
+const fails=[];const roles={};const texts={};
+const bases={};for(const l of ['twoline','oneline','vertical','chip'])bases[l]=weatherLayoutBase(l);
+for(const l of ['twoline','oneline','vertical','chip']){
+  for(const size of [24,32,44,60,80]){
+    const p=weatherLayoutPlan({size,layout:l,name:'울산',tempText:'4.1℃',label:'구름 조금',icon:'⛅',measure});
+    const b=bases[l];
+    if(p.w!==b.w||p.h!==b.h||!p.rows.length)fails.push({l,size,msg:'dims'});
+    roles[l]=p.rows.map(r=>r.role);texts[l]=p.rows.map(r=>r.text);
+    for(const r of p.rows){
+      const tw=measure(r.text,r.weight,r.fontSize);
+      if(r.fontSize<8)fails.push({l,size,msg:'font',r});
+      if(tw>r.maxW+1.5)fails.push({l,size,msg:'width',tw,r});
+      const y0=r.y-r.fontSize*0.5,y1=r.y+r.fontSize*0.5;
+      if(y0<-1||y1>p.h+1)fails.push({l,size,msg:'y',y0,y1,r});
+      if(r.align==='left'&&(r.x<0||r.x+tw>p.w+2))fails.push({l,size,msg:'left',r});
+      if(r.align==='right'&&(r.x-tw<-2||r.x>p.w+2))fails.push({l,size,msg:'right',r});
+      if(r.align==='center'&&(r.x-tw/2<-2||r.x+tw/2>p.w+2))fails.push({l,size,msg:'center',r});
+    }
+    if(l==='oneline'&&texts[l][0]!=='울산 · 4.1℃ · 구름 조금')fails.push({l,size,msg:'oneline text',t:texts[l]});
+    if(l==='chip'&&(texts[l].join(' ').includes('구름')||!texts[l][0].includes('4.1℃')))fails.push({l,size,msg:'chip text',t:texts[l]});
+    if(l==='vertical'){
+      const two=weatherLayoutPlan({size,layout:l,name:'울산',tempText:'4.1℃',label:'',icon:'--',measure});
+      if(p.rows.length!==3||two.rows.length!==2)fails.push({l,size,msg:'vertical rows',a:p.rows.length,b:two.rows.length});
+    }
+  }
+}
+const bad=weatherLayoutPlan({size:44,layout:'nope',name:'울산',tempText:'--℃',label:'데이터 없음',icon:'--',measure});
+console.log(JSON.stringify({invalid:weatherLayoutMode('nope'),bases,roles,texts,bad:bad.layout,badRows:bad.rows.length,
+  fails:fails.slice(0,5),failsN:fails.length}));
+""")
+        r = json.loads(out)
+        self.assertEqual(r["invalid"], "twoline")
+        self.assertEqual(r["bases"], {"twoline": {"w": 420, "h": 120}, "oneline": {"w": 560, "h": 96},
+                                     "vertical": {"w": 280, "h": 210}, "chip": {"w": 240, "h": 84}})
+        self.assertEqual(r["roles"]["twoline"], ["icon", "city", "temp", "label"])
+        self.assertEqual(r["roles"]["oneline"], ["line"])
+        self.assertEqual(r["roles"]["vertical"], ["city", "temp", "label"])
+        self.assertEqual(r["roles"]["chip"], ["line"])
+        self.assertEqual(r["texts"]["oneline"], ["울산 · 4.1℃ · 구름 조금"])
+        self.assertEqual(r["texts"]["chip"], ["울산  4.1℃"])
+        self.assertEqual(r["bad"], "twoline")
+        self.assertEqual(r["badRows"], 4)   # 아이콘 + 도시 + 기온 + 우측 상태
+        self.assertEqual(r["failsN"], 0, r["fails"])
+
+
+class TestV167Static(unittest.TestCase):
+    def test_v167_tokens_functions_and_docs(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.7")
+        self.assertIn("### v1.6.7", readme)
+        self.assertIn("v1.6.7", html)
+        for token in ['id="btnShortcutTop"', 'id="btnUpdateCheckTop"', 'id="btnCgClearAll"', "⏹ 전체 비우기",
+                      'id="btnScrollPlayBig"', 'id="btnScrollStopBig"', 'id="pgmScrollActions"',
+                      'id="ovWeatherBorder"', 'id="ovWeatherLayout"', 'value="twoline"', 'value="oneline"',
+                      'value="vertical"', 'value="chip"', "2줄 기본", "한 줄 가로", "세로 중앙 정렬", "미니 칩",
+                      'id="funPackBox"', 'id="funPackCards"', 'id="btnFunPackAll"',
+                      'id="btnLogoAddBlank"', 'id="logoSectionStart"', 'id="btnLogoSectionRun"', 'id="btnLogoSectionRun2"',
+                      'id="ovLogoQuickSlot"', 'id="btnOvLogoQuickShow"', 'id="btnOvLogoQuickSection"',
+                      'id="btnOvLogoQuickPlaylist"', "function weatherLayoutPlan", "function weatherLayoutMode",
+                      "function weatherLayoutBase", "▶ 스크롤 재생 (Space)", "■ 정지/아웃"]:
+            self.assertIn(token, html, token)
+        for fn in ["function reorderScenes", "function reorderLogoItems", "function clearAllOutput", "function renderFunPack",
+                   "function applyFunPackCard", "function addFunPackAll", "function addBlankLogoPage",
+                   "function logoSectionStart", "function logoShowSlot", "function renderLogoQuickSelects",
+                   "drag-insert-before", "drag-insert-after", "Shift+Esc", "weatherLayoutPlan"]:
+            self.assertIn(fn, js, fn)
+        for name in ["런닝맨", "1박 2일", "나 혼자 산다", "유 퀴즈", "놀면 뭐하니?", "전지적 참견 시점", "미운 우리 새끼",
+                     "메인 말자막", "좌상단 상황·장소 배지", "출연자 이름표", "미션·점수 박스", "포인트 리액션",
+                     "▶ 선택 구간 실행"]:
+            self.assertIn(name, js, name)
+        for token in ["auto_shortcut_enabled", "shortcut_needs_create", "ensure_desktop_shortcut",
+                      "start_auto_shortcut_thread", "PHOTOSHOP_NO_AUTO_SHORTCUT", "start_auto_shortcut_thread()"]:
+            self.assertIn(token, src, token)
+
+
+class TestV167Server(unittest.TestCase):
+    def test_auto_shortcut_conditions_thread_and_target_change(self):
+        import tempfile
+        self.assertFalse(server.auto_shortcut_enabled(frozen=False, osname="nt", env={}))
+        self.assertFalse(server.auto_shortcut_enabled(frozen=True, osname="posix", env={}))
+        self.assertTrue(server.auto_shortcut_enabled(frozen=True, osname="nt", env={}))
+        self.assertFalse(server.auto_shortcut_enabled(frozen=True, osname="nt",
+                                                      env={"PHOTOSHOP_NO_AUTO_SHORTCUT": "1"}))
+        exe = r"C:\Apps\LiveCG\PhotoShop.exe"
+        with tempfile.TemporaryDirectory() as td:
+            self.assertTrue(server.shortcut_needs_create(desktop=td, executable=exe, frozen=True))
+            lnk = Path(td) / "LiveCG Studio.lnk"
+            lnk.write_bytes(b"x" + exe.encode("utf-16-le") + b"y")
+            self.assertFalse(server.shortcut_needs_create(desktop=td, executable=exe, frozen=True))
+            self.assertTrue(server.shortcut_needs_create(desktop=td, executable=r"C:\New\PhotoShop.exe", frozen=True))
+            lnk.unlink()
+            ok, msg, path = server.ensure_desktop_shortcut(
+                desktop=td, executable=exe, frozen=True, osname="nt",
+                env={"PHOTOSHOP_NO_AUTO_SHORTCUT": "1"})
+            self.assertTrue(ok)
+            self.assertEqual(path, "")
+            self.assertFalse(lnk.exists())
+            calls = []
+            class R:
+                returncode = 0
+            def runner(cmd):
+                calls.append(cmd)
+                lnk.write_bytes(b"L" + exe.encode("utf-16-le"))
+                return R()
+            box = server.start_auto_shortcut_thread(
+                spawn=lambda fn: fn(), desktop=td, executable=exe, frozen=True,
+                osname="nt", env={}, runner=runner)
+            self.assertIsNotNone(box)
+            self.assertTrue(box["value"][0], box)
+            self.assertTrue(lnk.exists())
+            self.assertEqual(len(calls), 1)
+            # 다시 실행: 대상 경로가 그대로면 다시 만들지 않는다
+            box2 = server.start_auto_shortcut_thread(
+                spawn=lambda fn: fn(), desktop=td, executable=exe, frozen=True,
+                osname="nt", env={}, runner=runner)
+            self.assertEqual(len(calls), 1)
+            self.assertIn("최신", box2["value"][1])
+            # 환경변수로 끄면 스레드 자체를 만들지 않는다
+            off = server.start_auto_shortcut_thread(
+                spawn=lambda fn: fn(), desktop=td, executable=exe, frozen=True,
+                osname="nt", env={"PHOTOSHOP_NO_AUTO_SHORTCUT": "1"}, runner=runner)
+            self.assertIsNone(off)
+
+    def test_new_icon_sizes_and_shortcut_icon_overwrites(self):
+        import tempfile
+        from PIL import Image
+        ico = ROOT / "static" / "icon.ico"
+        png = ROOT / "static" / "icon.png"
+        with Image.open(ico) as im:
+            sizes = set(im.info.get("sizes") or [])
+        for need in [(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)]:
+            self.assertIn(need, sizes)
+        with Image.open(png) as im:
+            self.assertGreaterEqual(im.size[0], 256)
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            static = td / "static"
+            static.mkdir()
+            appdir = td / "app"
+            appdir.mkdir()
+            old_static = server.STATIC_DIR
+            try:
+                server.STATIC_DIR = static
+                icon = static / "icon.ico"
+                icon.write_bytes(b"ICON-A" * 50)
+                exe = str(appdir / "PhotoShop.exe")
+                path, idx = server.shortcut_icon(executable=exe, frozen=True)
+                self.assertEqual(Path(path), appdir / "PhotoShop.ico")
+                self.assertEqual((appdir / "PhotoShop.ico").read_bytes(), b"ICON-A" * 50)
+                icon.write_bytes(b"ICON-B" * 50)      # 같은 크기라도 내용이 바뀌면 덮어쓴다
+                server.shortcut_icon(executable=exe, frozen=True)
+                self.assertEqual((appdir / "PhotoShop.ico").read_bytes(), b"ICON-B" * 50)
+            finally:
+                server.STATIC_DIR = old_static
+
+
+class TestV167Browser(unittest.TestCase):
+    def test_drag_reorder_broadcast_prod_and_logo(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""() => {
+              openPage('broadcast');
+              const ids0=state.scenes.map(s=>s.id);
+              setCgPgm(0); setCgPreview(1); setCgCursor(0); renderScenes();
+              const rows=[...document.querySelectorAll('#sceneList .scene')];
+              const dt=new DataTransfer();
+              rows[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));
+              const tr=rows[2].getBoundingClientRect();
+              rows[2].dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:dt,clientY:tr.top+tr.height-2}));
+              const markAfter=rows[2].classList.contains('drag-insert-after');
+              rows[2].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt,clientY:tr.top+tr.height-2}));
+              const after=state.scenes.map(s=>s.id);
+              const pgmAfter={id:state.cgPgmId,idx:state.cgPgm};
+              const pvwAfter={id:state.cgPreviewId,idx:state.cgPreview};
+              const stored=JSON.parse(localStorage.getItem('photoshop-scenes')).map(s=>s.id);
+              // 두 번째 드래그: 마지막을 맨 앞으로 (위쪽 삽입선)
+              const rows2=[...document.querySelectorAll('#sceneList .scene')];
+              const dtB=new DataTransfer();
+              rows2[2].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dtB}));
+              const trB=rows2[0].getBoundingClientRect();
+              rows2[0].dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:dtB,clientY:trB.top+1}));
+              const markBefore=rows2[0].classList.contains('drag-insert-before');
+              rows2[0].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dtB,clientY:trB.top+1}));
+              const after2=state.scenes.map(s=>s.id);
+              const marksCleared=document.querySelectorAll('.drag-insert-before,.drag-insert-after,.dragging').length===0;
+              // 제작 탭 왼쪽 목록 드래그
+              openPage('fun');
+              const fb=[...document.querySelectorAll('#funSceneList .prow')];
+              const fBefore=state.scenes.map(s=>s.id);
+              const dtC=new DataTransfer();
+              fb[2].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dtC}));
+              const trC=fb[0].getBoundingClientRect();
+              fb[0].dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:dtC,clientY:trC.top+1}));
+              const pMark=fb[0].classList.contains('drag-insert-before');
+              fb[0].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dtC,clientY:trC.top+1}));
+              const fAfter=state.scenes.map(s=>s.id);
+              // 로고 목록 드래그
+              openPage('logo');
+              state.logoItems=[];
+              const mk=(txt)=>makeLogoDataUrl(120,60,(x,w,h)=>{x.fillStyle='#0a4';x.fillRect(0,0,w,h);x.fillStyle='#fff';x.font='700 30px Pretendard';x.fillText(txt,8,40);});
+              addLogoItem(mk('A'),'로고 A',{}); addLogoItem(mk('B'),'로고 B',{}); addBlankLogoPage();
+              const lr=[...document.querySelectorAll('#logoItemList .logo-item')];
+              const dtD=new DataTransfer();
+              lr[0].dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dtD}));
+              const ltr=lr[2].getBoundingClientRect();
+              lr[2].dispatchEvent(new DragEvent('dragover',{bubbles:true,dataTransfer:dtD,clientY:ltr.top+ltr.height-2}));
+              lr[2].dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dtD,clientY:ltr.top+ltr.height-2}));
+              return {ids0,after,markAfter,pgmAfter,pvwAfter,stored,markBefore,after2,marksCleared,
+                fBefore,fAfter,pMark,logoOrder:state.logoItems.map(i=>i.name),
+                logoStored:JSON.parse(localStorage.getItem('photoshop-logo-items')).map(i=>i.name)};
+            }""")
+            self.assertTrue(r["markAfter"])
+            self.assertEqual(r["after"], [r["ids0"][1], r["ids0"][2], r["ids0"][0]])
+            self.assertEqual(r["stored"], r["after"])
+            self.assertEqual(r["pgmAfter"], {"id": r["ids0"][0], "idx": 2})   # PGM 은 id 를 따라 3번째로
+            self.assertEqual(r["pvwAfter"], {"id": r["ids0"][1], "idx": 0})   # PVW 도 id 를 따라 1번째로
+            self.assertTrue(r["markBefore"])
+            self.assertEqual(r["after2"], [r["ids0"][0], r["ids0"][1], r["ids0"][2]])
+            self.assertTrue(r["marksCleared"])
+            self.assertTrue(r["pMark"])
+            self.assertEqual(r["fAfter"], [r["fBefore"][2], r["fBefore"][0], r["fBefore"][1]])
+            self.assertEqual(r["logoOrder"], ["로고 B", "빈 페이지", "로고 A"])
+            self.assertEqual(r["logoStored"], r["logoOrder"])
+            self.assertEqual(errs, [])
+
+    def test_scroll_space_double_big_buttons_and_clear_all(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              openPage('broadcast'); state.cgRunning=false;
+              const sc=state.scenes.find(s=>s.type==='scroll');
+              const i=state.scenes.indexOf(sc);
+              setCgCursor(i);setCgPreview(i);renderScenes();drawCgPvw();
+              const big0={text:document.getElementById('btnScrollPlayBig').textContent,
+                stopDisabled:document.getElementById('btnScrollStopBig').disabled,visible:document.getElementById('btnScrollPlayBig').getBoundingClientRect().width>200};
+              document.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true}));
+              await wait(260);
+              const afterTake={phase:state.scrollSeq.phase,pgmScroll:state.cgPgmId===sc.id,
+                bigText:document.getElementById('btnScrollPlayBig').textContent,bigArmed:document.getElementById('btnScrollPlayBig').classList.contains('armed')};
+              document.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true}));
+              await wait(150);
+              const afterSecond={phase:state.scrollSeq.phase,pgmScroll:state.cgPgmId===sc.id,
+                stopDisabled:document.getElementById('btnScrollStopBig').disabled,
+                stopArmed:document.getElementById('btnScrollStopBig').classList.contains('armed')};
+              document.getElementById('btnScrollStopBig').click(); await wait(100);
+              const afterStop={phase:state.scrollSeq.phase,pgm:state.cgPgmId};
+              // 전체 비우기 버튼
+              document.getElementById('ovClockOn').checked=true;
+              document.getElementById('ovWeatherOn').checked=true;
+              document.getElementById('ovLogoOn').checked=true;
+              state.logoPlay.playing=true;
+              state.cgPgm=state.scenes.indexOf(sc); state.cgPgmId=sc.id;
+              document.getElementById('btnCgClearAll').click(); await wait(300);
+              const afterClear={clock:document.getElementById('ovClockOn').checked,weather:document.getElementById('ovWeatherOn').checked,
+                logo:document.getElementById('ovLogoOn').checked,pgm:state.cgPgmId,scroll:state.scrollSeq.phase,
+                logoPlaying:state.logoPlay.playing,btnClock:document.getElementById('btnLayerClock').classList.contains('on'),
+                btnWeather:document.getElementById('btnLayerWeather').classList.contains('on'),btnLogo:document.getElementById('btnLayerLogo').classList.contains('on'),
+                toast:document.getElementById('toast').textContent};
+              // Shift+Esc 단축키로도 전체 비우기
+              document.getElementById('ovClockOn').checked=true;
+              document.getElementById('ovWeatherOn').checked=true;
+              document.getElementById('ovLogoOn').checked=true;
+              window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',shiftKey:true,bubbles:true}));
+              await wait(300);
+              const afterShift={clock:document.getElementById('ovClockOn').checked,weather:document.getElementById('ovWeatherOn').checked,logo:document.getElementById('ovLogoOn').checked};
+              return {big0,afterTake,afterSecond,afterStop,afterClear,afterShift};
+            }""")
+            self.assertEqual(r["big0"], {"text": "▶ 스크롤 재생 (Space)", "stopDisabled": True, "visible": True})
+            self.assertEqual(r["afterTake"]["phase"], "lead")
+            self.assertTrue(r["afterTake"]["pgmScroll"])
+            self.assertTrue(r["afterTake"]["bigArmed"])
+            self.assertEqual(r["afterSecond"]["phase"], "playing")
+            self.assertTrue(r["afterSecond"]["pgmScroll"])
+            self.assertFalse(r["afterSecond"]["stopDisabled"])
+            self.assertTrue(r["afterSecond"]["stopArmed"])
+            self.assertEqual(r["afterStop"]["phase"], "out")
+            self.assertIsNone(r["afterStop"]["pgm"])
+            ac = r["afterClear"]
+            self.assertEqual((ac["clock"], ac["weather"], ac["logo"]), (False, False, False))
+            self.assertIsNone(ac["pgm"])
+            self.assertEqual(ac["scroll"], "idle")
+            self.assertFalse(ac["logoPlaying"])
+            self.assertEqual((ac["btnClock"], ac["btnWeather"], ac["btnLogo"]), (False, False, False))
+            self.assertIn("전체 비우기", ac["toast"])
+            self.assertEqual(r["afterShift"], {"clock": False, "weather": False, "logo": False})
+            self.assertEqual(errs, [])
+
+    def test_weather_border_layouts_pixels_and_compose(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""() => {
+              openPage('broadcast');
+              const now=Date.now();
+              document.getElementById('ovClockOn').checked=false;
+              document.getElementById('ovLogoOn').checked=false;
+              document.getElementById('ovWeatherOn').checked=true;
+              state.weather.cities=[{id:'ulsan',name:'울산',temp:4.1,label:'구름 조금',icon:'⛅'}];
+              state.weather.updated=now; state.weather.ok=true; state.weather.source='open-meteo'; state.weather.offline=false;
+              document.getElementById('ovWeatherMode').value='fixed';
+              document.getElementById('ovWeatherCity').innerHTML='<option value="ulsan">울산</option>';
+              document.getElementById('ovWeatherCity').value='ulsan';
+              document.getElementById('ovWeatherFont').innerHTML='<option value="Pretendard">Pretendard</option>';
+              document.getElementById('ovWeatherFont').value='Pretendard';
+              document.getElementById('ovWeatherSize').value='44';
+              document.getElementById('ovWeatherColor').value='#ffffff';
+              document.getElementById('ovWeatherBg').value='#06203a';
+              document.getElementById('ovWeatherBgAlpha').value='88';
+              document.getElementById('ovWeatherRadius').value='16';
+              const res={};
+              for(const lay of ['twoline','oneline','vertical','chip']){
+                document.getElementById('ovWeatherLayout').value=lay;
+                document.getElementById('ovWeatherLayout').dispatchEvent(new Event('input'));
+                document.getElementById('ovWeatherBorder').checked=true;
+                const rect=getOverlayRect('weather',1920,1080);
+                const c=mkCanvas(1920,1080); const x=c.getContext('2d'); x.clearRect(0,0,1920,1080);
+                drawWeatherBox(x,rect,now);
+                const frame=composeBroadcast(null,now); const fx=frame.getContext('2d');
+                const a=x.getImageData(rect.x,rect.y,rect.w,rect.h).data;
+                const b=fx.getImageData(rect.x,rect.y,rect.w,rect.h).data;
+                let diff=0,lit=0;
+                for(let k=0;k<a.length;k+=4){ if(a[k]!==b[k]||a[k+1]!==b[k+1]||a[k+2]!==b[k+2]||a[k+3]!==b[k+3])diff++; if(a[k+3]>0)lit++; }
+                res[lay]={rect,lit,diff,model:weatherBoxModel(now).view.tempText};
+              }
+              // 테두리 ON/OFF 차이
+              document.getElementById('ovWeatherLayout').value='twoline';
+              document.getElementById('ovWeatherBorder').checked=true;
+              const r1=getOverlayRect('weather',1920,1080);
+              const c1=mkCanvas(1920,1080),x1=c1.getContext('2d'); drawWeatherBox(x1,r1,now);
+              document.getElementById('ovWeatherBorder').checked=false;
+              const c2=mkCanvas(1920,1080),x2=c2.getContext('2d'); drawWeatherBox(x2,r1,now);
+              const d1=x1.getImageData(r1.x,r1.y,r1.w,r1.h).data,d2=x2.getImageData(r1.x,r1.y,r1.w,r1.h).data;
+              let borderDiff=0; for(let k=0;k<d1.length;k+=4){ if(Math.abs(d1[k]-d2[k])+Math.abs(d1[k+1]-d2[k+1])+Math.abs(d1[k+2]-d2[k+2])>12)borderDiff++; }
+              // 저장/복원
+              document.getElementById('ovWeatherLayout').value='chip';
+              document.getElementById('ovWeatherLayout').dispatchEvent(new Event('input'));
+              document.getElementById('ovWeatherBorder').checked=false;
+              document.getElementById('ovWeatherBorder').dispatchEvent(new Event('input'));
+              const saved=JSON.parse(localStorage.getItem('photoshop-overlay')||'{}');
+              const design=weatherDesign();
+              return {res,borderDiff,saved:{weatherBorder:saved.weatherBorder,weatherLayout:saved.weatherLayout},
+                design:{weatherBorder:design.weatherBorder,weatherLayout:design.weatherLayout},
+                rectChip:getOverlayRect('weather',1920,1080)};
+            }""")
+            for lay in ["twoline", "oneline", "vertical", "chip"]:
+                x = r["res"][lay]
+                self.assertGreater(x["lit"], 500, lay)
+                self.assertEqual(x["diff"], 0, lay)       # drawWeatherBox 와 composeBroadcast 프레임 완전 일치
+                self.assertEqual(x["model"], "4.1℃")
+            self.assertEqual(r["res"]["twoline"]["rect"]["w"], 420)
+            self.assertEqual(r["res"]["oneline"]["rect"]["w"], 560)
+            self.assertEqual(r["res"]["vertical"]["rect"]["h"], 210)
+            self.assertEqual(r["res"]["chip"]["rect"]["w"], 240)
+            self.assertGreater(r["borderDiff"], 200)       # 테두리 켜짐/꺼짐 픽셀 차이
+            self.assertEqual(r["saved"], {"weatherBorder": False, "weatherLayout": "chip"})
+            self.assertEqual(r["design"], {"weatherBorder": False, "weatherLayout": "chip"})
+            self.assertEqual(r["rectChip"], {"x": 48, "y": 40, "w": 240, "h": 84})
+            self.assertEqual(errs, [])
+
+    def test_fun_pack_cards_apply_and_add_all(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""() => {
+              openPage('fun');
+              const programs=['runningman','1bak2il','honjasan','youquiz','nolmyeon','jeonchamsi','misery'];
+              const req=['메인 말자막','좌상단 상황·장소 배지','출연자 이름표','미션·점수 박스','포인트 리액션'];
+              const info=programs.map(id=>{const p=FUN_PACKS[id];return {id,name:p.name,
+                cards:(p.cards||[]).map(c=>c.name),els:(p.cards||[]).map(c=>(c.elements||[]).length)};});
+              document.querySelector('#funTpl button[data-tpl="youquiz"]').click();
+              const afterProgram={tpl:state.funTpl,title:document.getElementById('funPackTitle').textContent,
+                allBtn:document.getElementById('btnFunPackAll').textContent,
+                cards:[...document.querySelectorAll('#funPackCards .fun-pack-card')].map(b=>({pack:b.dataset.pack,card:b.dataset.card,name:b.querySelector('b').textContent}))};
+              document.querySelector('#funPackCards .fun-pack-card[data-card="badge"]').click();
+              const elsAfterBadge=currentElements('fun');
+              const afterBadge={n:elsAfterBadge.length,text:document.getElementById('fText').value,active:state.funPackActive,
+                elText:elsAfterBadge.map(e=>e.text).join('|'),on:[...document.querySelectorAll('#funPackCards .fun-pack-card.on')].map(b=>b.dataset.card),
+                tpl:state.funTpl,publishedScenes:state.scenes.filter(s=>s.tpl==='youquiz').length};
+              const cv=mkCanvas(1920,1080); drawFun(cv,true);
+              const dd=cv.getContext('2d').getImageData(0,0,1920,1080).data; let alpha=0; for(let k=3;k<dd.length;k+=4)alpha+=dd[k];
+              document.querySelector('#funPackCards .fun-pack-card[data-card="main"]').click();
+              const afterMain={n:currentElements('fun').length,text:document.getElementById('fText').value,active:state.funPackActive};
+              const applied=[];
+              for(const id of ['nameplate','mission','reaction']){const c=applyFunPackCard('youquiz',id,false);applied.push([c&&c.name,currentElements('fun').length]);}
+              const allOk=programs.every(id=>{const c=applyFunPackCard(id,'badge',false);return !!c&&currentElements('fun').length>0&&state.funTpl===id;});
+              // 세트 전체 목록 추가 (btnFunPackAll 은 마지막으로 렌더된 프로그램 세트를 넣는다)
+              const packId=document.getElementById('btnFunPackAll').dataset.pack;
+              const before=state.scenes.length;
+              document.getElementById('btnFunPackAll').click();
+              const added=state.scenes.length-before;
+              const newScenes=state.scenes.slice(before).map(s=>({type:s.type,tpl:s.tpl,els:(s.elements||[]).length,fill:s.fields.fFill}));
+              const stored=JSON.parse(localStorage.getItem('photoshop-scenes')).length;
+              return {info,req,afterProgram,afterBadge,alpha,afterMain,applied,allOk,packId,before,added,newScenes,stored};
+            }""")
+            self.assertEqual(len(r["info"]), 7)
+            for p in r["info"]:
+                self.assertEqual(p["cards"], r["req"], p["id"])
+                self.assertEqual(p["els"][0], 0)
+                for n in p["els"][1:]:
+                    self.assertGreaterEqual(n, 1, p["id"])
+            self.assertEqual(r["afterProgram"]["tpl"], "youquiz")
+            self.assertIn("유 퀴즈", r["afterProgram"]["title"])
+            self.assertIn("유 퀴즈 세트 전체 목록 추가", r["afterProgram"]["allBtn"])
+            self.assertEqual(len(r["afterProgram"]["cards"]), 5)
+            self.assertTrue(all(c["pack"] == "youquiz" for c in r["afterProgram"]["cards"]))
+            self.assertGreaterEqual(r["afterBadge"]["n"], 1)
+            self.assertEqual(r["afterBadge"]["text"], "")
+            self.assertEqual(r["afterBadge"]["active"], "youquiz:badge")
+            self.assertIn("#유 퀴즈", r["afterBadge"]["elText"])
+            self.assertEqual(r["afterBadge"]["on"], ["badge"])
+            self.assertEqual(r["afterBadge"]["publishedScenes"], 0)   # 작업창 초안만 바뀌고 기존 목록은 건드리지 않는다
+            self.assertGreater(r["alpha"], 100000)                    # 캔버스에 실제로 그려짐
+            self.assertEqual(r["afterMain"]["n"], 0)
+            self.assertIn("대박", r["afterMain"]["text"])
+            self.assertEqual(r["afterMain"]["active"], "youquiz:main")
+            self.assertEqual([a[0] for a in r["applied"]], ["출연자 이름표", "미션·점수 박스", "포인트 리액션"])
+            self.assertTrue(all(a[1] >= 1 for a in r["applied"]))
+            self.assertTrue(r["allOk"])
+            self.assertEqual(r["added"], 5)
+            self.assertEqual(r["stored"], r["before"] + r["added"])
+            self.assertTrue(all(s["type"] == "fun" and s["tpl"] == r["packId"] for s in r["newScenes"]))
+            self.assertEqual(r["newScenes"][0]["els"], 0)          # 메인 말자막은 글자만
+            self.assertTrue(all(s["els"] >= 1 for s in r["newScenes"][1:]))
+            self.assertEqual(errs, [])
+
+    def test_logo_blank_section_and_quick_selectors(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""() => {
+              openPage('logo');
+              state.logoItems=[];state.logoSelected=null;state.logoPlay.playing=false;
+              state.logoPlay.mode='all';state.logoPlay.sectionIds=null;state.logoPlay.idx=-1;
+              const mk=(txt)=>makeLogoDataUrl(120,60,(x,w,h)=>{x.fillStyle='#0a4';x.fillRect(0,0,w,h);x.fillStyle='#fff';x.font='700 30px Pretendard';x.fillText(txt,8,40);});
+              addQuickNoticeBanner(); addLogoItem(mk('채널'),'채널 로고',{}); addBlankLogoPage(); addQuickLiveBadge();
+              const names=state.logoItems.map(i=>i.name);
+              const blank=state.logoItems.find(i=>i.blank);
+              const blankOk=!!blank&&blank.src===''&&blank.duration===3&&blank.on===true;
+              state.logoItems[0].duration=1; state.logoItems[1].duration=0; logoItemsSave(); renderLogoList(); loadLogoEditor();
+              const sel=document.getElementById('logoSectionStart'); sel.value=state.logoItems[0].id; renderLogoQuickSelects();
+              const btnText=document.getElementById('btnLogoSectionRun').textContent;
+              const opts=[...sel.options].map(o=>o.textContent);
+              const rows=[...document.querySelectorAll('#logoItemList .logo-item')];
+              const rowInfo={n:rows.length,no:rows.map(r=>r.querySelector('.lg-no')&&r.querySelector('.lg-no').textContent),
+                blankClass:rows[2].classList.contains('blank'),draggable:rows.every(r=>r.draggable)};
+              document.getElementById('btnLogoSectionRun').click();
+              const base=state.logoPlay.startedAt;
+              const st0=logoPlaylistState(base+10);
+              const stA=logoPlaylistState(base+1500);
+              const stB=logoPlaylistState(base+60000);
+              logoPlaylistTick(base+1500);
+              const idxAfter=state.logoPlay.idx;
+              drawLogoStage();
+              const status=document.getElementById('logoPlayStatus').textContent;
+              const stAfter=logoPlaylistState(base+90000);
+              // 방송송출 빠른 선택기
+              openPage('broadcast');
+              const qs=document.getElementById('ovLogoQuickSlot');
+              const qOpts=[...qs.options].map(o=>o.textContent);
+              qs.value=state.logoItems[2].id;   // 빈 페이지
+              document.getElementById('btnOvLogoQuickShow').click();
+              document.getElementById('ovClockOn').checked=false;
+              document.getElementById('ovWeatherOn').checked=false;
+              saveOverlay();
+              const c=mkCanvas(1920,1080); const x=c.getContext('2d'); x.clearRect(0,0,1920,1080);
+              drawBroadcastOverlay(x,1920,1080,Date.now());
+              const dd=x.getImageData(0,0,1920,1080).data; let alpha=0; for(let k=3;k<dd.length;k+=4)alpha+=dd[k];
+              const quickBlank={mode:state.logoPlay.mode,ids:state.logoPlay.sectionIds.slice(),idx:state.logoPlay.idx,
+                ovLogoOn:document.getElementById('ovLogoOn').checked,active:logoActiveList(Date.now()).map(i=>i.name),
+                hold:logoPlaylistState(Date.now()).hold,alpha};
+              qs.value=state.logoItems[0].id;
+              document.getElementById('btnOvLogoQuickSection').click();
+              const quickSec={mode:state.logoPlay.mode,ids:state.logoPlay.sectionIds.slice(),idx:state.logoPlay.idx};
+              document.getElementById('btnOvLogoQuickPlaylist').click();
+              const full={mode:state.logoPlay.mode,playing:state.logoPlay.playing,seq:logoPlaySeq().map(v=>state.logoItems[v.i].name)};
+              logoPlayStop();
+              return {names,blankOk,btnText,opts,rowInfo,st0,stA:{idx:stA.idx,pos:stA.pos,hold:stA.hold,dur:stA.dur},
+                stB:{idx:stB.idx,pos:stB.pos,hold:stB.hold},idxAfter,status,stAfter:{idx:stAfter.idx,pos:stAfter.pos,hold:stAfter.hold},
+                qOpts,quickBlank,quickSec,full};
+            }""")
+            self.assertEqual(r["names"], ["화면해설방송 공지", "채널 로고", "빈 페이지", "LIVE 배지"])
+            self.assertTrue(r["blankOk"])
+            self.assertEqual(r["btnText"], "▶ 선택 구간 실행 (1번 → 2번 유지)")
+            self.assertIn("1번 화면해설방송 공지 · 1초 → 2번 채널 로고 유지", r["opts"][0])
+            self.assertEqual(r["rowInfo"]["n"], 4)
+            self.assertEqual(r["rowInfo"]["no"], ["01", "02", "03", "04"])
+            self.assertTrue(r["rowInfo"]["blankClass"])
+            self.assertTrue(r["rowInfo"]["draggable"])
+            self.assertEqual((r["st0"]["idx"], r["st0"]["pos"], r["st0"]["dur"]), (0, 0, 1))
+            self.assertEqual((r["stA"]["idx"], r["stA"]["pos"], r["stA"]["hold"], r["stA"]["dur"]), (1, 1, True, 0))
+            self.assertEqual((r["stB"]["idx"], r["stB"]["pos"], r["stB"]["hold"]), (1, 1, True))
+            self.assertEqual(r["idxAfter"], 1)
+            self.assertIn("구간 실행", r["status"])
+            self.assertIn("유지", r["status"])
+            self.assertEqual(r["stAfter"], {"idx": 1, "pos": 1, "hold": True})
+            self.assertEqual(len(r["qOpts"]), 4)
+            self.assertIn("3번 빈 페이지", r["qOpts"][2])
+            self.assertEqual(r["quickBlank"]["mode"], "section")
+            self.assertEqual(r["quickBlank"]["ids"], [r["quickBlank"]["ids"][0]])
+            self.assertEqual(r["quickBlank"]["idx"], 2)
+            self.assertTrue(r["quickBlank"]["ovLogoOn"])
+            self.assertEqual(r["quickBlank"]["active"], ["빈 페이지"])
+            self.assertTrue(r["quickBlank"]["hold"])
+            self.assertEqual(r["quickBlank"]["alpha"], 0)      # 빈 페이지는 아무것도 그리지 않는다
+            self.assertEqual(r["quickSec"]["ids"][:2], [r["quickSec"]["ids"][0], r["quickSec"]["ids"][1]])
+            self.assertEqual(r["quickSec"]["mode"], "section")
+            self.assertEqual(r["full"]["mode"], "all")
+            self.assertTrue(r["full"]["playing"])
+            self.assertEqual(len(r["full"]["seq"]), 4)
+            self.assertEqual(errs, [])
+
+    def test_header_shortcut_update_buttons_share_actions(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const calls=[]; const realFetch=window.fetch.bind(window);
+              const upd={state:'idle',current:'1.6.7',latest:'1.6.7',update_available:false,message:'최신 버전입니다.',log:[],progress:0};
+              window.fetch=(u,o)=>{const s=String(u);
+                if(s.includes('/api/shortcut')){calls.push('shortcut');return Promise.resolve({ok:true,json:async()=>({ok:true,message:'테스트 바로가기 완료'})});}
+                if(s.includes('/api/update/check')){calls.push('update-check');return Promise.resolve({ok:true,json:async()=>upd});}
+                if(s.includes('/api/update/status'))return Promise.resolve({ok:true,json:async()=>upd});
+                return realFetch(u,o);
+              };
+              const hdr=document.querySelector('header .maker');
+              const order=[...hdr.children].map(e=>e.id||e.tagName);
+              const topS=document.getElementById('btnShortcutTop'),topU=document.getElementById('btnUpdateCheckTop');
+              const info={order,shortcutText:topS.textContent,updateText:topU.textContent,
+                visible:topS.getBoundingClientRect().width>30&&topU.getBoundingClientRect().width>30,
+                inHeader:!!topS.closest('header')&&!!topU.closest('header')};
+              topS.click(); await wait(150);
+              const toast1=document.getElementById('toast').textContent;
+              topU.click(); await wait(150);
+              document.getElementById('btnShortcut').click(); await wait(150);
+              document.getElementById('btnUpdateCheck').click(); await wait(150);
+              const afterTopS=topS.textContent;
+              window.fetch=realFetch;
+              return {info,calls,toast1,afterTopS};
+            }""")
+            self.assertEqual(r["info"]["order"], ["verNow", "btnShortcutTop", "btnUpdateCheckTop", "btnQuit"])
+            self.assertEqual(r["info"]["shortcutText"], "🔗 바로가기")
+            self.assertEqual(r["info"]["updateText"], "🔄 업데이트")
+            self.assertTrue(r["info"]["visible"])
+            self.assertTrue(r["info"]["inHeader"])
+            self.assertIn("테스트 바로가기 완료", r["toast1"])
+            self.assertEqual(r["calls"].count("shortcut"), 2)       # 상단 + 설정 버튼 동일 동작
+            self.assertEqual(r["calls"].count("update-check"), 2)
+            self.assertEqual(r["afterTopS"], "🔗 바로가기")
+            self.assertEqual(errs, [])

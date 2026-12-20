@@ -42,7 +42,7 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.6"
+VERSION = "1.6.7"
 PORT = 8791
 
 UPDATE_API_URL = os.environ.get(
@@ -2687,17 +2687,118 @@ def shortcut_icon(executable=None, frozen=None):
         return str(exe), 0
     if src.exists():
         # exe 옆에 PhotoShop.ico로 복사해 두면 exe 아이콘 내장 여부와 상관없이 항상 표시된다
+        # v1.6.7: 크기만 비교하지 않고 내용(bytes)이 바뀌면 덮어써 새 아이콘이 바로 적용되게 한다
         target_dir = Path(exe).parent
         try:
             if target_dir.is_dir() and str(target_dir) not in ("", "."):
                 dst = target_dir / "PhotoShop.ico"
-                if (not dst.exists()) or dst.stat().st_size != src.stat().st_size:
-                    dst.write_bytes(src.read_bytes())
+                src_bytes = src.read_bytes()
+                try:
+                    same = dst.exists() and dst.read_bytes() == src_bytes
+                except OSError:
+                    same = False
+                if not same:
+                    dst.write_bytes(src_bytes)
                 return str(dst), 0
         except OSError:
             pass
         return str(src), 0
     return str(exe), 0
+
+
+# ---------- v1.6.7: Windows exe 실행 시 바탕화면 바로가기 자동 생성 ----------
+AUTO_SHORTCUT_ENV = "PHOTOSHOP_NO_AUTO_SHORTCUT"
+
+
+def auto_shortcut_enabled(frozen=None, osname=None, env=None):
+    """바탕화면 바로가기 자동 생성을 해도 되는 실행 환경인지 판정한다.
+
+    - Windows에서 PyInstaller exe(frozen)로 실행될 때만 자동 생성한다.
+    - 비-frozen(소스 실행: 테스트·개발)에서는 만들지 않는다.
+    - 환경변수 PHOTOSHOP_NO_AUTO_SHORTCUT=1 이면 끈다.
+    """
+    env = os.environ if env is None else env
+    if str(env.get(AUTO_SHORTCUT_ENV, "")).strip() in ("1", "true", "yes", "on"):
+        return False
+    if frozen is None:
+        frozen = bool(getattr(sys, "frozen", False))
+    if osname is None:
+        osname = os.name
+    return bool(frozen) and osname == "nt"
+
+
+def _lnk_mentions_path(lnk_bytes, exe_path):
+    """ .lnk 안에 대상 exe 경로가 들어 있는지 대략 검사한다(UTF-16LE/ANSI)."""
+    if not exe_path:
+        return True
+    text = str(exe_path)
+    variants = [text]
+    for v in variants:
+        if not v:
+            continue
+        try:
+            if v.encode("utf-16-le", "ignore") in lnk_bytes:
+                return True
+        except Exception:
+            pass
+        for enc in ("cp949", "mbcs", "latin-1", "utf-8"):
+            try:
+                if v.encode(enc, "ignore") in lnk_bytes:
+                    return True
+            except Exception:
+                continue
+    return False
+
+
+def shortcut_needs_create(desktop=None, executable=None, frozen=None):
+    """바탕화면에 LiveCG Studio.lnk 가 없거나 대상 exe 경로가 바뀌었으면 True."""
+    desk = Path(desktop) if desktop else desktop_dir()
+    exe, is_frozen = shortcut_target(executable, frozen)
+    lnk = desk / "LiveCG Studio.lnk"
+    try:
+        if not lnk.exists():
+            return True
+        data = lnk.read_bytes()
+    except OSError:
+        return True
+    # 대상 경로 문자열이 보이지 않으면 바뀐 것으로 보고 다시 만든다
+    return not _lnk_mentions_path(data, exe)
+
+
+def ensure_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=None,
+                            osname=None, env=None):
+    """조건이 맞을 때만(부족하거나 대상이 바뀐 경우) 바탕화면 바로가기를 만든다.
+
+    반환: (ok, message, path). 조건이 아니면 (False, "건너뜀", "") 대신
+    (True, "건너뜀", "") 로 안전하게 알린다.
+    """
+    if not auto_shortcut_enabled(frozen=frozen, osname=osname, env=env):
+        return True, "자동 바로가기 건너뜀", ""
+    if not shortcut_needs_create(desktop=desktop, executable=executable, frozen=frozen):
+        return True, "바탕화면 바로가기 최신 상태", ""
+    return create_desktop_shortcut(desktop=desktop, executable=executable,
+                                   frozen=frozen, runner=runner)
+
+
+def start_auto_shortcut_thread(spawn=None, **kwargs):
+    """시작 시 백그라운드 스레드에서 자동으로 바탕화면 바로가기를 확인·생성한다."""
+    if not auto_shortcut_enabled(frozen=kwargs.get("frozen"), osname=kwargs.get("osname"),
+                                 env=kwargs.get("env")):
+        return None
+    result = {}
+
+    def _run():
+        try:
+            result["value"] = ensure_desktop_shortcut(**kwargs)
+        except Exception as exc:  # pragma: no cover - 방어
+            result["error"] = str(exc)
+
+    if spawn is not None:
+        spawn(_run)
+        return result
+    th = threading.Thread(target=_run, name="auto-shortcut", daemon=True)
+    th.start()
+    return th
 
 
 def _powershell_no_window_flags():
@@ -3301,6 +3402,11 @@ def make_server(port: int = PORT) -> ThreadingHTTPServer:
 def _serve(server) -> int:
     url = f"http://127.0.0.1:{PORT}/"
     print(f"LiveCG Studio v{VERSION}  {url}  (종료: 화면의 [종료] 버튼 또는 Ctrl+C)")
+    # v1.6.7: Windows exe 로 실행되면 시작 시 백그라운드로 바탕화면 바로가기를 자동 생성·갱신
+    try:
+        start_auto_shortcut_thread()
+    except Exception:
+        pass
     if os.environ.get("PHOTOSHOP_NO_BROWSER") != "1":
         threading.Timer(0.4, lambda: open_app_window(url)).start()
     try:
