@@ -267,8 +267,8 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
-        self.assertIn("v1.6.4", html)
-        self.assertEqual(server.VERSION, "1.6.4")
+        self.assertIn("v1.6.5", html)
+        self.assertEqual(server.VERSION, "1.6.5")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -931,8 +931,9 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.4")
+        self.assertEqual(server.VERSION, "1.6.5")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("### v1.6.5", readme)
         self.assertIn("### v1.6.4", readme)
         self.assertIn("### v1.6.3", readme)
         self.assertIn("### v1.6.2", readme)
@@ -1087,7 +1088,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.4")
+            self.assertEqual(h["version"], "1.6.5")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -1353,7 +1354,7 @@ class TestV162UhdAndLayout(unittest.TestCase):
                       'id="setFonts"', 'id="setGeneral"', 'id="btnOpenSettings"', "⚙ 설정"]:
             self.assertIn(token, html)
         for token in ["SHORTCUT_DEFAULTS", 'standby:"Enter"', 'take:"Space"', 'clear:"Escape"',
-                      'clock:"F7"', 'logo:"F8"', "function matchShortcut", "function renderShortcutList",
+                      'clock:"F7"', 'weather:"F8"', 'logo:"F9"', "function matchShortcut", "function renderShortcutList",
                       "function assignShortcut", "photoshop-shortcuts"]:
             self.assertIn(token, js)
         # 방송송출 하단에서는 DeckLink·내보내기 설정을 뺐다 (⚙ 설정으로 이동)
@@ -2515,7 +2516,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.4")
+            self.assertEqual(r["version"], "1.6.5")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["n"], 3)
             self.assertTrue(r["ids"])
@@ -2817,11 +2818,12 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.4")
+        self.assertEqual(server.VERSION, "1.6.5")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
         self.assertIn("v1.6.4", html)
+        self.assertIn("### v1.6.5", readme)
         self.assertIn("### v1.6.4", readme)
         # GitHub 저장소·실행 파일명 호환 유지
         self.assertIn("ju78young/PhotoShop", src)
@@ -3272,6 +3274,817 @@ class TestV164Browser(unittest.TestCase):
             }""")
             self.assertTrue(cp.startswith("data:image/png;base64,"))
             self.assertEqual(errs, [])
+
+
+
+# =====================================================================
+# v1.6.5 테스트 — 스크롤 시퀀스 · 인라인 편집 · 시계 배치 · F8 날씨 ·
+#               F9 영상 로고 · 부분 서식 spans · 커스텀 프리셋 · 썸네일 스튜디오
+# =====================================================================
+class TestV165Core(unittest.TestCase):
+    def test_spans_core(self):
+        out = run_node(r"""
+const t='대한민국 방송';
+let sp=applySpanStyle([],0,3,{color:'#ff0000'},t.length);
+sp=applySpanStyle(sp,1,4,{bold:true},t.length);     // 겹치는 구간은 쪼개져 색을 유지한다
+const runs=runsFromSpans(t,sp);
+const st0=spanStyleAt(sp,0),st1=spanStyleAt(sp,1),st2=spanStyleAt(sp,2),st3=spanStyleAt(sp,3),st5=spanStyleAt(sp,5);
+const shifted=shiftSpans(sp,1,0,2,t.length+2);       // 1번 위치에 2글자 입력
+const norm=normalizeSpans([{start:5,end:2},null,{start:0,end:3,color:'#12ab34'}, {start:1,end:2,bogus:1}],t.length);
+const spansAt=spanStyleAt(normalizeSpans([{start:0,end:3,color:'#00ff00'}],t.length),1);
+console.log(JSON.stringify({sp,runs:runs.map(r=>[r.text,r.color||null,r.bold===true]),st0,st1,st2,st3,st5,shifted,norm,spansAt}));
+""")
+        r = json.loads(out)
+        # [0,1) 빨강 / [1,4) 빨강+굵게 (겹치는 구간 1~3 은 색을 유지한 채 굵게가 더해진다)
+        self.assertEqual(r["sp"][0], {"start": 0, "end": 1, "color": "#ff0000"})
+        self.assertEqual(r["sp"][1], {"start": 1, "end": 4, "color": "#ff0000", "bold": True})
+        self.assertEqual(len(r["sp"]), 2)
+        self.assertEqual(r["st0"]["color"], "#ff0000"); self.assertIsNone(r["st0"]["bold"])
+        self.assertEqual(r["st1"]["color"], "#ff0000"); self.assertTrue(r["st1"]["bold"])
+        self.assertEqual(r["st2"]["color"], "#ff0000"); self.assertTrue(r["st2"]["bold"])
+        self.assertEqual(r["st3"]["color"], "#ff0000"); self.assertTrue(r["st3"]["bold"])
+        self.assertIsNone(r["st5"]["color"]); self.assertIsNone(r["st5"]["bold"])
+        self.assertEqual("".join(x[0] for x in r["runs"]), "대한민국 방송")
+        # 굵게 구간 [1,4) → 1번 위치에 2글자 입력하면 [3,6) 으로 밀린다
+        bold_after = [x for x in r["shifted"] if x.get("bold") and x["start"] <= 3 < x["end"]]
+        self.assertEqual((bold_after[0]["start"], bold_after[0]["end"]), (3, 6))
+        self.assertEqual(r["norm"][0], {"start": 0, "end": 3, "color": "#12ab34"})
+        self.assertEqual(r["spansAt"]["color"], "#00ff00")
+
+    def test_clock_weather_thumb_scroll_core(self):
+        out = run_node(r"""
+const d=new Date(2026,11,20,9,0,0); // 일요일
+const seq={phase:'lead',startedAt:1000,repeats:2};
+const lead=scrollSeqStateAt(seq,2000,1000,200);
+const play=scrollSeqStateAt(Object.assign({},seq,{phase:'playing'}),3000,1000,200);
+const total=scrollSeqStateAt(Object.assign({},seq,{phase:'playing'}),3000,1000,200).totalMs;
+const out=scrollSeqStateAt(Object.assign({},seq,{phase:'playing'}),3000+total+10,1000,200);
+const out1=scrollSeqStateAt(Object.assign({},seq,{phase:'out'}),0,1000,200);
+const cities=[{id:'ulsan',name:'울산',temp:1.6,label:'맑음',icon:'☀️'},{id:'busan',name:'부산',temp:2.7,label:'구름 조금',icon:'⛅'}];
+console.log(JSON.stringify({
+  dateWk:clockDateString(d,true),dateNoWk:clockDateString(d,false),
+  layouts:['clockDate','dateClock','inline','x'].map(clockLayoutMode),
+  w0:weatherDisplayCity(cities,'fixed','busan',0), wRot:weatherDisplayCity(cities,'rotate','ulsan',1),
+  temp:weatherTempText(1.64), cond:weatherConditionFor(95), cond0:weatherConditionFor(0),
+  ratios:THUMB_RATIOS.map(r=>[r.id,r.w,r.h]), tpls:THUMB_TEMPLATES.map(t=>t.id),
+  lead:lead.phase, playPhase:play.phase, playOffset:play.offset, total, outPhase:out.phase, out1:out1.phase,
+  span:scrollPassSpan(1000,200,200)
+}));
+""")
+        r = json.loads(out)
+        self.assertEqual(r["dateWk"], "12월 20일 (일)")
+        self.assertEqual(r["dateNoWk"], "12월 20일")
+        self.assertEqual(r["layouts"], ["clockDate", "dateClock", "inline", "clockDate"])
+        self.assertEqual(r["w0"]["name"], "부산")
+        self.assertEqual(r["wRot"]["name"], "부산")
+        self.assertEqual(r["temp"], "1.6℃")
+        self.assertEqual(r["cond"]["label"], "뇌우")
+        self.assertEqual(r["ratios"], [["16x9_720", 1280, 720], ["16x9_1080", 1920, 1080], ["9x16", 1080, 1920], ["1x1", 1080, 1080]])
+        self.assertEqual(r["tpls"], ["news", "vs", "fun", "interview", "radio", "blank"])
+        self.assertEqual(r["lead"], "lead")
+        self.assertEqual(r["playPhase"], "playing")
+        self.assertAlmostEqual(r["playOffset"], 400.0, delta=1)   # 2초*200px/s = 400
+        self.assertAlmostEqual(r["total"], 10000.0, delta=5)      # span 1000 / 200 * 2회 = 10초
+        self.assertEqual(r["outPhase"], "out")
+        self.assertEqual(r["out1"], "out")
+        self.assertEqual(r["span"], 1400)
+
+    def test_server_weather_and_video_logo_upload(self):
+        import tempfile, threading
+        old = os.environ.get("PHOTOSHOP_DATA")
+        with tempfile.TemporaryDirectory() as td:
+            os.environ["PHOTOSHOP_DATA"] = td
+            try:
+                srv = server.make_server(0)
+                port = srv.server_address[1]
+                threading.Thread(target=srv.serve_forever, daemon=True).start()
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/weather") as r:
+                        d = json.loads(r.read())
+                    self.assertTrue(d["ok"])
+                    names = [c["name"] for c in d["cities"]]
+                    for city in ["울산", "부산", "서울", "인천", "대전", "대구", "광주", "제주"]:
+                        self.assertIn(city, names)
+                    for c in d["cities"]:
+                        self.assertIn("temp", c); self.assertIn("label", c); self.assertIn("icon", c)
+                    # 오프라인/API 오류 시에도 안전한 폴백 데이터로 동작
+                    old_fetch = server.fetch_open_meteo_weather
+                    old_cache = dict(server._WEATHER_CACHE)
+                    try:
+                        def boom(*a, **k): raise OSError("offline")
+                        server.fetch_open_meteo_weather = boom
+                        server._WEATHER_CACHE.update(ts=0.0, data=None, last_good=None)
+                        fb = server.get_weather(force=True)
+                        self.assertTrue(fb["ok"]); self.assertEqual(fb["source"], "fallback")
+                        self.assertEqual(len(fb["cities"]), len(server.WEATHER_CITIES))
+                        self.assertTrue(all(c["temp"] is not None for c in fb["cities"]))
+                    finally:
+                        server.fetch_open_meteo_weather = old_fetch
+                        server._WEATHER_CACHE.update(old_cache)
+                    # WEBM(EBML) 업로드 → video logo 로 저장·서빙
+                    webm = b"\x1a\x45\xdf\xa3" + b"\x00" * 60
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/logo/upload?name=" + urllib.parse.quote("로고.webm"),
+                        data=webm, headers={"Content-Type": "application/octet-stream"}, method="POST")
+                    with urllib.request.urlopen(req) as r:
+                        u = json.loads(r.read())
+                    self.assertTrue(u["ok"]); self.assertTrue(u["video"]); self.assertTrue(u["url"].startswith("/logos/"))
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}" + u["url"]) as r:
+                        self.assertEqual(r.read(), webm)
+                        self.assertEqual(r.headers.get("Content-Type"), "video/webm")
+                    # MP4(ftyp) 업로드
+                    mp4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 40
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/logo/upload?name=logo.mp4",
+                        data=mp4, headers={"Content-Type": "application/octet-stream"}, method="POST")
+                    with urllib.request.urlopen(req) as r:
+                        u2 = json.loads(r.read())
+                    self.assertTrue(u2["ok"]); self.assertTrue(u2["video"])
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}" + u2["url"]) as r:
+                        self.assertEqual(r.headers.get("Content-Type"), "video/mp4")
+                    # 가짜 webm 은 거부
+                    bad = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/logo/upload?name=fake.webm",
+                        data=b"not-a-webm-file", headers={"Content-Type": "application/octet-stream"}, method="POST")
+                    with self.assertRaises(urllib.error.HTTPError) as cm:
+                        urllib.request.urlopen(bad)
+                    self.assertEqual(cm.exception.code, 400)
+                finally:
+                    srv.shutdown()
+            finally:
+                if old is None: os.environ.pop("PHOTOSHOP_DATA", None)
+                else: os.environ["PHOTOSHOP_DATA"] = old
+
+
+class TestV165Static(unittest.TestCase):
+    def test_v165_ui_and_functions_present(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.5")
+        self.assertIn("### v1.6.5", readme)
+        for token in ['id="btnScrollPlay"', 'id="btnScrollPlayProd"', 'id="scRepeat"',
+                      'id="inlineEditor"', 'id="inlineInput"', 'id="inlineFormatBar"', 'id="inlineBold"',
+                      'id="inlineItalic"', 'id="inlineColor"', 'id="inlineSize"', 'id="inlineClear"',
+                      'id="ovClockLayout"', 'id="ovClockWeekday"', 'value="clockDate"', 'value="dateClock"', 'value="inline"',
+                      'id="btnLayerWeather"', 'id="kbdWeather">F8<', 'id="kbdLogo">F9<', 'id="ovWeatherOn"',
+                      'id="ovWeatherMode"', 'id="ovWeatherCity"', 'id="btnWeatherRefresh"', 'id="ovWeatherFont"',
+                      'id="ovWeatherSize"', 'id="ovWeatherColor"', 'id="ovWeatherBg"', 'id="ovWeatherBgAlpha"',
+                      'id="ovWeatherRadius"', 'id="tagWeather"', 'id="kgWeather"', 'id="tagLogo">F9<',
+                      'id="btnSaveNewsShape"', 'id="btnCopyNewsShape"', 'id="btnRenameNewsShape"',
+                      'id="btnOverwriteNewsShape"', 'id="btnDelNewsShape"', 'id="newsCustomShapes"',
+                      'id="btnSaveFunShape"', 'id="funCustomShapes"', 'id="btnNewsSpanClear"', 'id="btnFunSpanClear"',
+                      'id="nSpanColor"', 'id="fSpanColor"',
+                      'id="tRatio"', 'id="thumbTplBtns"', 'id="tBgMode"', 'id="tBg1"', 'id="tBg2"', 'id="tBlur"',
+                      'id="tSpeedLines"', 'id="tStickerOutline"', 'id="tStickerOutlineW"', 'id="tStickerShadow"',
+                      'id="thumbStickerPalette"', 'id="cvThumbFeed"', 'id="thumbSizeInfo"', 'id="btnSendToThumb"',
+                      'id="tElRotate"', 'id="tElOutlineColor"', 'id="tElOutlineW"', 'id="tElDoubleShadow"',
+                      'id="tAddText"', 'id="tAddRect"', 'id="tAddImage"', 'id="btnNewBlankThumbPage"',
+                      'id="thumbElInspector"', 'id="thumbElList"', 'data-text="속보"', 'data-sticker="arrow"',
+                      'id="tSpanColor"', 'id="btnThumbSpanClear"', "유튜브 피드 미리보기", "쇼츠·릴스 세로 9:16"]:
+            self.assertIn(token, html)
+        for token in ["SHORTCUT_DEFAULTS", 'clock:"F7"', 'weather:"F8"', 'logo:"F9"', "photoshop-shortcuts",
+                      "function scrollSeqPlay", "function scrollSeqTick", "function scrollSeqBeginLead",
+                      "function drawScrollScene", "function openInlineFromCanvas", "function applyInlinePatch",
+                      "function inlineApplyText", "function closeInlineEditor", "function paintRichLine",
+                      "function applySpanToSelection", "function drawClockBox",
+                      "function fetchWeather", "function drawWeatherBox", "function currentWeatherCity",
+                      "function videoState", "function isVideoSrc", "function isVideoFile", "function setLogoImage",
+                      "function drawBroadcastOverlay", "function customShapesList", "function saveCustomShape",
+                      "function overwriteCustomShape", "function renameCustomShape", "function deleteCustomShape",
+                      "function importCustomShapes", "function drawThumb", "function applyThumbTemplate",
+                      "function fitThumbQuality", "function saveThumbJpg", "function drawSpeedLines",
+                      "function addThumbSticker", "function addThumbCutout", "function sendCutTo",
+                      "function drawThumbFeed", "function updateThumbSizeEstimate", "function renderThumbElList"]:
+            self.assertIn(token, js)
+        for token in ["function scrollSeqStateAt", "function applySpanStyle", "function runsFromSpans",
+                      "function normalizeSpans", "function shiftSpans", "function thumbRatio", "THUMB_TEMPLATES",
+                      "function clockDateString", "function clockLayoutMode", "function weatherConditionFor",
+                      "function weatherTempText", "function weatherDisplayCity", "function scrollPassSpan",
+                      "THUMB_RATIOS", "var THUMB_TEMPLATES"]:
+            self.assertIn(token, html)
+        for token in ["def get_weather", "def fetch_open_meteo_weather", "WEATHER_CITIES", "api.open-meteo.com",
+                      "/api/weather", '".webm": "video/webm"', "LOGO_VIDEO_EXTS", "open-meteo"]:
+            self.assertIn(token, src)
+        # F8 은 이제 날씨, 로고는 F9 — 예전 로고 F8 표기 제거
+        self.assertNotIn('<kbd id="kbdLogo">F8</kbd>', html)
+        self.assertIn("예전 기본값은 clock:F7 · logo:F8", js)   # 단축키 마이그레이션
+
+    def test_v165_dark_theme_css(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        for token in ["#inlineEditor", "#inlineFormatBar", "#thumbLayout .sticker-palette",
+                      "body[data-monitor=\"small\"] .t-toolbar{gap:4px!important", ".tbtn.scrollplay",
+                      "custom-shape-box", "weather-box", ".feed-card"]:
+            self.assertIn(token, html)
+
+
+class TestV165Browser(unittest.TestCase):
+    def test_scroll_sequence_take_play_repeat_auto_out(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.click('#tabs button[data-page="scroll"]'); page.wait_for_timeout(300)
+            r = page.evaluate("""async () => {
+              state.cgRunning = false;
+              const sc = {id:newSceneId(), type:'scroll', tpl:'scroll_lower',
+                fields:Object.assign({}, scrollFieldsFromTemplate(SCROLL_TEMPLATES[0]), {ovTickerText:'시험 스크롤 문구입니다', scRepeat:'2'})};
+              state.scenes.push(sc); const i = state.scenes.length - 1;
+              setCgCursor(i); setCgPreview(i); renderScenes(); drawCgPvw();
+              await cgTake();                                  // TAKE → 대기(lead)
+              const phaseTake = state.scrollSeq.phase, pgmId = state.cgPgmId;
+              const fLead = composeBroadcast(sc, Date.now());
+              const leadAlpha = (() => { const d=fLead.getContext('2d').getImageData(300,1000,1,1).data; return d[3]; })();
+              document.getElementById('btnScrollPlay').click();  // ▶ 스크롤 재생
+              await new Promise(r => setTimeout(r, 60));
+              const phasePlay = state.scrollSeq.phase, started = state.scrollSeq.startedAt, reps = state.scrollSeq.repeats;
+              const t = Date.now();
+              const a = composeBroadcast(sc, t + 300).toDataURL(), b = composeBroadcast(sc, t + 1300).toDataURL();
+              // 2회 반복 끝난 시점을 지나게 시간을 돌려 tick → 자동 아웃(화면 비우기)
+              state.scrollSeq.startedAt = Date.now() - 999999;
+              scrollSeqTick(Date.now());
+              const phaseOut = state.scrollSeq.phase;
+              const fOut = composeBroadcast(sc, Date.now());
+              const outData = fOut.getContext('2d').getImageData(0,0,1920,1080).data;
+              let outAlpha = 0; for (let k=3;k<outData.length;k+=4) outAlpha += outData[k];
+              const pgmAfter = state.cgPgmId;
+              // PVW 작업창에도 같은 상태 머신(대기) 적용 확인
+              const fPvwLead = (() => { scrollSeqReset(); return composeBroadcast(sc, Date.now()); })();
+              const lead2 = (() => { const d=fPvwLead.getContext('2d').getImageData(300,1000,1,1).data; return d[3]; })();
+              return {phaseTake, pgmId:!!pgmId, leadAlpha, phasePlay, reps, diff:a!==b, phaseOut, outAlpha, pgmAfter, lead2,
+                      hasScrollPlayBtn: !!document.getElementById('btnScrollPlay'), scRepeat: document.getElementById('scRepeat').value};
+            }""")
+            self.assertEqual(r["phaseTake"], "lead")
+            self.assertTrue(r["pgmId"])
+            self.assertGreater(r["leadAlpha"], 200)      # 앞 배경 바(라벨)는 먼저 나와 있다
+            self.assertEqual(r["phasePlay"], "playing")
+            self.assertEqual(r["reps"], 2)               # 기본 2회
+            self.assertTrue(r["diff"])                   # 재생 중 문구가 흐른다
+            self.assertEqual(r["phaseOut"], "out")
+            self.assertEqual(r["outAlpha"], 0)           # 자동 아웃 → 레이어 오프(투명)
+            self.assertIsNone(r["pgmAfter"])             # PGM 비움
+            self.assertGreater(r["lead2"], 200)
+            self.assertTrue(r["hasScrollPlayBtn"])
+            self.assertEqual(r["scRepeat"], "2")
+            # 반복 횟수 1~5 조절
+            vals = page.evaluate("()=>[...document.getElementById('scRepeat').options].map(o=>o.value)")
+            self.assertEqual(vals, ["1", "2", "3", "4", "5"])
+            self.assertEqual(errs, [])
+
+    def test_inline_edit_news_fun_pvw_thumb(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            # 1) 뉴스자막 작업창 더블클릭 → 캔버스 위 인라인 입력창
+            page.click('#tabs button[data-page="news"]'); page.wait_for_timeout(300)
+            page.evaluate("""() => { const i=state.scenes.findIndex(s=>s.type==='news'&&s.tpl==='lower'); loadSceneIntoProd(i); }""")
+            page.wait_for_timeout(400)
+            pt = page.evaluate("""() => { const r=document.getElementById('cvNews').getBoundingClientRect();
+              return {x:r.x+r.width*0.55, y:r.y+r.height*0.82}; }""")
+            page.mouse.dblclick(pt["x"], pt["y"]); page.wait_for_timeout(300)
+            d = page.evaluate("""() => { const ed=document.getElementById('inlineEditor'), b=ed.getBoundingClientRect(), cr=document.getElementById('cvNews').getBoundingClientRect();
+              return {vis:!ed.hidden, field:state.inline&&state.inline.field, val:document.getElementById('inlineInput').value,
+                      inside: b.x>=cr.x-5 && b.y>=cr.y-5 && b.right<=cr.right+5 && b.bottom<=cr.bottom+5,
+                      bg:getComputedStyle(ed).backgroundColor}; }""")
+            self.assertTrue(d["vis"]); self.assertEqual(d["field"], "nTitle")
+            self.assertTrue(d["inside"])                 # 캔버스 위 자막 위치에 겹쳐 열림
+            self.assertIn("시, 인허가", d["val"])
+            # 2) 그 자리에서 타이핑·줄바꿈 → 장면에 즉시 동기화 + 부분 선택 색·B·I·크기
+            page.evaluate("""() => { const ta=document.getElementById('inlineInput'); ta.focus(); ta.value='대한민국\\n방송 뉴스'; ta.dispatchEvent(new Event('input',{bubbles:true}));
+              ta.focus(); ta.setSelectionRange(0,2); }""")
+            page.evaluate("""() => { const c=document.getElementById('inlineColor'); c.value='#ff0000'; c.dispatchEvent(new Event('input',{bubbles:true})); }""")
+            page.evaluate("""() => { const ta=document.getElementById('inlineInput'); ta.focus(); ta.setSelectionRange(0,2); document.getElementById('inlineSize').value='1.25'; document.getElementById('inlineSize').dispatchEvent(new Event('change')); }""")
+            page.evaluate("""() => { const ta=document.getElementById('inlineInput'); ta.focus(); ta.setSelectionRange(0,2); document.getElementById('inlineItalic').click(); document.getElementById('inlineBold').click(); }""")
+            page.wait_for_timeout(200)
+            e = page.evaluate("""() => { const ta=document.getElementById('inlineInput'); const t=state.inline;
+              return {title:document.getElementById('nTitle').value, spans:t.spans, inputVal:document.getElementById('nTitle').value}; }""")
+            self.assertEqual(e["title"], "대한민국\n방송 뉴스")
+            s0 = e["spans"][0]
+            self.assertEqual((s0["start"], s0["end"]), (0, 2))
+            self.assertEqual(s0["color"], "#ff0000")
+            self.assertEqual(s0["size"], 1.25)
+            self.assertTrue(s0["italic"]); self.assertTrue(s0["bold"])
+            page.keyboard.press("Escape"); page.wait_for_timeout(150)
+            self.assertTrue(page.evaluate("document.getElementById('inlineEditor').hidden"))
+            # 3) 예능자막 작업창 더블클릭 → fText 인라인 편집
+            page.click('#tabs button[data-page="fun"]'); page.wait_for_timeout(300)
+            page.evaluate("() => { const i=state.scenes.findIndex(s=>s.type==='fun'); if(i>=0) loadSceneIntoProd(i); }")
+            page.wait_for_timeout(350)
+            pt = page.evaluate("""() => { const r=document.getElementById('cvFun').getBoundingClientRect(); return {x:r.x+r.width*0.5,y:r.y+r.height*0.78}; }""")
+            page.mouse.dblclick(pt["x"], pt["y"]); page.wait_for_timeout(250)
+            d2 = page.evaluate("() => ({vis:!document.getElementById('inlineEditor').hidden, field:state.inline&&state.inline.field, typ:state.inline&&state.inline.type})")
+            self.assertTrue(d2["vis"]); self.assertEqual(d2["field"], "fText"); self.assertEqual(d2["typ"], "fun")
+            page.evaluate("""() => { const ta=document.getElementById('inlineInput'); ta.value='예능 직접입력'; ta.dispatchEvent(new Event('input',{bubbles:true})); }""")
+            page.wait_for_timeout(120)
+            self.assertEqual(page.evaluate("document.getElementById('fText').value"), "예능 직접입력")
+            page.keyboard.press("Escape"); page.wait_for_timeout(100)
+            # 4) 방송송출 PVW 더블클릭 → 스탠바이 장면 대표 글자 인라인 편집
+            page.evaluate("""() => { openPage('broadcast'); state.cgRunning=false;
+              const i=state.scenes.findIndex(s=>s.type==='news'&&s.tpl==='lower'); setCgCursor(i); setCgPreview(i); renderScenes(); drawCgPvw(); }""")
+            page.wait_for_timeout(350)
+            pt = page.evaluate("""() => { const r=document.getElementById('cvCgPvw').getBoundingClientRect(); return {x:r.x+r.width*0.55,y:r.y+r.height*0.82}; }""")
+            page.mouse.dblclick(pt["x"], pt["y"]); page.wait_for_timeout(300)
+            d3 = page.evaluate("() => ({vis:!document.getElementById('inlineEditor').hidden, field:state.inline&&state.inline.field, page:activePage(), val:document.getElementById('inlineInput').value})")
+            self.assertTrue(d3["vis"]); self.assertEqual(d3["field"], "nTitle"); self.assertEqual(d3["page"], "broadcast")
+            page.evaluate("""() => { const ta=document.getElementById('inlineInput'); ta.value='PVW에서 바로 수정'; ta.dispatchEvent(new Event('input',{bubbles:true})); }""")
+            page.wait_for_timeout(150)
+            pvval = page.evaluate("() => { const pv=pvwScene(); return pv && pv.fields.nTitle; }")
+            self.assertEqual(pvval, "PVW에서 바로 수정")
+            page.keyboard.press("Escape"); page.wait_for_timeout(100)
+            # 5) 썸네일 작업창 더블클릭 → tTitle 인라인 편집 + 요소 더블클릭
+            page.click('#tabs button[data-page="thumb"]'); page.wait_for_timeout(350)
+            page.evaluate("() => applyThumbTemplate('news')"); page.wait_for_timeout(250)
+            pt = page.evaluate("""() => { const r=document.getElementById('cvThumb').getBoundingClientRect(); return {x:r.x+r.width*0.6,y:r.y+r.height*0.4}; }""")
+            page.mouse.dblclick(pt["x"], pt["y"]); page.wait_for_timeout(250)
+            d4 = page.evaluate("() => ({vis:!document.getElementById('inlineEditor').hidden, field:state.inline&&state.inline.field, typ:state.inline&&state.inline.type})")
+            self.assertTrue(d4["vis"]); self.assertEqual(d4["typ"], "thumb")
+            self.assertIn(d4["field"], ("tTitle", "tBadge"))
+            page.evaluate("""() => { const ta=document.getElementById('inlineInput'); ta.value='썸네일 직접입력'; ta.dispatchEvent(new Event('input',{bubbles:true})); }""")
+            page.wait_for_timeout(150)
+            changed = page.evaluate("() => document.getElementById('tTitle').value==='썸네일 직접입력' || document.getElementById('tBadge').value==='썸네일 직접입력'")
+            self.assertTrue(changed)
+            page.keyboard.press("Escape"); page.wait_for_timeout(100)
+            # 디자인 텍스트 요소 더블클릭
+            page.evaluate("() => { const el=addThumbElement('text',{x:120,y:300,w:500,h:120,text:'요소 글자',size:64}); window.__elId=el.id; drawThumb(); }")
+            page.wait_for_timeout(200)
+            pt = page.evaluate("""() => { const r=document.getElementById('cvThumb').getBoundingClientRect(); const cv=document.getElementById('cvThumb');
+              const sx=r.width/cv.width, sy=r.height/cv.height; const e=currentElements('thumb').find(e=>e.id===window.__elId);
+              return {x:r.x+(e.x+e.w/2)*sx, y:r.y+(e.y+e.h/2)*sy}; }""")
+            page.mouse.dblclick(pt["x"], pt["y"]); page.wait_for_timeout(250)
+            d5 = page.evaluate("() => ({vis:!document.getElementById('inlineEditor').hidden, kind:state.inline&&state.inline.kind, val:document.getElementById('inlineInput').value})")
+            self.assertTrue(d5["vis"]); self.assertEqual(d5["kind"], "element"); self.assertEqual(d5["val"], "요소 글자")
+            page.evaluate("() => { const ta=document.getElementById('inlineInput'); ta.value='요소 수정됨'; ta.dispatchEvent(new Event('input',{bubbles:true})); }")
+            page.wait_for_timeout(150)
+            self.assertEqual(page.evaluate("() => currentElements('thumb').find(e=>e.id===window.__elId).text"), "요소 수정됨")
+            page.keyboard.press("Escape")
+            self.assertEqual(errs, [])
+
+    def test_clock_layout_and_weekday(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""() => {
+              const now = new Date(2026,11,20,9,30,15).getTime();  // 일요일
+              const render = () => { const c=mkCanvas(600,240); const x=c.getContext('2d'); x.fillStyle='#000'; x.fillRect(0,0,600,240);
+                drawClockBox(x,{x:0,y:0,w:600,h:240},now); return c; };
+              document.getElementById('ovClockOn').checked = true;
+              document.getElementById('ovClockColor').value = '#ffcc00';
+              document.getElementById('ovClockBg').value = '#002233';
+              document.getElementById('ovClockFormat').value = 'hm24';
+              document.getElementById('ovClockWeekday').checked = true;
+              const out = {};
+              for (const lay of ['clockDate','dateClock','inline']) {
+                document.getElementById('ovClockLayout').value = lay;
+                document.getElementById('ovClockLayout').dispatchEvent(new Event('input'));
+                const c1 = render();
+                document.getElementById('ovClockWeekday').checked = true;
+                drawClockBox(c1.getContext('2d'),{x:0,y:0,w:600,h:240},now);
+                // 요일 켬/끔 차이
+                const cWk = render();
+                document.getElementById('ovClockWeekday').checked = false;
+                const cNo = render();
+                document.getElementById('ovClockWeekday').checked = true;
+                // 노란 글자 픽셀 수로 내용 확인
+                const countY = c => { const d=c.getContext('2d').getImageData(0,0,600,240).data; let n=0; for(let i=0;i<d.length;i+=4){ if(d[i]>200&&d[i+1]>150&&d[i+2]<80) n++; } return n; };
+                out[lay] = {weekdayDiff: cWk.toDataURL()!==cNo.toDataURL(), yWk: countY(cWk), yNo: countY(cNo)};
+              }
+              // 세 배치가 서로 다른 그림을 만든다
+              const imgs = {};
+              for (const lay of ['clockDate','dateClock','inline']) {
+                document.getElementById('ovClockLayout').value = lay;
+                document.getElementById('ovClockWeekday').checked = true;
+                imgs[lay] = render().toDataURL();
+              }
+              document.getElementById('ovClockLayout').value = 'clockDate';
+              document.getElementById('ovClockWeekday').checked = true;
+              saveOverlay();
+              const st = JSON.parse(localStorage.getItem('photoshop-overlay'));
+              const frame = composeBroadcast(state.scenes[0], now);
+              return {out, imgs, st:{layout:st.clockLayout, weekday:st.showWeekday}, dateWk:clockDateString(new Date(2026,11,20),true),
+                      frameAlpha: frame.getContext('2d').getImageData(getOverlayRect('clock',1920,1080).x+20,getOverlayRect('clock',1920,1080).y+20,1,1).data[3]};
+            }""")
+            for lay in ("clockDate", "dateClock", "inline"):
+                self.assertTrue(r["out"][lay]["weekdayDiff"], lay)     # 요일 표시 ON/OFF 차이
+                self.assertGreater(r["out"][lay]["yWk"], 100)
+            self.assertEqual(r["st"], {"layout": "clockDate", "weekday": True})
+            self.assertEqual(r["dateWk"], "12월 20일 (일)")
+            im = r["imgs"]
+            # 세 가지 배치가 각각 다른 그림을 만든다 (시계 위/날짜 아래 · 날짜 위/시계 아래 · 한 줄 가로)
+            self.assertNotEqual(im["clockDate"], im["dateClock"])
+            self.assertNotEqual(im["clockDate"], im["inline"])
+            self.assertNotEqual(im["dateClock"], im["inline"])
+            self.assertGreater(r["frameAlpha"], 0)                    # 송출 프레임에도 시계 포함
+
+    def test_weather_layer_f8(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              state.cgRunning = false;
+              document.getElementById('ovWeatherOn').checked = false;
+              window.dispatchEvent(new KeyboardEvent('keydown',{key:'F8',code:'F8',bubbles:true}));
+              const onByKey = document.getElementById('ovWeatherOn').checked;
+              await fetchWeather(true,false);
+              const cities = state.weather.cities.map(c=>c.name);
+              const city = currentWeatherCity();
+              // 고정 도시 모드
+              document.getElementById('ovWeatherMode').value='fixed';
+              document.getElementById('ovWeatherCity').value='busan';
+              const fixed = currentWeatherCity();
+              // 자동 순환: 인덱스가 바뀌면 도시가 바뀐다
+              document.getElementById('ovWeatherMode').value='rotate';
+              const names = new Set();
+              for (let k=0;k<5;k++) { state.weather.rotIdx=k; names.add(currentWeatherCity().name); }
+              // 캔버스/PVW/송출 프레임 반영
+              const rect = getOverlayRect('weather',1920,1080);
+              drawCgPvw(true);
+              const pvw = document.getElementById('cvCgPvw').getContext('2d').getImageData(rect.x+30, rect.y+30, 1, 1).data;
+              const frame = composeBroadcast(state.scenes[0], Date.now());
+              const fd = frame.getContext('2d').getImageData(rect.x+30, rect.y+30, 1, 1).data;
+              // 드래그 이동 → 좌표 저장
+              const before = Object.assign({}, rect);
+              setOverlayRect('weather', {x: 300, y: 200, w: 480, h: 130});
+              const moved = getOverlayRect('weather', 1920, 1080);
+              const saved = JSON.parse(localStorage.getItem('photoshop-overlay-rects')||'{}').weather;
+              // 오프라인/폴백: 도시 목록이 비어도 오류 없이 그린다
+              const oldCities = state.weather.cities; state.weather.cities = [];
+              let fallbackOk = true; try { const c=mkCanvas(1920,1080); drawBroadcastOverlay(c.getContext('2d'),1920,1080,Date.now()); } catch(e) { fallbackOk = false; }
+              state.weather.cities = oldCities;
+              // 글꼴·크기·색·배경 설정 저장
+              document.getElementById('ovWeatherColor').value='#00ffcc';
+              document.getElementById('ovWeatherBg').value='#110022';
+              document.getElementById('ovWeatherSize').value='52';
+              document.getElementById('ovWeatherColor').dispatchEvent(new Event('input'));
+              document.getElementById('ovWeatherBg').dispatchEvent(new Event('input'));
+              document.getElementById('ovWeatherSize').dispatchEvent(new Event('input'));
+              const st = JSON.parse(localStorage.getItem('photoshop-overlay'));
+              return {onByKey, source:state.weather.source, n:state.weather.cities.length, cities, city, fixed,
+                names:[...names], rectBefore:before, pvw:[pvw[0],pvw[1],pvw[2],pvw[3]], frameAlpha:fd[3],
+                moved, saved, fallbackOk, st:{color:st.weatherColor,bg:st.weatherBg,size:st.weatherSize}};
+            }""")
+            self.assertTrue(r["onByKey"])                       # F8 로 날씨 레이어 ON
+            self.assertIn(r["source"], ("open-meteo", "fallback", "last", "cache"))   # 오프라인이면 안전 폴백
+            self.assertEqual(r["n"], 10)
+            for c in ["울산", "부산", "서울", "인천", "대전", "대구", "광주", "제주"]:
+                self.assertIn(c, r["cities"])
+            self.assertEqual(r["fixed"]["name"], "부산")
+            self.assertGreaterEqual(len(r["names"]), 4)         # 자동 순환
+            self.assertEqual(r["pvw"][3], 255)
+            self.assertGreaterEqual(r["frameAlpha"], 200)       # 송출 프레임에도 날씨 포함 (배경 투명도 88%)
+            self.assertEqual(r["moved"], {"x": 300, "y": 200, "w": 480, "h": 130})
+            self.assertEqual(r["saved"]["x"], 300)
+            self.assertTrue(r["fallbackOk"])
+            self.assertEqual(r["st"], {"color": "#00ffcc", "bg": "#110022", "size": 52})
+            self.assertEqual(errs, [])
+
+    def test_video_logo_f9_loop_and_shortcut_migration(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            # 1) 예전 저장 단축키(clock:F7 · logo:F8) → 자동 마이그레이션
+            page.evaluate("""() => localStorage.setItem('photoshop-shortcuts', JSON.stringify({standby:'Enter',take:'Space',clear:'Escape',clock:'F7',logo:'F8'}))""")
+            page.reload(wait_until="load"); page.wait_for_timeout(700)
+            sc = page.evaluate("() => ({s:SHORTCUTS, kbdLogo:document.getElementById('kbdLogo').textContent, kbdClk:document.getElementById('kbdClock').textContent, kbdW:document.getElementById('kbdWeather').textContent})")
+            self.assertEqual(sc["s"], {"standby": "Enter", "take": "Space", "clear": "Escape", "clock": "F7", "weather": "F8", "logo": "F9"})
+            self.assertEqual((sc["kbdClk"], sc["kbdW"], sc["kbdLogo"]), ("F7", "F8", "F9"))
+            # 2) 로고 영상(WebM) 업로드 → muted · loop · autoplay 로 첫 프레임부터 계속 재생 + 송출 합성
+            r = page.evaluate("""async () => {
+              state.cgRunning = false;
+              const c = mkCanvas(96, 48); const x = c.getContext('2d'); let n = 0;
+              const draw = () => { x.fillStyle = (n % 2) ? '#ff0000' : '#0000ff'; x.fillRect(0,0,96,48); n++; };
+              draw();
+              const stream = c.captureStream(15);
+              const rec = new MediaRecorder(stream, {mimeType:'video/webm'});
+              const chunks = []; rec.ondataavailable = e => chunks.push(e.data);
+              const stopped = new Promise(r => rec.onstop = r);
+              rec.start(); const iv = setInterval(draw, 40);
+              await new Promise(r => setTimeout(r, 450)); clearInterval(iv); rec.stop(); await stopped;
+              const blob = new Blob(chunks, {type:'video/webm'});
+              const buf = await blob.arrayBuffer();
+              const res = await fetch('/api/logo/upload?name=무한루프.webm', {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:buf});
+              const d = await res.json();
+              if (!d.ok) return {upload:d};
+              setLogoImage(d.url, false);
+              await new Promise(r => setTimeout(r, 1100));
+              const v = videoState(d.url);
+              document.getElementById('ovLogoOn').checked = true;   // 레이어 ON
+              drawCgPvw(true);
+              const rect = getOverlayRect('logo', 1920, 1080);
+              const frame = composeBroadcast(state.scenes[0], Date.now());
+              const px = frame.getContext('2d').getImageData(rect.x+12, rect.y+12, 1, 1).data;
+              const paused = v.el.paused;
+              const first = frame.toDataURL();
+              await new Promise(r => setTimeout(r, 170));
+              const frame2 = composeBroadcast(state.scenes[0], Date.now());
+              // F9 로 레이어 토글
+              document.getElementById('ovLogoOn').checked = false;
+              window.dispatchEvent(new KeyboardEvent('keydown',{key:'F9',code:'F9',bubbles:true}));
+              const onByF9 = document.getElementById('ovLogoOn').checked;
+              return {upload:d, w:v.w, h:v.h, loop:v.el.loop, muted:v.el.muted, autoplay:v.el.autoplay, paused, px:[px[0],px[1],px[2],px[3]],
+                      changedBetweenFrames: first !== frame2.toDataURL(), onByF9, isVid:isVideoSrc(d.url)};
+            }""")
+            self.assertTrue(r["upload"]["ok"]); self.assertTrue(r["upload"]["video"])
+            self.assertTrue(r["upload"]["url"].endswith(".webm"))
+            self.assertEqual((r["w"], r["h"]), (96, 48))
+            self.assertTrue(r["loop"]); self.assertTrue(r["muted"]); self.assertTrue(r["autoplay"])
+            self.assertFalse(r["paused"])                       # 계속 재생 중
+            self.assertTrue(r["isVid"])
+            self.assertEqual(r["px"][3], 255)                   # 송출 프레임에 합성
+            self.assertGreater(max(r["px"][0], r["px"][1], r["px"][2]), 150)
+            self.assertTrue(r["changedBetweenFrames"])          # 매 프레임 갱신
+            self.assertTrue(r["onByF9"])
+            self.assertEqual(errs, [])
+
+    def test_partial_spans_render_and_panel_apply(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.click('#tabs button[data-page="news"]'); page.wait_for_timeout(300)
+            r = page.evaluate("""() => {
+              const i = state.scenes.findIndex(s=>s.type==='news'&&s.tpl==='lower');
+              loadSceneIntoProd(i);
+              document.getElementById('nTitle').value = '빨강제목 테스트';
+              document.getElementById('nFill').value = '#ffffff';
+              document.getElementById('nFill').dispatchEvent(new Event('input'));
+              setFieldSpans('news','nTitle',[{start:0,end:2,color:'#ff0000'}]);
+              const c1 = mkCanvas(1920,1080); drawNews(c1, true);
+              const count = (c) => { const d=c.getContext('2d').getImageData(300,845,900,160).data; let red=0,white=0;
+                for(let k=0;k<d.length;k+=4){const r=d[k],g=d[k+1],b=d[k+2]; if(r>170&&g<90&&b<90)red++; if(r>200&&g>200&&b>200)white++;} return {red,white}; };
+              const before = count(c1);
+              // 부분 서식(굵게·기울임·크기) → 렌더링 달라짐
+              setFieldSpans('news','nTitle',[{start:0,end:2,color:'#ff0000',bold:true,italic:true,size:1.3}]);
+              const c2 = mkCanvas(1920,1080); drawNews(c2, true);
+              // 송출 프레임(composeBroadcast → renderSceneFinal)에도 spans 반영
+              const sc = state.scenes[i];
+              const frame = composeBroadcast(sc, Date.now());
+              const fd = frame.getContext('2d').getImageData(300,845,900,160).data;
+              let fRed=0; for(let k=0;k<fd.length;k+=4){ if(fd[k]>170&&fd[k+1]<90&&fd[k+2]<90) fRed++; }
+              // 선택 구간 없이 전체 스타일 변경 → 기존처럼 전체 스타일(체크박스) 변경
+              document.getElementById('nTitle').focus(); document.getElementById('nTitle').setSelectionRange(0,0);
+              const globalBefore = document.getElementById('nBold').checked;
+              // 선택 구간(0~2) + B 클릭 → 부분 서식만(전체 체크박스 유지)
+              const ta = document.getElementById('nTitle'); ta.focus(); ta.setSelectionRange(0,2);
+              document.getElementById('btnNewsBold').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+              document.getElementById('btnNewsBold').click();
+              const spansAfterToggle = (designScene('news').spans||{}).nTitle;
+              const globalAfter = document.getElementById('nBold').checked;
+              const stillActive = document.activeElement === ta;
+              // 선택 글자 색 버튼
+              document.getElementById('nSpanColor').value = '#00ff00';
+              ta.focus(); ta.setSelectionRange(2,4);
+              document.getElementById('btnNewsSpanColor').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+              document.getElementById('btnNewsSpanColor').click();
+              const spansAfterColor = (designScene('news').spans||{}).nTitle;
+              // 초기화 버튼
+              document.getElementById('btnNewsSpanClear').click();
+              const spansCleared = (designScene('news').spans||{}).nTitle || [];
+              // 예능 부분 서식 렌더링
+              openPage('fun'); const fi = state.scenes.findIndex(s=>s.type==='fun'); if(fi>=0) loadSceneIntoProd(fi);
+              document.getElementById('fText').value = '예능 초록 글자';
+              document.getElementById('fText').dispatchEvent(new Event('input'));
+              setFieldSpans('fun','fText',[{start:0,end:2,color:'#00ff00'}]);
+              const cf = mkCanvas(1920,1080); drawFun(cf, true);
+              const d2 = cf.getContext('2d').getImageData(100,560,1720,480).data; let green=0;
+              for(let k=0;k<d2.length;k+=4){ if(d2[k+1]>170&&d2[k]<110&&d2[k+2]<110) green++; }
+              // 디자인 텍스트 요소 부분 서식
+              const el = addDesignElement('fun','text',{text:'디자인 요소 빨강',x:100,y:100,w:1000,h:140,size:80,bgAlpha:0,color:'#ffffff'});
+              el.spans = [{start:0,end:2,color:'#ff0000'}]; persistScenes(); drawFun();
+              const ce = mkCanvas(1920,1080); drawFun(ce, true);
+              const d3 = ce.getContext('2d').getImageData(100,100,600,140).data; let redEl=0;
+              for(let k=0;k<d3.length;k+=4){ if(d3[k]>150&&d3[k+1]<90&&d3[k+2]<90) redEl++; }
+              return {before, differs:c1.toDataURL()!==c2.toDataURL(), fRed, globalBefore, globalAfter, stillActive,
+                      spansAfterToggle, spansAfterColor, spansCleared, green, redEl, elSpans:el.spans};
+            }""")
+            self.assertGreater(r["before"]["red"], 500)   # 앞 2글자 빨강
+            self.assertGreater(r["before"]["white"], 500) # 나머지 흰색
+            self.assertTrue(r["differs"])
+            self.assertGreater(r["fRed"], 500)            # 송출 프레임에도 빨강
+            self.assertEqual(r["globalBefore"], r["globalAfter"])  # 선택 부분 서식은 전체 스타일을 건드리지 않음
+            self.assertTrue(r["stillActive"])             # 선택 유지
+            # 앞 구간(0~2)은 bold:true 였으므로 선택 부분 B 토글 → bold:false 로 바뀐다
+            self.assertTrue(any(s.get("bold") is False and s["start"] == 0 and s["end"] == 2 for s in r["spansAfterToggle"]))
+            green_span = [s for s in r["spansAfterColor"] if s.get("color") == "#00ff00"]
+            self.assertTrue(green_span)
+            self.assertEqual((green_span[0]["start"], green_span[0]["end"]), (2, 4))
+            self.assertTrue(any(s.get("color") == "#ff0000" for s in r["spansAfterColor"]))  # 앞 구간 색은 유지
+            self.assertEqual(r["spansCleared"], [])
+            self.assertGreater(r["green"], 300)
+            self.assertGreater(r["redEl"], 300)
+            self.assertEqual(r["elSpans"][0]["color"], "#ff0000")
+            self.assertEqual(errs, [])
+
+    def test_custom_shape_presets_crud_and_backup(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.on("dialog", lambda d: d.accept("바뀐 프리셋 이름"))
+            page.click('#tabs button[data-page="news"]'); page.wait_for_timeout(300)
+            r = page.evaluate("""async () => {
+              state.editingScene = -1;
+              state.draftEls = state.draftEls || {}; state.draftEls.news = [];
+              document.getElementById('nTitle').value = '저장할 제목';
+              document.getElementById('nAccent').value = '#123456';
+              document.getElementById('nShapeName').value = '우리 뉴스 하단바';
+              document.getElementById('btnSaveNewsShape').click();
+              let list = customShapesList().filter(x=>x.kind==='news');
+              const saved = list.find(x=>x.name==='우리 뉴스 하단바');
+              // 적용: 글자 변경 후 프리셋 누르면 원래 디자인 복원
+              document.getElementById('nTitle').value = '다른 제목';
+              document.querySelector('#newsCustomShapes .mytpl-use').click();
+              const appliedTitle = document.getElementById('nTitle').value;
+              const appliedAccent = document.getElementById('nAccent').value;
+              // 덮어쓰기 수정
+              document.getElementById('nTitle').value = '덮어쓴 제목';
+              document.getElementById('btnOverwriteNewsShape').click();
+              const overwritten = customShapesList().find(x=>x.id===saved.id).fields.nTitle;
+              // 이름 변경 (prompt → '바뀐 프리셋 이름')
+              document.getElementById('btnRenameNewsShape').click();
+              const renamed = customShapesList().find(x=>x.id===saved.id).name;
+              // 기본 프리셋 복사 편집
+              document.getElementById('btnCopyNewsShape').click();
+              const copied = customShapesList().filter(x=>x.kind==='news').length;
+              // JSON 백업에 customShapes 포함
+              const realFetch = window.fetch.bind(window); let payload = null;
+              window.fetch = (u,o) => { if (String(u).startsWith('/api/save?')) { return o.body.text().then(t => { payload = JSON.parse(t); return {ok:true, json: async()=>({ok:true, path:'C:/t.json'})}; }); } return realFetch(u,o); };
+              await saveSceneListFile(); await new Promise(r=>setTimeout(r,40)); window.fetch = realFetch;
+              // 삭제 → localStorage 정리
+              state.customShapeSel.news = saved.id;
+              document.querySelectorAll('#newsCustomShapes .mytpl-del').forEach(b=>{ if(b.closest('.mytpl-row') && b.closest('.mytpl-row').querySelector('.mytpl-use').textContent.includes('바뀐 프리셋 이름')) b.click(); });
+              const afterDel = customShapesList().some(x=>x.id===saved.id);
+              // JSON 불러오기로 다시 복원 (importCustomShapes)
+              const imported = importCustomShapes(payload.customShapes);
+              const restored = customShapesList().some(x=>x.name==='바뀐 프리셋 이름');
+              // localStorage 유지
+              const stored = JSON.parse(localStorage.getItem('photoshop-custom-shapes')||'[]').length;
+              return {saved:!!saved, appliedTitle, appliedAccent, overwritten, renamed, copied,
+                      payloadHas: Array.isArray(payload.customShapes) && payload.customShapes.some(x=>x.name==='바뀐 프리셋 이름'),
+                      afterDel, imported, restored, stored};
+            }""")
+            self.assertTrue(r["saved"])
+            self.assertEqual(r["appliedTitle"], "저장할 제목")
+            self.assertEqual(r["appliedAccent"], "#123456")
+            self.assertEqual(r["overwritten"], "덮어쓴 제목")
+            self.assertEqual(r["renamed"], "바뀐 프리셋 이름")
+            self.assertEqual(r["copied"], 2)
+            self.assertTrue(r["payloadHas"])
+            self.assertFalse(r["afterDel"])
+            self.assertGreaterEqual(r["imported"], 2)
+            self.assertTrue(r["restored"])
+            self.assertGreaterEqual(r["stored"], 2)
+            self.assertEqual(errs, [])
+
+    def test_thumbnail_studio_templates_ratio_stickers_sendcut_2mb(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.click('#tabs button[data-page="thumb"]'); page.wait_for_timeout(350)
+            r = page.evaluate("""async () => {
+              const cv = document.getElementById('cvThumb');
+              const out = {};
+              // 1) 비율·해상도 프리셋
+              for (const id of ['9x16','1x1','16x9_1080','16x9_720']) {
+                document.getElementById('tRatio').value = id;
+                document.getElementById('tRatio').dispatchEvent(new Event('change'));
+                out[id] = [cv.width, cv.height, document.getElementById('cvThumbFeed').width, document.getElementById('cvThumbFeed').height];
+              }
+              // 2) 실전 템플릿 6종
+              out.templates = {};
+              for (const t of THUMB_TEMPLATES) {
+                applyThumbTemplate(t.id);
+                out.templates[t.id] = {els: currentElements('thumb').length, title: document.getElementById('tTitle').value, tpl: document.getElementById('tTemplate').value};
+              }
+              // 3) 배경: 블러·딤(비네트)·집중선
+              applyThumbTemplate('blank');
+              // 배경 이미지(그라데이션 무늬) 넣기
+              const bg = mkCanvas(640, 360); const bx = bg.getContext('2d');
+              for (let i=0;i<40;i++){ bx.fillStyle = i%2 ? '#ffffff' : '#000000'; bx.fillRect(i*16,0,16,360); bx.fillStyle=i%2?'#000000':'#ffffff'; bx.fillRect(i*16,180,16,180); }
+              state.img = bg;
+              document.getElementById('tBgMode').value = 'image';
+              const snap = () => cv.toDataURL();
+              document.getElementById('tBlur').value = '0'; document.getElementById('tBlur').dispatchEvent(new Event('input'));
+              document.getElementById('tDim').value = '0'; document.getElementById('tDim').dispatchEvent(new Event('input'));
+              document.getElementById('tSpeedLines').checked = false; document.getElementById('tSpeedLines').dispatchEvent(new Event('change'));
+              const base = snap();
+              document.getElementById('tBlur').value = '8'; document.getElementById('tBlur').dispatchEvent(new Event('input'));
+              const blurred = snap() !== base;
+              document.getElementById('tBlur').value = '0'; document.getElementById('tBlur').dispatchEvent(new Event('input'));
+              document.getElementById('tDim').value = '60'; document.getElementById('tDim').dispatchEvent(new Event('input'));
+              const dimmed = snap() !== base;
+              document.getElementById('tDim').value = '0'; document.getElementById('tDim').dispatchEvent(new Event('input'));
+              document.getElementById('tSpeedLines').checked = true; document.getElementById('tSpeedLines').dispatchEvent(new Event('change'));
+              const speed = snap() !== base;
+              // 4) 배지·스티커 원클릭
+              const n0 = currentElements('thumb').length;
+              document.querySelector('#thumbStickerPalette button[data-text="LIVE"]').click();
+              document.querySelector('#thumbStickerPalette button[data-sticker="arrow"]').click();
+              document.querySelector('#thumbStickerPalette button[data-sticker="circle"]').click();
+              const kinds = currentElements('thumb').slice(n0).map(e=>e.kind+':'+e.sticker);
+              // 5) 여러 텍스트 박스 + 형광펜
+              document.getElementById('tAddText').click();
+              document.getElementById('tAddRect').click();
+              const afterAdd = currentElements('thumb').length;
+              // 6) 누끼 → 썸네일로 보내기 + 외곽선/그림자 + 드래그·모서리 크기 조절
+              const cut = mkCanvas(200, 120); const cx2 = cut.getContext('2d'); cx2.fillStyle='#ff0000'; cx2.beginPath(); cx2.arc(100,60,40,0,6.3); cx2.fill();
+              state.work = cut; openPage('thumb');
+              await sendCutTo('thumb'); await new Promise(r=>setTimeout(r,300));
+              const imgEl = currentElements('thumb').filter(e=>e.kind==='image').pop();
+              drawThumb();
+              // 캔버스 위에서 누끼 스티커를 마우스로 끌어 이동
+              const r = cv.getBoundingClientRect(); const sx = r.width/cv.width, sy = r.height/cv.height;
+              const px = r.x + (imgEl.x + imgEl.w/2)*sx, py = r.y + (imgEl.y + imgEl.h/2)*sy;
+              const beforePos = {x:imgEl.x, y:imgEl.y};
+              return {out, blurred, dimmed, speed, kinds, afterAdd, img:{kind:imgEl.kind, ow:imgEl.outlineW, oc:imgEl.outlineColor, sh:imgEl.shadow, w:imgEl.w, h:imgEl.h},
+                      drag:{px,py,sx,sy,beforePos, cx:imgEl.x+imgEl.w, cy:imgEl.y+imgEl.h, w:imgEl.w}};
+            }""")
+            o = r["out"]
+            self.assertEqual(o["9x16"], [1080, 1920, 320, 569])
+            self.assertEqual(o["1x1"], [1080, 1080, 320, 320])
+            self.assertEqual(o["16x9_1080"], [1920, 1080, 320, 180])
+            self.assertEqual(o["16x9_720"], [1280, 720, 320, 180])
+            for tid in ("news", "vs", "fun", "interview", "radio", "blank"):
+                self.assertEqual(o["templates"][tid]["tpl"], tid)
+            self.assertEqual(o["templates"]["blank"]["els"], 0)
+            for tid in ("news", "vs", "fun", "interview", "radio"):
+                self.assertGreater(o["templates"][tid]["els"], 0)
+            self.assertTrue(r["blurred"])   # 블러 차이
+            self.assertTrue(r["dimmed"])    # 딤/비네트 차이
+            self.assertTrue(r["speed"])     # 집중선 차이
+            self.assertEqual(r["kinds"], ["sticker:badge", "sticker:arrow", "sticker:circle"])
+            self.assertEqual(r["afterAdd"], 5)  # 빈 템플릿 + 스티커 3 + 텍스트/형광펜 2 (누끼 전)
+            self.assertEqual(r["img"]["kind"], "image")
+            self.assertGreater(r["img"]["ow"], 0)
+            self.assertTrue(r["img"]["sh"])
+            # 캔버스에서 스티커 드래그 이동 + 모서리 크기 조절
+            page.mouse.move(r["drag"]["px"], r["drag"]["py"]); page.mouse.down()
+            page.mouse.move(r["drag"]["px"] - 80, r["drag"]["py"] - 50, steps=5); page.mouse.up(); page.wait_for_timeout(150)
+            moved = page.evaluate("() => { const e=currentElements('thumb').filter(e=>e.kind==='image').pop(); return {x:e.x, y:e.y}; }")
+            self.assertLess(moved["x"], r["drag"]["beforePos"]["x"] - 20)
+            self.assertLess(moved["y"], r["drag"]["beforePos"]["y"] - 10)
+            # 모서리 크기 조절
+            hbox = page.evaluate("""() => { const cv=document.getElementById('cvThumb'); const r=cv.getBoundingClientRect(); const sx=r.width/cv.width, sy=r.height/cv.height;
+              const e=currentElements('thumb').filter(e=>e.kind==='image').pop(); return {x:r.x+(e.x+e.w)*sx, y:r.y+(e.y+e.h)*sy, w:e.w, h:e.h}; }""")
+            page.mouse.move(hbox["x"], hbox["y"]); page.mouse.down(); page.mouse.move(hbox["x"] + 40, hbox["y"] + 20, steps=4); page.mouse.up(); page.wait_for_timeout(150)
+            resized = page.evaluate("() => { const e=currentElements('thumb').filter(e=>e.kind==='image').pop(); return {w:e.w, h:e.h}; }")
+            self.assertGreater(resized["w"], hbox["w"]); self.assertGreater(resized["h"], hbox["h"])
+            # 외곽선 노랑 적용
+            yellow = page.evaluate("""() => { const e=currentElements('thumb').filter(e=>e.kind==='image').pop(); state.selEl=e.id; document.getElementById('btnStickerYellow').click();
+              return currentElements('thumb').filter(e=>e.kind==='image').pop().outlineColor; }""")
+            self.assertEqual(yellow, "#ffd400")
+            # 7) 2MB 자동 압축 JPG + 예상 크기
+            size_r = page.evaluate("""async () => {
+              const cv = document.getElementById('cvThumb');
+              drawThumb(); await new Promise(r=>setTimeout(r,700));
+              const info = document.getElementById('thumbSizeInfo').textContent;
+              const c = mkCanvas(1920,1080); const x=c.getContext('2d'); const d=x.createImageData(1920,1080);
+              for(let i=0;i<d.data.length;i+=4){ d.data[i]=Math.random()*255; d.data[i+1]=Math.random()*255; d.data[i+2]=Math.random()*255; d.data[i+3]=255; }
+              x.putImageData(d,0,0);
+              const q = await fitThumbQuality(c);
+              return {info, est:state.thumb.est, size:q.blob.size, limit:2*1024*1024, q:q.quality, scale:q.scale};
+            }""")
+            self.assertIn("예상 JPG 크기", size_r["info"])
+            self.assertIn("2MB 이내", size_r["info"])
+            self.assertLessEqual(size_r["est"]["size"], 2 * 1024 * 1024)
+            self.assertLessEqual(size_r["size"], 2 * 1024 * 1024)
+            self.assertGreater(size_r["size"], 100000)
+            self.assertEqual(errs, [])
+
+    def test_thumbnail_layout_dark_no_overlap_4k_fhd(self):
+        try:
+            _pw_libdirs()
+            from playwright.sync_api import sync_playwright
+        except Exception:
+            self.skipTest("playwright 없음")
+        cases = [("4K", 3840, 2160), ("FHD", 1920, 1080), ("HD", 1280, 720)]
+        old_data = os.environ.get("PHOTOSHOP_DATA")
+        td = tempfile.mkdtemp(prefix="ps165t_")
+        os.environ["PHOTOSHOP_DATA"] = td
+        srv = server.make_server(0); port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        pw = browser = None; failures = []
+        try:
+            pw = sync_playwright().start(); browser = pw.chromium.launch(headless=True)
+            for name, w, h in cases:
+                ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=1.0)
+                pg = ctx.new_page(); errs = []
+                pg.on("pageerror", lambda e: errs.append(str(e)))
+                pg.goto(f"http://127.0.0.1:{port}/", wait_until="load"); pg.wait_for_timeout(600)
+                pg.click('#tabs button[data-page="thumb"]'); pg.wait_for_timeout(500)
+                m = pg.evaluate("""() => {
+                  const q=s=>document.querySelector(s); const r=e=>{if(!e)return null;const b=e.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,right:b.right,bottom:b.bottom}};
+                  const de=document.documentElement; const cv=r(q('#cvThumb')); const st=r(q('#thumbStage')); const l=r(q('#thumbLeft')); const ed=r(q('#thumbEditor')); const bt=r(q('#bottomThumb'));
+                  const ov=(a,b)=>a&&b&&!(a.right<=b.x+1||b.right<=a.x+1||a.bottom<=b.y+1||b.bottom<=a.y+1);
+                  const inR=(a,b)=>a&&b&&a.x>=b.x-1&&a.y>=b.y-1&&a.right<=b.right+1&&a.bottom<=b.bottom+1;
+                  return {docScroll:de.scrollHeight<=innerHeight+1&&de.scrollWidth<=innerWidth+1, cvIn:inR(cv,st), cvW:cv&&cv.w, cvH:cv&&cv.h,
+                    lEd:ov(l,ed), cvEd:ov(cv,ed), cvBt:ov(cv,bt), lBt:ov(l,bt), edBt:ov(ed,bt),
+                    dark:document.body.classList.contains('bcast-mode'), appBg:getComputedStyle(q('main')).backgroundColor,
+                    thumbBg:getComputedStyle(q('#thumbLayout')).backgroundColor, tabOn:q('#tabs button[data-page="thumb"]').classList.contains('on')};
+                }""")
+                bad = []
+                if not m["docScroll"]: bad.append("doc-scroll")
+                if not m["cvIn"]: bad.append("canvas-out")
+                if m["lEd"] or m["cvEd"] or m["cvBt"] or m["lBt"] or m["edBt"]: bad.append("overlap")
+                if not m["dark"]: bad.append("not-dark")
+                if m["cvW"] < 100 or m["cvH"] < 100: bad.append("canvas-too-small")
+                if errs: bad.append("pageerror " + errs[0])
+                if bad: failures.append(f"{name}: " + ", ".join(bad) + f" | {m}")
+                ctx.close()
+        finally:
+            try:
+                if browser: browser.close()
+            except Exception: pass
+            try:
+                if pw: pw.stop()
+            except Exception: pass
+            srv.shutdown()
+            if old_data is None: os.environ.pop("PHOTOSHOP_DATA", None)
+            else: os.environ["PHOTOSHOP_DATA"] = old_data
+            shutil.rmtree(td, ignore_errors=True)
+        self.assertEqual(failures, [])
+
 
 if __name__ == "__main__":
     unittest.main()

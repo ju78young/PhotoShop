@@ -1245,7 +1245,7 @@ body[data-monitor="small"] .color-target{flex:0 0 auto}
 .attr-row.color-row{flex-wrap:wrap!important}
 
 /* =====================================================================
-   v1.6.4 — LiveCG Studio
+   v1.6.5 — LiveCG Studio
    · 방송송출: 좌 페이지 목록 / 우 상단 PVW·PGM / 우 하단 설정(급한 수정·Attributes·시계/로고)
    · 뉴스·예능·스크롤: 상단 3단(목록 | 16:9 작업창 | 템플릿·요소 추가) + 하단 넓은 세부 설정
    · 모든 작업창 검정(#000) 배경 · 세이프가드 · 겹침 없는 유연한 flex/grid 레이아웃
@@ -1875,12 +1875,96 @@ body.bcast-mode .list-load-card{background:#111827;border-color:#48576b;color:#e
 body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar{width:8px;height:8px}
 body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-thumb{background:#465366;border-radius:99px}
 body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:transparent}
+
+/* ===== v1.6.5: 인라인 편집 · 부분 서식 · 커스텀 프리셋 · 날씨 · 썸네일 스튜디오 ===== */
+#inlineEditor{position:fixed;z-index:9500;display:block;border:2px solid #39d5ff;border-radius:8px;background:rgba(5,12,22,.42);box-shadow:0 6px 24px rgba(0,0,0,.55),0 0 0 1px rgba(57,213,255,.35);backdrop-filter:blur(1px);overflow:visible}
+#inlineEditor[hidden]{display:none}
+#inlineInput{width:100%;height:100%;box-sizing:border-box;border:none;outline:none;resize:none;background:transparent;color:#fff;
+  padding:2px 4px;margin:0;line-height:1.16;overflow:hidden;white-space:pre-wrap;word-break:break-word;caret-color:#39d5ff;text-shadow:0 1px 2px rgba(0,0,0,.75)}
+#inlineFormatBar{position:absolute;left:0;bottom:calc(100% + 6px);display:flex;align-items:center;gap:4px;background:#0b1626;border:1.5px solid #2f4258;
+  border-radius:9px;padding:4px 6px;box-shadow:0 3px 14px rgba(0,0,0,.6);white-space:nowrap;font-size:12px;color:#dbe8f7}
+#inlineFormatBar button{background:#1b2b40;color:#e8f2ff;border:1.5px solid #3b5472;border-radius:6px;padding:3px 8px;font-size:12px;cursor:pointer;min-height:26px}
+#inlineFormatBar button:hover{background:#27405e}
+#inlineFormatBar button.on{background:#1769d6;border-color:#6eb2ff;color:#fff}
+#inlineFormatBar select{height:26px;font-size:12px;padding:0 4px;border-radius:6px;border:1.5px solid #3b5472;background:#1b2b40;color:#e8f2ff;width:auto}
+#inlineFormatBar .inl-col input[type=color]{width:30px;height:26px;padding:1px;border-radius:6px;border:1.5px solid #3b5472;background:#1b2b40;vertical-align:middle}
+#inlineFormatBar .inl-hint{color:#8fa6bf;font-size:11px;margin-left:2px}
+
+/* 부분 서식 강조 칸 */
+.span-emph{flex:1 1 170px;max-width:280px}
+.span-row{flex-wrap:nowrap!important;gap:4px!important;align-items:center}
+.span-row input[type=color]{width:40px!important;height:32px!important;flex:0 0 auto}
+.span-row .mini{white-space:nowrap;padding:4px 7px;font-size:11.5px}
+
+/* 커스텀 모양 프리셋 */
+.custom-shape-box{border:1.5px solid #c9d8ec;border-radius:10px;padding:6px 8px 8px;margin-top:6px;background:#f4f8ff}
+.custom-shape-box .shape-save-row,.custom-shape-box .shape-tools-row{gap:4px!important;flex-wrap:wrap!important}
+.custom-shape-box .shape-tools-row .act{flex:1 1 64px!important;min-height:30px!important;padding:4px 4px!important;font-size:11.5px!important}
+.custom-shape-box .mytpl-row.on{outline:2px solid #1769d6;border-radius:7px}
+.custom-shape-box .mytpl-use .shp-tag{font-size:10px;color:#5b7ea8;margin-left:4px}
+
+/* 날씨 상시 레이어 설정 */
+.weather-box{border:1.5px solid #c9d8ec;border-radius:10px;padding:6px 8px 8px;margin-top:8px;background:#f4f8ff}
+.tb-block .weather-box .insel select{width:auto;min-width:92px}
+.tb-block .weather-box input[type=number]{width:54px}
+.tb-block .weather-box input[type=color]{width:34px;height:26px}
+.stab-grid2 .lay-col .weather-box{font-size:11px}
+.tbtn.scrollplay{background:linear-gradient(180deg,#2f7d4a 0%,#1d5a34 100%);border-color:#63d48f;color:#eafff2;font-weight:900}
+.tbtn.scrollplay.active{background:linear-gradient(180deg,#3b9c5c 0%,#247043 100%);box-shadow:0 0 0 2px rgba(99,212,143,.4)}
+
+/* 썸네일 스튜디오 (다크 테마) */
+#thumbLayout .thumb-left h3{font-size:15.5px;margin-top:8px}
+#thumbLayout .thumb-left h3:first-child{margin-top:0}
+#thumbLayout .thumb-left label{font-size:12px;margin:6px 0 2px}
+#thumbLayout .thumb-left select,#thumbLayout .thumb-left input[type=text]{font-size:12.5px;padding:6px 8px}
+#thumbLayout .thumb-left .drop{padding:12px 8px;font-size:12.5px}
+#thumbLayout .feed-card{background:#0b1119;border:1px solid #344356;border-radius:8px;padding:6px;display:flex;justify-content:center;margin:4px 0}
+#thumbLayout #cvThumbFeed{width:100%;max-width:300px;height:auto;border-radius:4px;display:block;background:#000}
+#thumbLayout .sticker-palette{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+#thumbLayout .sticker-palette button{font-size:12px;font-weight:800;padding:6px 2px;border-radius:7px;border:1.5px solid #3b5472;background:#1b2b40;color:#e8f2ff;cursor:pointer;min-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#thumbLayout .sticker-palette button:hover{background:#27405e}
+#thumbLayout .thumb-ellist{display:flex;flex-direction:column;gap:3px;margin-top:4px;max-height:150px;overflow-y:auto}
+#thumbLayout .thumb-elrow{display:flex;align-items:center;gap:4px;padding:4px 6px;border:1.5px solid #33465c;border-radius:7px;background:#151d28;color:#dbe8f7;font-size:12px;cursor:pointer}
+#thumbLayout .thumb-elrow.on{border-color:#39d5ff;background:#1b3047}
+#thumbLayout .thumb-elrow .el-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#thumbLayout .thumb-elrow .el-kind{font-size:10.5px;color:#7fa2c7}
+#thumbLayout .thumb-elrow button.mini{padding:2px 6px;font-size:10.5px;min-height:22px}
+#thumbLayout .thumb-sticker-row{gap:4px!important;flex-wrap:wrap!important}
+#thumbLayout .thumb-sticker-row .insel{font-size:11px}
+#thumbLayout .posrow{grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+#thumbLayout .posrow button{min-height:30px;font-size:11.5px;padding:3px 2px}
+#thumbLayout .bottombar #btnThumb.btn-small-ok{outline:2px solid #39d5ff}
+body[data-monitor="uhd"] #thumbLayout .thumb-left label{font-size:17px}
+body[data-monitor="uhd"] #thumbLayout .thumb-left select,body[data-monitor="uhd"] #thumbLayout .thumb-left input[type=text]{font-size:18px}
+body[data-monitor="uhd"] #thumbLayout .sticker-palette button{font-size:17px;min-height:46px}
+body[data-monitor="uhd"] #thumbLayout .thumb-elrow{font-size:17px}
+
+/* v1.6.5: 아주 작은 화면(960~1366px)에서도 상단 툴바가 한 줄로 들어가게 압축 (겹침·줄바꿈 0) */
+body[data-monitor="small"] .t-toolbar{gap:4px!important;padding:0 6px!important;flex-wrap:nowrap!important}
+body[data-monitor="small"] .t-toolbar .tb-brand{font-size:12px!important;gap:4px!important}
+body[data-monitor="small"] .t-toolbar .tb-brand .live-dot{width:7px!important;height:7px!important}
+body[data-monitor="small"] .t-toolbar .tb-group{gap:3px!important;padding-left:4px!important}
+body[data-monitor="small"] .t-toolbar .tbtn{font-size:10.5px!important;height:32px!important;padding:0 5px!important;gap:3px!important;white-space:nowrap!important;min-width:0!important}
+body[data-monitor="small"] .t-toolbar .tbtn.layer.bigfn{min-width:0!important;height:34px!important;font-size:11.5px!important;padding:0 5px!important;gap:3px!important;border-width:1.5px!important}
+body[data-monitor="small"] .t-toolbar .tbtn.layer.bigfn .airchip{display:none!important}
+body[data-monitor="small"] .t-toolbar .tbtn kbd{font-size:9px!important;padding:0 3px!important}
+body[data-monitor="small"] .t-toolbar .tbtn.take{font-size:12px!important;padding:0 7px!important}
+body[data-monitor="small"] .t-toolbar .dlpill{font-size:9.5px!important;padding:3px 5px!important}
+body[data-monitor="small"] .t-toolbar select{height:32px!important;font-size:10px!important;max-width:96px!important;padding:0 2px!important}
+body[data-monitor="small"] .t-toolbar .tb-keys{display:none!important}
+
+/* 날씨 설정 칸도 방송송출 다크 테마 */
+.layout.tornado .weather-box{background:#141c26!important;border-color:#33465c!important;color:#dfe8f3!important}
+.layout.tornado .weather-box .hint{color:#8ba0b8!important}
+.layout.tornado .weather-box .chk,.layout.tornado .weather-box .insel{color:#dfe8f3!important}
+.layout.tornado .weather-box input[type=number],.layout.tornado .weather-box select{background:#0f1620!important;color:#e8eef5!important;border:1px solid #3a4757!important}
+.layout.tornado .weather-box input[type=color]{background:#0f1620!important;border:1px solid #3a4757!important}
 </style>
 </head>
 <body class="bcast-mode">
 <header>
   <div class="logo">Live<b>CG</b> Studio</div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.4</span><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.5</span><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
@@ -1919,8 +2003,9 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
     <div class="transfer-row">
       <button type="button" id="btnSendToFun" title="누끼·변환한 사진을 예능자막 인물/배경으로 바로 넘깁니다">🎉 예능자막으로 보내기</button>
       <button type="button" id="btnSendToNews" title="누끼·변환한 사진을 뉴스자막 배경/인물로 바로 넘깁니다">📰 뉴스자막으로 보내기</button>
+      <button type="button" id="btnSendToThumb" title="누끼·변환한 인물 사진을 썸네일 스티커(외곽선·그림자)로 바로 넘깁니다">🖼 썸네일로 보내기</button>
     </div>
-    <p class="hint">누끼·변환한 사진을 예능자막·뉴스자막 탭으로 원클릭 전달합니다. 넘긴 뒤 자막을 고쳐 <b>방송송출 목록에 추가</b>하면 바로 송출 목록에 쌓입니다.</p>
+    <p class="hint">누끼·변환한 사진을 예능자막·뉴스자막·썸네일 스티커로 원클릭 전달합니다. 넘긴 뒤 자막을 고쳐 <b>방송송출 목록에 추가</b>하면 바로 송출 목록에 쌓입니다.</p>
     <h3>2. AI 자동 누끼 (BiRefNet lite)</h3>
     <p class="hint" id="aiGpuStatus" title="서버 ONNX Runtime이 감지한 가속 장치입니다">AI 가속 확인 중…</p>
     <p class="hint">좋은 AI 모델(BiRefNet lite, MIT)이 이 컴퓨터 안에서 배경을 지웁니다. 처음 한 번만 모델(약 100MB)을 내려받아 보관하고, 다음부터는 바로 씁니다. 사진은 밖으로 나가지 않습니다.</p>
@@ -2047,7 +2132,7 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
     </div>
     <div class="ts-sub2">로고 · 이미지 (PNG / GIF 움짤) <span>왼쪽 블록에 넣으면 GIF가 계속 재생됩니다</span></div>
     <div class="row logo-row">
-      <input type="file" id="nLogoFile" accept="image/png,image/gif,image/webp,image/jpeg">
+      <input type="file" id="nLogoFile" accept="image/png,image/gif,image/webp,image/jpeg,.webm,video/webm,.mp4,video/mp4,.mov,video/quicktime">
       <button type="button" class="act warn fix" id="btnNewsLogoClear">지우기</button>
     </div>
     <div class="row logo-pos-row">
@@ -2063,6 +2148,18 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
     <div class="news-logo-preview"><img id="newsLogoPreview" alt="" hidden><span id="newsLogoStatus">PNG/GIF를 올리면 왼쪽 블록에 표시됩니다 (GIF는 계속 재생)</span></div>
     <div class="ts-sub2">모양 프리셋 <span>뉴스 페이지에 적용</span></div>
     <div class="tpl-btns" id="newsShapePresets"></div>
+    <div class="custom-shape-box" id="newsCustomShapeBox">
+      <div class="ts-sub2">내 모양 프리셋 <span>저장 · 덮어쓰기 · 이름 변경 · 삭제</span></div>
+      <div class="row shape-save-row"><input type="text" id="nShapeName" placeholder="프리셋 이름 (예: 우리 뉴스 하단바)">
+      <button class="act ghost fix" id="btnSaveNewsShape" title="현재 디자인을 내 모양 프리셋으로 저장">저장</button></div>
+      <div class="row shape-tools-row">
+        <button class="act ghost fix" id="btnCopyNewsShape" title="지금 고른 기본 프리셋을 복사해 내 프리셋으로 편집">기본 복사</button>
+        <button class="act ghost fix" id="btnRenameNewsShape" title="선택한 내 프리셋 이름 변경">이름 변경</button>
+        <button class="act ghost fix" id="btnOverwriteNewsShape" title="선택한 내 프리셋을 현재 디자인으로 덮어쓰기">프리셋 덮어쓰기</button>
+        <button class="act warn fix" id="btnDelNewsShape" title="선택한 내 프리셋 삭제">삭제</button>
+      </div>
+      <div class="tpl-btns onecol mytpl" id="newsCustomShapes"></div>
+    </div>
     <div class="ts-sub2">컬러 팔레트 <span>강조 색에 적용</span></div>
     <div class="swatches" id="newsPalette"></div>
     <label>내 템플릿으로 저장 <span style="font-weight:700;color:var(--muted);font-size:11px">(폰트·B·I·테두리·그림자·색·로고까지 저장)</span></label>
@@ -2094,6 +2191,12 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
         <div class="dcell"><label>부제</label><input type="text" id="nSub" value=""></div>
         <div class="dcell"><label>이름</label><input type="text" id="nName" value="홍길동"></div>
         <div class="dcell"><label>직함 · 소속</label><input type="text" id="nRole" value="기자"></div>
+        <div class="dcell span-emph" title="제목 등에서 글자 일부를 드래그 선택한 뒤 색을 바꾸면 선택 구간에만 부분 서식이 적용됩니다">
+          <label>선택 글자 강조 (부분 서식)</label>
+          <div class="row span-row"><input type="color" id="nSpanColor" value="#ffe600" class="fix" title="선택 글자 색">
+            <button type="button" class="mini" id="btnNewsSpanColor" title="선택한 글자에만 강조색 적용">선택에 적용</button>
+            <button type="button" class="mini" id="btnNewsSpanClear" title="부분 서식 모두 지우기">초기화</button></div>
+        </div>
       </div>
       <div class="detail-row text-style-row">
         <div class="dcell"><label>자막 모양</label>
@@ -2192,6 +2295,18 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
   <div class="panel edit-panel top-right-panel" id="funEditor">
     <h3>예능 자막 템플릿 <span style="font-size:11px;color:var(--muted);font-weight:700">목록을 누르면 바로 적용</span></h3>
     <div class="tpl-btns onecol" id="funTpl"></div>
+    <div class="custom-shape-box" id="funCustomShapeBox">
+      <div class="ts-sub2">내 모양 프리셋 <span>저장 · 덮어쓰기 · 이름 변경 · 삭제</span></div>
+      <div class="row shape-save-row"><input type="text" id="fShapeName" placeholder="프리셋 이름 (예: 우리 예능 자막)">
+      <button class="act ghost fix" id="btnSaveFunShape" title="현재 디자인을 내 모양 프리셋으로 저장">저장</button></div>
+      <div class="row shape-tools-row">
+        <button class="act ghost fix" id="btnCopyFunShape" title="지금 고른 기본 프리셋을 복사해 내 프리셋으로 편집">기본 복사</button>
+        <button class="act ghost fix" id="btnRenameFunShape" title="선택한 내 프리셋 이름 변경">이름 변경</button>
+        <button class="act ghost fix" id="btnOverwriteFunShape" title="선택한 내 프리셋을 현재 디자인으로 덮어쓰기">프리셋 덮어쓰기</button>
+        <button class="act warn fix" id="btnDelFunShape" title="선택한 내 프리셋 삭제">삭제</button>
+      </div>
+      <div class="tpl-btns onecol mytpl" id="funCustomShapes"></div>
+    </div>
     <div class="ts-sub2 design-title">🎨 디자인 요소 추가 <span>텍스트·도형·이미지를 추가해 꾸밉니다</span></div>
     <div class="design-add-panel">
       <div class="row design-add-row">
@@ -2231,6 +2346,12 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
         <div class="dcell"><label>테두리 두께 <span class="val" id="fStrokeVal">18</span></label><input type="range" id="fStroke" min="0" max="40" value="18"></div>
         <div class="dcell"><label>글자색</label><input type="color" id="fFill" value="#ffe600"></div>
         <div class="dcell"><label>테두리색</label><input type="color" id="fLine" value="#111111"></div>
+        <div class="dcell span-emph" title="자막 글자 일부를 드래그 선택한 뒤 부분 서식을 적용합니다">
+          <label>선택 글자 강조 (부분 서식)</label>
+          <div class="row span-row"><input type="color" id="fSpanColor" value="#ff3b30" class="fix" title="선택 글자 색">
+            <button type="button" class="mini" id="btnFunSpanColor" title="선택한 글자에만 강조색 적용">선택에 적용</button>
+            <button type="button" class="mini" id="btnFunSpanClear" title="부분 서식 모두 지우기">초기화</button></div>
+        </div>
       </div>
       <div class="detail-row text-style-row">
         <div class="dcell"><label>가로 위치 <span class="val" id="fXVal">50%</span></label><input type="range" id="fX" min="5" max="95" value="50"></div>
@@ -2309,6 +2430,8 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
     <div class="presets two" id="newsScrollTpl"></div>
     <label>라벨 (예: 속보, 뉴스)</label><input type="text" id="nsLabel" value="UBC">
     <label>스크롤 문구</label><textarea id="nsText">UBC 울산방송입니다. 시청해 주셔서 감사합니다.</textarea>
+    <label>재생 반복 횟수 (TAKE → 앞 로고/배경 대기 → [▶ 스크롤 재생] → 자동 아웃)</label>
+    <select id="scRepeat" title="스크롤 문구가 화면을 지나가는 횟수"><option value="1">1회</option><option value="2" selected>2회 (기본)</option><option value="3">3회</option><option value="4">4회</option><option value="5">5회</option></select>
     <p class="hint" style="display:block">문구·스타일·속도·방향·글자 크기·색상을 고치면 미리보기에서 바로 흘러갑니다. 고친 뒤 [수정 저장] 또는 [새 페이지로 목록 추가]를 누르세요.</p>
     <button class="act ghost big" id="btnNewsScrollScene" style="margin-top:8px">↔ 새 페이지로 목록 추가 (방송송출 목록에 추가)</button>
     <input type="checkbox" id="scBold" hidden><input type="checkbox" id="scItalic" hidden><input type="checkbox" id="scShadow" hidden>
@@ -2326,6 +2449,7 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
         <label class="smin">정렬<select id="scAlign"><option value="left">좌</option><option value="center">중</option><option value="right">우</option></select></label>
       </div>
       <div><label>스크롤 속도 <span class="val" id="nsSpeedVal">5</span></label><input type="range" id="nsSpeed" min="1" max="12" value="5"></div>
+      <div><button type="button" class="act" id="btnScrollPlayProd" title="스크롤 재생 (미리보기·송출 대상)" style="width:100%">▶ 스크롤 재생</button></div>
       <div><label>방향</label><select id="nsDir"><option value="left">← 왼쪽으로</option><option value="right">→ 오른쪽으로</option></select></div>
       <div><label>글자 크기 <span class="val" id="nsSizeVal">56</span></label><input type="range" id="nsSize" min="30" max="96" value="56"></div>
       <div class="row"><div><label>라벨 색</label><input type="color" id="nsAccent" value="#0b4ea2"></div>
@@ -2338,46 +2462,171 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
 
 <!-- ============ 썸네일 ============ -->
 <section class="page" id="page-thumb">
- <div class="layout">
-  <div class="panel">
-    <h3>1. 배경 사진</h3>
-    <div class="drop" id="dropThumb">사진 끌어다 놓기 / 눌러서 고르기</div>
+ <div class="layout prod3 prod-detail3" id="thumbLayout">
+  <aside class="panel plist-panel thumb-left" id="thumbLeft">
+    <h3>🎞 썸네일 스튜디오</h3>
+    <label>비율 · 해상도 프리셋</label>
+    <select id="tRatio" title="유튜브 가로 · 쇼츠/릴스 세로 · 정방형">
+      <option value="16x9_720">유튜브 가로 16:9 · 1280×720</option>
+      <option value="16x9_1080">유튜브 가로 16:9 · 1920×1080 (FHD)</option>
+      <option value="9x16">쇼츠·릴스 세로 9:16 · 1080×1920</option>
+      <option value="1x1">정방형 1:1 · 1080×1080</option>
+    </select>
+    <div class="ts-sub2">🎬 실전 썸네일 템플릿</div>
+    <div class="tpl-btns onecol" id="thumbTplBtns"></div>
+    <div class="ts-sub2">🖼 배경</div>
+    <select id="tBgMode" title="배경 방식">
+      <option value="solid">단색</option>
+      <option value="gradient" selected>2색 그라데이션</option>
+      <option value="image">이미지 업로드 / 누끼 사진</option>
+    </select>
+    <div class="row"><div><label>배경색 1</label><input type="color" id="tBg1" value="#0b4ea2"></div>
+      <div><label>배경색 2</label><input type="color" id="tBg2" value="#14213d"></div></div>
+    <div class="drop" id="dropThumb">배경 사진 끌어다 놓기 / 눌러서 고르기</div>
     <input type="file" id="fileThumb" accept="image/*,.tga" hidden>
-    <p class="hint">누끼 탭에서 연 사진도 씁니다. 사진은 <b>끌어서</b> 위치 조정, 아래 슬라이더로 확대.</p>
+    <p class="hint">누끼 탭에서 연 사진도 씁니다. 사진은 <b>끌어서</b> 위치 조정, 아래 슬라이더로 확대·흐림·어둡게.</p>
     <label>사진 확대 <span class="val" id="tZoomVal">100%</span></label>
     <input type="range" id="tZoom" min="40" max="300" value="100">
-    <label>어둡게 (글자 잘 보이게) <span class="val" id="tDimVal">35%</span></label>
-    <input type="range" id="tDim" min="0" max="80" value="35">
-    <h3>2. 글자</h3>
-    <label>큰 제목 (줄바꿈 가능)</label><textarea id="tTitle">이것만 알면
-끝납니다</textarea>
-    <label>작은 글자 / 배지</label><input type="text" id="tBadge" value="UBC">
-    <label>폰트 (저작권 없는 기본 폰트)</label>
-    <select id="tFont"></select>
-    <label>제목 크기 <span class="val" id="tSizeVal">150</span></label>
-    <input type="range" id="tSize" min="70" max="240" value="150">
-    <div class="row"><div><label>글자색</label><input type="color" id="tFill" value="#ffffff"></div>
-    <div><label>강조색 (배지)</label><input type="color" id="tAccent" value="#f5b301"></div></div>
-    <label>글자 위치</label>
-    <div class="presets" id="tPos">
-      <button data-pos="left" class="on">왼쪽</button><button data-pos="center">가운데</button>
-      <button data-pos="bottom">아래</button><button data-pos="right">오른쪽</button>
-    </div>
-    <h3>3. 저장</h3>
-    <button class="act big" id="btnThumb">🖼 썸네일 저장 (1280×720 JPG)</button>
-    <button class="act ghost big" id="btnThumbPng" style="margin-top:8px">PNG로 저장</button>
-    <button class="act ghost big" id="btnThumbScene" style="margin-top:8px">🖼 방송송출 목록에 추가 (장면에 추가)</button>
-  </div>
-  <div class="stage">
-    <div class="bar"><span>썸네일 미리보기 · 1280×720 (유튜브)</span></div>
+    <label>배경 블러(흐림) <span class="val" id="tBlurVal">0</span></label>
+    <input type="range" id="tBlur" min="0" max="30" value="0">
+    <label>어둡게 (딤 / 비네트) <span class="val" id="tDimVal">35%</span></label>
+    <input type="range" id="tDim" min="0" max="100" value="35">
+    <label class="chk"><input type="checkbox" id="tSpeedLines"> 집중선 (방사형 임팩트) ON</label>
+    <div class="row"><div><label>집중선 색</label><input type="color" id="tSpeedColor" value="#ffffff"></div>
+      <div><label>강도 <span class="val" id="tSpeedVal">55</span></label><input type="range" id="tSpeedStrength" min="10" max="100" value="55"></div></div>
+    <div class="ts-sub2">📱 유튜브 피드 미리보기 (약 320px)</div>
+    <div class="feed-card"><canvas id="cvThumbFeed" width="320" height="180"></canvas></div>
+    <p class="hint" id="thumbSizeInfo">예상 JPG 크기: 계산 중…</p>
+    <p class="hint" id="thumbFeedHint">작은 화면에서도 글자가 한눈에 읽히는지 바로 확인하세요.</p>
+  </aside>
+
+  <div class="stage" id="thumbStage">
+    <div class="bar"><span id="thumbStageLabel">썸네일 미리보기 · 1280×720</span><span class="hint" style="margin-left:auto">더블클릭 = 글자 바로 수정 · 끌어서 이동 · 모서리 = 크기</span></div>
     <canvas class="view" id="cvThumb" width="1280" height="720"></canvas>
   </div>
-  <div class="bottombar" id="bottomThumb"><h3>기본 설정 — 폰트 · 색상 · 글자 크기</h3><div class="cols">
-    <div class="font-tools"><span class="font-prev" id="tFontPrev">가나다 Aa</span><button type="button" class="mini btnFontAdd" title="내려받은 ttf·otf·woff2 폰트를 앱에 추가합니다">+ 폰트 추가</button><button type="button" class="mini btnNoonnu" title="눈누(noonnu.cc) 무료 폰트 사이트 열기">눈누 열기</button></div>
-  </div></div>
-   <input type="checkbox" id="tBold" hidden><input type="checkbox" id="tItalic" hidden><input type="checkbox" id="tShadow" hidden>
+
+  <div class="panel edit-panel top-right-panel" id="thumbEditor">
+    <h3>✍ 썸네일 글자 · 배지</h3>
+    <label>큰 제목 (줄바꿈 가능 · 더블클릭으로 작업창에서도 직접 입력)</label>
+    <textarea id="tTitle" rows="2">이것만 알면
+끝납니다</textarea>
+    <label>작은 배지 / 라벨</label>
+    <input type="text" id="tBadge" value="UBC">
+    <div class="ts-sub2">🔖 원클릭 강조 배지 · 스티커</div>
+    <div class="sticker-palette" id="thumbStickerPalette">
+      <button type="button" data-sticker="badge" data-text="속보" data-bg="#d92d20" data-color="#ffffff">속보</button>
+      <button type="button" data-sticker="badge" data-text="단독" data-bg="#f5b301" data-color="#111111">단독</button>
+      <button type="button" data-sticker="badge" data-text="LIVE" data-bg="#e11d48" data-color="#ffffff">LIVE</button>
+      <button type="button" data-sticker="badge" data-text="충격" data-bg="#111111" data-color="#ffe600">충격</button>
+      <button type="button" data-sticker="badge" data-text="NEW" data-bg="#0b4ea2" data-color="#ffffff">NEW</button>
+      <button type="button" data-sticker="arrow" title="빨간 화살표">➜ 화살표</button>
+      <button type="button" data-sticker="circle" title="강조 동그라미">◯ 동그라미</button>
+      <button type="button" data-sticker="box" title="강조 네모 박스">▭ 네모 박스</button>
+    </div>
+    <div class="ts-sub2">🎨 디자인 요소 추가</div>
+    <div class="design-add-panel">
+      <div class="row design-add-row">
+        <button type="button" class="act ghost fix" id="tAddText" title="텍스트 박스를 추가합니다">＋ 텍스트</button>
+        <button type="button" class="act ghost fix" id="tAddRect" title="형광펜 바·강조 박스를 추가합니다">＋ 형광펜 바</button>
+        <button type="button" class="act ghost fix" id="tAddImage" title="인물 누끼·이미지를 추가합니다">＋ 이미지·누끼</button>
+        <input type="file" id="tElFile" accept="image/png,image/gif,image/webp,image/jpeg" hidden>
+      </div>
+      <button type="button" class="act ghost big" id="btnNewBlankThumbPage" title="빈 썸네일 페이지를 방송송출 목록에 추가">📄 빈 썸네일 페이지 추가</button>
+    </div>
+    <div class="ts-sub2">🖼 누끼 스티커 (인물 외곽선 · 그림자)</div>
+    <div class="row thumb-sticker-row">
+      <label class="chk cchk"><input type="checkbox" id="tStickerShadow" checked> 드롭 섀도우</label>
+      <label class="insel cinsel">외곽선 색 <input type="color" id="tStickerOutline" value="#ffffff"></label>
+      <label class="insel cinsel">굵기 <input type="number" id="tStickerOutlineW" min="0" max="60" step="1" value="14"></label>
+      <button type="button" class="mini" id="btnStickerYellow" title="노란색 스티커 외곽선">노랑</button>
+      <button type="button" class="mini" id="btnStickerWhite" title="흰색 스티커 외곽선">흰색</button>
+      <button type="button" class="mini" id="btnStickerApply" title="선택한 이미지 요소에 외곽선·그림자 적용">선택에 적용</button>
+    </div>
+    <div class="ts-sub2">현재 요소 <span>선택하면 아래에서 꾸밉니다</span></div>
+    <div class="thumb-ellist" id="thumbElList"></div>
+  </div>
+
+  <div class="bottombar prod-detail" id="bottomThumb">
+    <h3>썸네일 글자 · 요소 설정 — 폰트 · 크기 · 색 · 외곽선 · 그림자 · 부분 서식</h3>
+    <div class="cols detail-cols">
+      <div class="detail-row">
+        <div class="dcell"><label>폰트 (저작권 없는 기본 폰트)</label><select id="tFont"></select></div>
+        <div class="dcell"><label>제목 크기 <span class="val" id="tSizeVal">150</span></label><input type="range" id="tSize" min="40" max="280" value="150"></div>
+        <div class="dcell"><label>글자색</label><input type="color" id="tFill" value="#ffffff"></div>
+        <div class="dcell"><label>강조색 (배지)</label><input type="color" id="tAccent" value="#f5b301"></div>
+        <div class="dcell">
+          <label>글자 위치</label>
+          <div class="presets posrow" id="tPos">
+            <button type="button" data-pos="left" class="on">왼쪽</button><button type="button" data-pos="center">가운데</button>
+            <button type="button" data-pos="bottom">아래</button><button type="button" data-pos="right">오른쪽</button>
+          </div>
+        </div>
+        <div class="dcell span-emph" title="제목에서 글자 일부를 드래그 선택한 뒤 부분 서식을 적용합니다">
+          <label>선택 글자 강조 (부분 서식)</label>
+          <div class="row span-row"><input type="color" id="tSpanColor" value="#ffe600" class="fix" title="선택 글자 색">
+            <button type="button" class="mini" id="btnThumbSpanColor">선택에 적용</button>
+            <button type="button" class="mini" id="btnThumbSpanClear">초기화</button></div>
+        </div>
+      </div>
+      <div class="detail-row">
+        <div class="style-tools" id="thumbStyleTools">
+          <button type="button" class="tgl" id="btnThumbBold" title="진하게 (굵게)"><b>B</b> 진하게</button>
+          <button type="button" class="tgl" id="btnThumbItalic" title="기울임"><i>I</i> 기울임</button>
+          <button type="button" class="tgl" id="btnThumbShadow" title="그림자">그림자</button>
+          <label class="smin">테두리 색<input type="color" id="tLine" value="#0a101e"></label>
+          <label class="smin">테두리 굵기<input type="number" id="tStroke" min="0" max="40" step="1" value="0"></label>
+          <label class="smin">자간<input type="number" id="tSpacing" min="-4" max="20" step="1" value="0"></label>
+          <label class="smin">정렬<select id="tAlign"><option value="left">좌</option><option value="center">중</option><option value="right">우</option></select></label>
+          <div class="font-tools"><span class="font-prev" id="tFontPrev">가나다 Aa</span><button type="button" class="mini btnFontAdd" title="내려받은 ttf·otf·woff2 폰트를 앱에 추가합니다">+ 폰트 추가</button><button type="button" class="mini btnNoonnu" title="눈누(noonnu.cc) 무료 폰트 사이트 열기">눈누 열기</button></div>
+        </div>
+      </div>
+      <div class="detail-row design-detail-row">
+        <div class="design-tools" id="thumbDesignTools">
+          <div class="design-inspector" id="thumbElInspector" data-kind="thumb">
+            <div class="efld wide"><label>선택 요소 글자 <span class="val" id="tElSelInfo">선택 없음</span></label>
+              <textarea id="tElText" rows="2" placeholder="텍스트·배지를 추가하거나 캔버스에서 선택하세요" disabled></textarea></div>
+            <div class="efld"><label>글꼴</label><select id="tElFont" disabled></select></div>
+            <div class="efld sm"><label>크기</label><input type="number" id="tElSize" min="8" max="400" step="1" value="72" disabled></div>
+            <div class="efld sm"><label>글자색</label><input type="color" id="tElColor" value="#ffffff" disabled></div>
+            <div class="efld sm"><label>배경색</label><input type="color" id="tElBg" value="#d92d20" disabled></div>
+            <div class="efld sm"><label>배경 투명도 <span class="val" id="tElBgAlphaVal">100%</span></label><input type="range" id="tElBgAlpha" min="0" max="100" value="100" disabled></div>
+            <div class="efld sm"><label>요소 투명도 <span class="val" id="tElOpacityVal">100%</span></label><input type="range" id="tElOpacity" min="0" max="100" value="100" disabled></div>
+            <div class="efld sm"><label>모서리 둥글기</label><input type="number" id="tElRadius" min="0" max="200" step="1" value="16" disabled></div>
+            <div class="efld sm"><label>테두리색</label><input type="color" id="tElBorderColor" value="#ffffff" disabled></div>
+            <div class="efld sm"><label>테두리 굵기</label><input type="number" id="tElBorderW" min="0" max="60" step="1" value="0" disabled></div>
+            <div class="efld sm"><label>기울기(회전)°</label><input type="number" id="tElRotate" min="-45" max="45" step="1" value="0" disabled></div>
+            <div class="efld sm"><label>외곽선 색 (누끼)</label><input type="color" id="tElOutlineColor" value="#ffffff" disabled></div>
+            <div class="efld sm"><label>외곽선 굵기</label><input type="number" id="tElOutlineW" min="0" max="60" step="1" value="0" disabled></div>
+            <div class="efld sm"><label>정렬</label><select id="tElAlign" disabled><option value="left">좌</option><option value="center">중</option><option value="right">우</option></select></div>
+            <div class="efld sm"><label>X</label><input type="number" id="tElX" step="2" disabled></div>
+            <div class="efld sm"><label>Y</label><input type="number" id="tElY" step="2" disabled></div>
+            <div class="efld sm"><label>너비</label><input type="number" id="tElW" min="8" step="2" disabled></div>
+            <div class="efld sm"><label>높이</label><input type="number" id="tElH" min="8" step="2" disabled></div>
+            <div class="efld row-efld">
+              <div class="row design-btn-row">
+                <button type="button" class="tgl" id="tElBold" disabled><b>B</b> 진하게</button>
+                <button type="button" class="tgl" id="tElItalic" disabled><i>I</i> 기울임</button>
+                <button type="button" class="tgl" id="tElShadow" disabled title="그림자">그림자</button>
+                <button type="button" class="tgl" id="tElDoubleShadow" disabled title="이중 그림자">이중 그림자</button>
+                <button type="button" class="mini" id="tElFront" disabled title="레이어 맨 앞으로">⬆ 앞으로</button>
+                <button type="button" class="mini" id="tElBack" disabled title="레이어 맨 뒤로">⬇ 뒤로</button>
+                <button type="button" class="mini" id="tElDup" disabled title="선택 요소 복제">⧉ 복제</button>
+                <button type="button" class="mini danger" id="tElDel" disabled title="선택 요소 삭제">🗑 삭제</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="detail-row actions-row">
+        <div class="row"><button class="act" id="btnThumb">🖼 JPG 저장 (유튜브 2MB 자동 맞춤)</button>
+          <button class="act ghost" id="btnThumbPng">PNG로 저장</button></div>
+        <button class="act ghost big" id="btnThumbScene" style="margin-top:0">🖼 방송송출 목록에 추가 (장면에 추가)</button>
+      </div>
+    </div>
+  </div>
+  <input type="checkbox" id="tBold" hidden><input type="checkbox" id="tItalic" hidden><input type="checkbox" id="tShadow" hidden>
   <input type="hidden" id="tLine" value="#0a101e"><input type="hidden" id="tStroke" value="0"><input type="hidden" id="tSpacing" value="0"><input type="hidden" id="tAlign" value="left">
-</div>
+ </div>
 </section>
 <!-- ============ 방송송출 (v1.6.4: 좌 목록 · 우 상단 PVW/PGM · 우 하단 설정) ============ -->
 <section class="page on" id="page-broadcast">
@@ -2386,13 +2635,15 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
     <div class="tb-brand"><span class="live-dot"></span> 방송송출</div>
     <div class="tb-group tb-layers">
       <button class="tbtn layer bigfn" id="btnLayerClock" type="button" aria-pressed="false" title="방송사 시계 상시 레이어 (페이지가 바뀌어도 유지)"><kbd id="kbdClock">F7</kbd> 시계 <span class="airchip">ON AIR</span></button>
-      <button class="tbtn layer bigfn" id="btnLayerLogo" type="button" aria-pressed="false" title="GIF/PNG 로고 상시 레이어 (페이지가 바뀌어도 유지)"><kbd id="kbdLogo">F8</kbd> 로고 <span class="airchip">ON AIR</span></button>
+      <button class="tbtn layer bigfn" id="btnLayerWeather" type="button" aria-pressed="false" title="전국 현재 날씨 상시 레이어 (Open-Meteo · 10분 갱신)"><kbd id="kbdWeather">F8</kbd> 날씨 <span class="airchip">ON AIR</span></button>
+      <button class="tbtn layer bigfn" id="btnLayerLogo" type="button" aria-pressed="false" title="PNG/GIF/영상(WebM·MOV·MP4) 로고 상시 레이어 (페이지가 바뀌어도 유지)"><kbd id="kbdLogo">F9</kbd> 로고 <span class="airchip">ON AIR</span></button>
     </div>
     <div class="tb-group tb-take">
       <button class="tbtn standby" id="btnCgStandby" type="button" title="선택한 장면을 PVW 스탠바이로 올립니다">스탠바이</button>
       <button class="tbtn take" id="btnCgTake" type="button" title="스탠바이 장면을 PGM으로 송출">TAKE</button>
       <button class="tbtn" id="btnCgNext" type="button" title="다음 장면을 바로 TAKE">다음 TAKE</button>
       <button class="tbtn" id="btnCgClear" type="button" title="화면 비우기 (투명)">화면 비우기</button>
+      <button class="tbtn scrollplay" id="btnScrollPlay" type="button" title="대기 중인 스크롤 자막을 재생합니다 — 설정 횟수만큼 반복한 뒤 자동으로 아웃(화면 비우기)">▶ 스크롤 재생</button>
       <select id="autoTakeSec" title="송출 중 일정 시간마다 다음 페이지로 자동 TAKE합니다">
         <option value="0">자동 넘김 끔</option><option value="3">3초마다 자동 TAKE</option>
         <option value="5">5초마다 자동 TAKE</option><option value="10">10초마다 자동 TAKE</option>
@@ -2499,8 +2750,8 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
           <label class="af" data-modes="news fun thumb scroll">크기 %<input type="number" id="attrScale" min="30" max="250" step="1"></label>
           <label class="af col" data-modes="scroll">배경바<input type="color" id="scBg" value="#0b1a33"></label>
           <label class="af col" data-modes="scroll">글자색<input type="color" id="scColor" value="#ffffff"></label>
-          <label class="af" data-modes="clock logo">W<input type="number" id="attrW" min="20" step="1"></label>
-          <label class="af" data-modes="clock logo">H<input type="number" id="attrH" min="10" step="1"></label>
+          <label class="af" data-modes="clock logo weather">W<input type="number" id="attrW" min="20" step="1"></label>
+          <label class="af" data-modes="clock logo weather">H<input type="number" id="attrH" min="10" step="1"></label>
           <button type="button" class="mini" id="btnAttrReset" title="위치·크기 초기화">초기화</button>
         </div>
         <div class="attr-row color-row" id="attrColorRow">
@@ -2548,17 +2799,44 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
                 <label class="chk cchk"><input type="checkbox" id="ovClockDate" checked> 날짜</label>
                 <label class="chk cchk"><input type="checkbox" id="ovClockBorder" checked> 테두리</label>
               </div>
+              <div class="row cd-row">
+                <label class="insel cinsel">배치 <select id="ovClockLayout" title="시계·날짜 배치 순서">
+                  <option value="clockDate">시계 위 · 날짜 아래</option>
+                  <option value="dateClock">날짜 위 · 시계 아래</option>
+                  <option value="inline">한 줄 가로 배치</option>
+                </select></label>
+                <label class="chk cchk" title="날짜에 요일 표시 (예: 12월 20일 (일))"><input type="checkbox" id="ovClockWeekday" checked> 요일 표시</label>
+              </div>
             </div>
             <p class="hint" id="clockStatus">네이버 서버 시간과 맞춰 표시합니다.</p>
           </div>
           <div class="lay-col">
-            <label class="chk"><input type="checkbox" id="ovLogoOn"> 로고 표시 (GIF 움짤 가능) <span class="keytag" id="tagLogo">F8</span></label>
+            <label class="chk"><input type="checkbox" id="ovLogoOn"> 로고 표시 (PNG·GIF·영상 WebM/MOV/MP4 무한 루프) <span class="keytag" id="tagLogo">F9</span></label>
             <div class="row lay-row">
               <label class="insel">위치 <select id="ovLogoPos"><option value="tl" selected>왼쪽 위</option><option value="tr">오른쪽 위</option><option value="br">오른쪽 아래</option><option value="bl">왼쪽 아래</option><option value="custom">직접 위치</option></select></label>
               <label class="insel">크기 <span class="val" id="ovLogoSizeVal">180</span><input type="range" id="ovLogoSize" min="60" max="420" value="180"></label>
             </div>
-            <div class="row lay-row"><input type="file" id="ovLogoFile" accept="image/gif,image/png,image/webp,image/jpeg"></div>
-            <p class="hint" id="ovLogoStatus">GIF를 넣으면 로고만 계속 돕니다.</p>
+            <div class="row lay-row"><input type="file" id="ovLogoFile" accept="image/gif,image/png,image/webp,image/jpeg,.webm,video/webm,.mp4,video/mp4,.mov,video/quicktime"></div>
+            <p class="hint" id="ovLogoStatus">PNG·GIF·영상(WebM/MOV/MP4)을 넣으면 로고가 무한 반복 재생되며 PVW·PGM·송출 프레임에 매 프레임 합성됩니다. (투명 알파 WebM/MOV 지원)</p>
+            <div class="weather-box" id="weatherSettings">
+              <label class="chk"><input type="checkbox" id="ovWeatherOn"> 전국 현재 날씨 상시 레이어 <span class="keytag" id="tagWeather">F8</span></label>
+              <div class="row lay-row">
+                <label class="insel">모드 <select id="ovWeatherMode"><option value="rotate">자동 순환 (4초)</option><option value="fixed">고정 도시</option></select></label>
+                <label class="insel">도시 <select id="ovWeatherCity"></select></label>
+                <button class="act ghost fix" id="btnWeatherRefresh" type="button" title="Open-Meteo에서 지금 바로 새로고침">↻ 새로고침</button>
+              </div>
+              <div class="row cd-row">
+                <label class="insel cinsel">글꼴 <select id="ovWeatherFont"></select></label>
+                <label class="insel cinsel">크기 <input type="number" id="ovWeatherSize" min="14" max="120" step="1" value="44"></label>
+                <label class="insel cinsel">글자색 <input type="color" id="ovWeatherColor" value="#ffffff"></label>
+              </div>
+              <div class="row cd-row">
+                <label class="insel cinsel">배경색 <input type="color" id="ovWeatherBg" value="#06203a"></label>
+                <label class="insel cinsel">투명도 <input type="range" id="ovWeatherBgAlpha" min="0" max="100" step="1" value="88"></label>
+                <label class="insel cinsel">모서리 <input type="number" id="ovWeatherRadius" min="0" max="60" step="1" value="16"></label>
+              </div>
+              <p class="hint" id="ovWeatherStatus">10분마다 자동 갱신 · PVW에서 끌어 위치·크기 조절</p>
+            </div>
           </div>
         </div>
       </div>
@@ -2618,7 +2896,7 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
       <section class="settings-card" id="setKeys">
         <h4>⌨ 단축키 설정 <span class="settings-sub">버튼을 누른 뒤 원하는 키를 누르세요</span></h4>
         <div class="shortcut-list" id="shortcutList"></div>
-        <button type="button" class="act ghost" id="btnShortcutReset">기본값 복원 (F7 · F8 · Enter · Space · Esc)</button>
+        <button type="button" class="act ghost" id="btnShortcutReset">기본값 복원 (F7 시계 · F8 날씨 · F9 로고 · Enter · Space · Esc)</button>
       </section>
 
       <section class="settings-card" id="setFonts">
@@ -2637,7 +2915,7 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
         <div class="row"><input type="text" id="saveDir" placeholder="저장 폴더 경로"><button type="button" class="act ghost fix" id="btnSaveDirDefault" title="기본 저장 폴더로 되돌립니다">기본 경로</button></div>
         <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 LiveCG Studio 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.6.4</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.6.5</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>
@@ -2663,8 +2941,9 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
       <li><b>↑ ↓</b> 페이지 목록에서 선택 (Enter로 스탠바이)</li>
       <li><b id="kgStandby">Enter</b> 스탠바이 — 선택한 장면을 PVW로 올림</li>
       <li><b id="kgTake">Space</b> TAKE — PVW 스탠바이 장면을 PGM으로 송출</li>
-      <li><b id="kgClock">F7</b> 방송사 시계 상시 레이어 ON/OFF</li>
-      <li><b id="kgLogo">F8</b> 로고(GIF/PNG) 상시 레이어 ON/OFF</li>
+      <li><b id="kgClock">F7</b> 방송사 시계 상시 레이어 ON/OFF (배치·요일 설정)</li>
+      <li><b id="kgWeather">F8</b> 전국 현재 날씨 상시 레이어 ON/OFF (자동 순환·고정 도시)</li>
+      <li><b id="kgLogo">F9</b> 로고(PNG/GIF/영상 WebM·MOV·MP4 무한 루프) 상시 레이어 ON/OFF</li>
       <li><b id="kgClear">Esc</b> 화면 비우기 (투명)</li>
       <li>목록 행 <b>스탠바이</b> = PVW로 올리기 · <b>▶ TAKE</b> = 바로 송출 · <b>✎</b>/두 번 누르면 제작 탭에서 편집</li>
     </ul>
@@ -2677,6 +2956,21 @@ body.bcast-mode .page:not(#page-broadcast) ::-webkit-scrollbar-track{background:
 <input type="file" id="fontFile" accept=".ttf,.otf,.woff2,.woff" multiple hidden>
 <input type="file" id="tplConvertFile" accept=".moti,.zip,.setting,.drfx,.mogrt,.png,.jpg,.jpeg" hidden>
 <div id="gifHold" hidden aria-hidden="true" style="display:none"></div>
+<div id="inlineEditor" hidden>
+  <div id="inlineFormatBar" role="toolbar" aria-label="선택 글자 부분 서식">
+    <button type="button" id="inlineBold" title="선택 글자 굵게"><b>B</b></button>
+    <button type="button" id="inlineItalic" title="선택 글자 기울임"><i>I</i></button>
+    <label class="inl-col" title="선택 글자 색"><input type="color" id="inlineColor" value="#ffe600"></label>
+    <select id="inlineSize" title="선택 글자 크기">
+      <option value="">선택 크기</option><option value="0.8">작게 0.8×</option><option value="1">보통 1×</option>
+      <option value="1.25">크게 1.25×</option><option value="1.5">아주 크게 1.5×</option>
+    </select>
+    <button type="button" id="inlineClear" title="이 글자의 부분 서식 초기화">서식 초기화</button>
+    <button type="button" id="inlineDone" title="입력 끝내기 (Esc)">완료</button>
+    <span class="inl-hint" id="inlineHint">드래그로 선택 → 색·B·I·크기</span>
+  </div>
+  <textarea id="inlineInput" spellcheck="false" rows="1" aria-label="작업창 자막 직접 입력"></textarea>
+</div>
 <div id="toast" role="status"></div>
 <div id="windowLock" role="alertdialog" aria-labelledby="windowLockTitle">
   <div class="card">
@@ -2948,6 +3242,150 @@ function formatCueTime(sec){
   if(sec==null||isNaN(sec))return "";
   const m=Math.floor(sec/60),s=Math.floor(sec%60);
   return String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+}
+
+/* ===== v1.6.5 CORE: 부분 서식(spans) · 시계 레이아웃 · 전국 날씨 · 썸네일 규격 · 스크롤 시퀀스 ===== */
+function normalizeSpans(spans,len){
+  if(!Array.isArray(spans)||!len)return [];
+  const out=[];
+  for(const s of spans){
+    if(!s||typeof s!=="object")continue;
+    let a=Math.max(0,Math.min(len,Math.floor(+s.start)));
+    let b=Math.max(0,Math.min(len,Math.floor(+s.end)));
+    if(!(b>a))continue;
+    const run={start:a,end:b};
+    if(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(String(s.color||"")))run.color=String(s.color);
+    if(typeof s.bold==="boolean")run.bold=s.bold;
+    if(typeof s.italic==="boolean")run.italic=s.italic;
+    const sz=+s.size;
+    if(isFinite(sz)&&sz>=0.4&&sz<=3)run.size=Math.round(sz*100)/100;
+    if(Object.keys(run).length>2)out.push(run);
+  }
+  out.sort((x,y)=>x.start-y.start||y.end-x.end);
+  return out;
+}
+function spanStyleAt(spans,i){
+  const st={color:null,bold:null,italic:null,size:null};
+  if(!Array.isArray(spans))return st;
+  for(const s of spans){if(!s)continue;if(i>=s.start&&i<s.end){
+    if(s.color)st.color=s.color;
+    if(typeof s.bold==="boolean")st.bold=s.bold;
+    if(typeof s.italic==="boolean")st.italic=s.italic;
+    if(+s.size)st.size=+s.size;
+  }}
+  return st;
+}
+function spanStyleKey(st){return [st.color||"",st.bold==null?"":st.bold?1:0,st.italic==null?"":st.italic?1:0,st.size||""].join("|");}
+function runsFromSpans(text,spans){
+  const t=String(text==null?"":text),len=t.length;
+  if(!len)return [];
+  const sp=normalizeSpans(spans,len);
+  const runs=[];let cur=null;
+  for(let i=0;i<len;i++){
+    const st=spanStyleAt(sp,i),key=spanStyleKey(st);
+    if(cur&&cur.key===key)cur.end=i+1,cur.text+=t[i];
+    else{cur={start:i,end:i+1,text:t[i],key,color:st.color,bold:st.bold,italic:st.italic,size:st.size};runs.push(cur);}
+  }
+  return runs;
+}
+function applySpanStyle(spans,start,end,patch,textLen){
+  const len=Math.max(0,+textLen||0);
+  let a=Math.max(0,Math.min(len,Math.floor(+start)));
+  let b=Math.max(0,Math.min(len,Math.floor(+end)));
+  if(!(b>a))return normalizeSpans(spans,len);
+  const base=normalizeSpans(spans,len);
+  const st=spanStyleAt(base,a);
+  // 선택 구간의 기존 스타일을 먼저 적용한 뒤 패치
+  const cur=spanStyleAt(base,a);
+  let merged={color:cur.color,bold:cur.bold,italic:cur.italic,size:cur.size};
+  for(const k of ["color","bold","italic","size"])if(patch&&k in patch)merged[k]=patch[k];
+  // 선택 구간과 겹치는 기존 span 을 쪼갠다
+  const next=[];
+  for(const s of base){
+    if(s.end<=a||s.start>=b){next.push(s);continue;}
+    if(s.start<a)next.push(Object.assign({},s,{start:s.start,end:a}));
+    if(s.end>b)next.push(Object.assign({},s,{start:b,end:s.end}));
+  }
+  const run={start:a,end:b};
+  if(merged.color)run.color=merged.color;
+  if(typeof merged.bold==="boolean")run.bold=merged.bold;
+  if(typeof merged.italic==="boolean")run.italic=merged.italic;
+  if(+merged.size)run.size=merged.size;
+  if(Object.keys(run).length>2)next.push(run);
+  return normalizeSpans(next,len);
+}
+function shiftSpans(spans,pos,removed,inserted,lenAfter){
+  const p=Math.max(0,Math.floor(+pos||0)),rem=Math.max(0,Math.floor(+removed||0)),ins=Math.max(0,Math.floor(+inserted||0));
+  const delta=ins-rem,out=[];
+  for(const s of normalizeSpans(spans,2e9)){
+    let a=s.start,b=s.end;
+    if(b<=p){out.push(s);continue;}
+    if(a>=p+rem){out.push(Object.assign({},s,{start:a+delta,end:b+delta}));continue;}
+    // 삭제/입력 구간과 겹침
+    const first=Math.min(a,p)+Math.max(0,ins);
+    const last=b+delta;
+    if(last>first)out.push(Object.assign({},s,{start:first,end:last}));
+  }
+  return normalizeSpans(out,lenAfter==null?2e9:lenAfter);
+}
+function clockDateString(d,showWeekday){
+  const wd=["일","월","화","수","목","금","토"];
+  let s=(d.getMonth()+1)+"월 "+d.getDate()+"일";
+  if(showWeekday)s+=" ("+wd[d.getDay()]+")";
+  return s;
+}
+function clockLayoutMode(layout){return ["clockDate","dateClock","inline"].includes(layout)?layout:"clockDate";}
+function weatherConditionFor(code){
+  const c=parseInt(code,10);
+  if(c===0)return {label:"맑음",icon:"☀️"};
+  if(c===1||c===2)return {label:"구름 조금",icon:"⛅"};
+  if(c===3)return {label:"흐림",icon:"☁️"};
+  if(c===45||c===48)return {label:"안개",icon:"🌫️"};
+  if((c>=51&&c<=57)||(c>=61&&c<=67)||(c>=80&&c<=82))return {label:"비",icon:"🌧️"};
+  if((c>=71&&c<=77)||c===85||c===86)return {label:"눈",icon:"❄️"};
+  if(c>=95)return {label:"뇌우",icon:"⛈️"};
+  return {label:"맑음",icon:"🌤️"};
+}
+function weatherTempText(t){
+  const n=+t;if(!isFinite(n))return "--℃";
+  return Math.round(n*10)/10+"℃";
+}
+function weatherDisplayCity(cities,mode,cityId,idx){
+  const list=Array.isArray(cities)?cities:[];
+  if(!list.length)return null;
+  if(mode==="fixed"){
+    return list.find(c=>c&&(c.id===cityId||c.name===cityId))||list[0];
+  }
+  const n=list.length;
+  return list[((Math.floor(+idx||0)%n)+n)%n];
+}
+var THUMB_RATIOS=[
+  {id:"16x9_720",w:1280,h:720,label:"유튜브 가로 16:9 · 1280×720"},
+  {id:"16x9_1080",w:1920,h:1080,label:"유튜브 가로 16:9 · 1920×1080 (FHD)"},
+  {id:"9x16",w:1080,h:1920,label:"쇼츠·릴스 세로 9:16 · 1080×1920"},
+  {id:"1x1",w:1080,h:1080,label:"정방형 1:1 · 1080×1080"}
+];
+function thumbRatio(id){return THUMB_RATIOS.find(r=>r.id===id)||THUMB_RATIOS[0];}
+var THUMB_TEMPLATES=[
+  {id:"news",name:"뉴스 속보·단독형"},
+  {id:"vs",name:"VS 반반 대조형"},
+  {id:"fun",name:"예능 임팩트형"},
+  {id:"interview",name:"인물 인터뷰형"},
+  {id:"radio",name:"라디오·감성형"},
+  {id:"blank",name:"빈 썸네일"}
+];
+function scrollPassSpan(areaW,textW,gap){return Math.max(1,(+areaW||0)+(+textW||0)+(gap==null?200:+gap));}
+function scrollSeqStateAt(seq,now,span,speedPx){
+  if(!seq||seq.phase==="idle")return {phase:"idle",offset:0,progress:0};
+  if(seq.phase==="lead")return {phase:"lead",offset:0,progress:0};
+  if(seq.phase==="out")return {phase:"out",offset:0,progress:1};
+  const repeats=Math.max(1,Math.min(5,Math.round(+seq.repeats||2)));
+  const px=Math.max(20,+speedPx||190);
+  const passMs=Math.max(150,(+span||1)/px*1000);
+  const total=passMs*repeats;
+  const el=Math.max(0,(+now||0)-(+seq.startedAt||0));
+  if(el>=total)return {phase:"out",offset:0,progress:1,repeats,totalMs:total};
+  return {phase:"playing",offset:(el/1000*px)%(+span||1),progress:el/total,repeats,totalMs:total};
 }
 /* CORE END */
 </script>

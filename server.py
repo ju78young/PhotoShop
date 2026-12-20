@@ -41,7 +41,7 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.4"
+VERSION = "1.6.5"
 PORT = 8791
 
 UPDATE_API_URL = os.environ.get(
@@ -754,7 +754,9 @@ def template_cache_dir() -> Path:
     return data_root_dir() / "templates"
 
 
-LOGO_EXTS = (".png", ".gif", ".jpg", ".jpeg", ".webp")
+LOGO_EXTS = (".png", ".gif", ".jpg", ".jpeg", ".webp", ".webm", ".mp4", ".mov")
+LOGO_VIDEO_EXTS = (".webm", ".mp4", ".mov")
+LOGO_MAX_BYTES = 60 * 1024 * 1024
 
 
 def logo_cache_dir() -> Path:
@@ -762,16 +764,18 @@ def logo_cache_dir() -> Path:
 
 
 def save_logo_image(name: str, data: bytes):
-    """뉴스자막 로고·움짤(PNG/GIF/JPG/WEBP)을 데이터 logos 폴더에 저장한다."""
+    """뉴스자막·상시 로고(PNG/GIF/JPG/WEBP/영상 WEBM·MP4·MOV)를 데이터 logos 폴더에 저장한다."""
     raw_name = Path(str(name or "logo.png")).name
     ext = Path(raw_name).suffix.lower()
     if ext not in LOGO_EXTS:
-        raise ValueError("PNG · GIF · JPG · WEBP 이미지만 올릴 수 있습니다")
+        raise ValueError("PNG · GIF · JPG · WEBP · WEBM · MP4 · MOV 만 올릴 수 있습니다")
     if not data:
         raise ValueError("빈 파일입니다")
-    if len(data) > 20 * 1024 * 1024:
-        raise ValueError("로고 파일이 너무 큽니다 (최대 20MB)")
-    head = data[:16]
+    is_video = ext in LOGO_VIDEO_EXTS
+    limit = LOGO_MAX_BYTES if is_video else 20 * 1024 * 1024
+    if len(data) > limit:
+        raise ValueError("로고 파일이 너무 큽니다 (최대 %dMB)" % (limit // (1024 * 1024)))
+    head = data[:24]
     if ext == ".png" and head[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError("PNG 파일이 아닙니다")
     if ext == ".gif" and head[:6] not in (b"GIF87a", b"GIF89a"):
@@ -780,13 +784,20 @@ def save_logo_image(name: str, data: bytes):
         raise ValueError("JPG 파일이 아닙니다")
     if ext == ".webp" and not (head[:4] == b"RIFF" and head[8:12] == b"WEBP"):
         raise ValueError("WEBP 파일이 아닙니다")
+    if ext == ".webm" and head[:4] != b"\x1a\x45\xdf\xa3":
+        raise ValueError("WEBM(EBML) 파일이 아닙니다")
+    if ext in (".mp4", ".mov"):
+        # ISO BMFF: 4~8바이트에 ftyp / moov / mdat / wide / free / skip
+        tag = head[4:8]
+        if tag not in (b"ftyp", b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot"):
+            raise ValueError(("MOV" if ext == ".mov" else "MP4") + " 영상 파일이 아닙니다")
     d = logo_cache_dir()
     d.mkdir(parents=True, exist_ok=True)
     stem = re.sub(r"[^\w가-힣.\-()]+", "_", Path(raw_name).stem).strip(" .") or "logo"
     fname = stem + "_" + uuid.uuid4().hex[:8] + ext
     (d / fname).write_bytes(data)
     return {"file": fname, "url": "/logos/" + urllib.parse.quote(fname),
-            "gif": ext == ".gif", "size": len(data), "name": raw_name}
+            "gif": ext == ".gif", "video": is_video, "size": len(data), "name": raw_name}
 
 
 def _safe_font_name(name: str) -> str:
@@ -1773,6 +1784,112 @@ def naver_clock_epoch(url: str = None, timeout: float = 5.0):
 
 
 # ---------- 바탕화면 바로가기 ----------
+WEATHER_CITIES = [
+    {"id": "ulsan", "name": "울산", "lat": 35.5384, "lon": 129.3114},
+    {"id": "busan", "name": "부산", "lat": 35.1796, "lon": 129.0756},
+    {"id": "seoul", "name": "서울", "lat": 37.5665, "lon": 126.9780},
+    {"id": "incheon", "name": "인천", "lat": 37.4563, "lon": 126.7052},
+    {"id": "daejeon", "name": "대전", "lat": 36.3510, "lon": 127.3850},
+    {"id": "daegu", "name": "대구", "lat": 35.8714, "lon": 128.6014},
+    {"id": "gwangju", "name": "광주", "lat": 35.1595, "lon": 126.8526},
+    {"id": "jeju", "name": "제주", "lat": 33.4996, "lon": 126.5312},
+    {"id": "chuncheon", "name": "춘천", "lat": 37.8813, "lon": 127.7300},
+    {"id": "jeonju", "name": "전주", "lat": 35.8242, "lon": 127.1480},
+]
+WEATHER_FALLBACK = {
+    "ulsan": (6.2, 3), "busan": (8.1, 1), "seoul": (1.5, 0), "incheon": (1.0, 2),
+    "daejeon": (2.4, 3), "daegu": (4.0, 1), "gwangju": (5.2, 2), "jeju": (11.0, 3),
+    "chuncheon": (-2.0, 0), "jeonju": (3.1, 2),
+}
+WEATHER_TTL = 600.0
+_WEATHER_LOCK = threading.Lock()
+_WEATHER_CACHE = {"ts": 0.0, "data": None, "last_good": None}
+
+
+def weather_condition(code):
+    """WMO 동네예보 코드 → (한글 상태, 기호)."""
+    try:
+        c = int(code)
+    except Exception:
+        c = -1
+    if c == 0:
+        return ("맑음", "☀️")
+    if c in (1, 2):
+        return ("구름 조금", "⛅")
+    if c == 3:
+        return ("흐림", "☁️")
+    if c in (45, 48):
+        return ("안개", "🌫️")
+    if 51 <= c <= 57 or 61 <= c <= 67 or 80 <= c <= 82:
+        return ("비", "🌧️")
+    if 71 <= c <= 77 or c == 85 or c == 86:
+        return ("눈", "❄️")
+    if c >= 95:
+        return ("뇌우", "⛈️")
+    return ("맑음", "🌤️")
+
+
+def weather_fallback_cities():
+    out = []
+    for c in WEATHER_CITIES:
+        t, code = WEATHER_FALLBACK.get(c["id"], (5.0, 3))
+        label, icon = weather_condition(code)
+        out.append({"id": c["id"], "name": c["name"], "temp": t, "code": code,
+                    "label": label, "icon": icon})
+    return out
+
+
+def fetch_open_meteo_weather(timeout=4.0):
+    """Open-Meteo(무료 · API 키 불필요)에서 전국 주요 도시 현재 기온·날씨 코드를 가져온다."""
+    lats = ",".join(str(c["lat"]) for c in WEATHER_CITIES)
+    lons = ",".join(str(c["lon"]) for c in WEATHER_CITIES)
+    url = ("https://api.open-meteo.com/v1/forecast?latitude=" + lats + "&longitude=" + lons +
+           "&current=temperature_2m,weather_code&timezone=Asia%2FSeoul")
+    req = urllib.request.Request(url, headers={"User-Agent": "LiveCGStudio/1.6.5"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = json.loads(r.read().decode("utf-8"))
+    items = raw if isinstance(raw, list) else [raw]
+    out = []
+    for c, it in zip(WEATHER_CITIES, items):
+        cur = (it or {}).get("current") or {}
+        temp = cur.get("temperature_2m")
+        code = cur.get("weather_code")
+        if temp is None:
+            raise ValueError("날씨 응답에 기온이 없습니다")
+        label, icon = weather_condition(code)
+        try:
+            temp = round(float(temp), 1)
+        except Exception:
+            pass
+        out.append({"id": c["id"], "name": c["name"], "temp": temp, "code": code,
+                    "label": label, "icon": icon})
+    if not out:
+        raise ValueError("날씨 응답이 비어 있습니다")
+    return out
+
+
+def get_weather(force=False, now=None):
+    now = time.time() if now is None else now
+    with _WEATHER_LOCK:
+        c = _WEATHER_CACHE
+        if not force and c["data"] and (now - c["ts"]) < WEATHER_TTL:
+            d = dict(c["data"])
+            d["cached"] = True
+            return d
+        try:
+            cities = fetch_open_meteo_weather()
+            data = {"ok": True, "source": "open-meteo", "updated_at": int(now), "cities": cities}
+            _WEATHER_CACHE.update(ts=now, data=data, last_good=cities)
+        except Exception:
+            last = c.get("last_good")
+            cities = last if last else weather_fallback_cities()
+            source = "last" if last else "fallback"
+            data = {"ok": True, "source": source, "updated_at": int(now), "cities": cities,
+                    "fallback": source == "fallback"}
+            _WEATHER_CACHE.update(ts=now, data=data)
+        return dict(data)
+
+
 def _windows_desktop_from_registry():
     """Windows 레지스트리(User Shell Folders)에서 실제 바탕화면 경로를 찾는다 (OneDrive·한글 경로 포함)."""
     try:
@@ -2082,6 +2199,16 @@ class Handler(SimpleHTTPRequestHandler):
             epoch, source = naver_clock_epoch()
             self._send_json({"ok": True, "epoch_ms": epoch, "source": source})
             return
+        if self.path.startswith("/api/weather"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            force = (qs.get("force") or ["0"])[0] in ("1", "true", "yes")
+            try:
+                data = get_weather(force=force)
+            except Exception as exc:
+                data = {"ok": False, "error": str(exc), "cities": weather_fallback_cities(),
+                        "source": "fallback"}
+            self._send_json(data)
+            return
         if self.path == "/api/cg/status":
             self._send_json({"ok": True, **CG.status()})
             return
@@ -2112,7 +2239,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             data = fp.read_bytes()
             ext = fp.suffix.lower()
-            ctype = { ".gif": "image/gif", ".png": "image/png", ".webp": "image/webp" }.get(ext, "image/jpeg")
+            ctype = { ".gif": "image/gif", ".png": "image/png", ".webp": "image/webp",
+                      ".webm": "video/webm", ".mp4": "video/mp4", ".mov": "video/quicktime" }.get(ext, "image/jpeg")
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
@@ -2160,8 +2288,8 @@ class Handler(SimpleHTTPRequestHandler):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             fname = (qs.get("name") or ["logo.png"])[0]
             length = int(self.headers.get("Content-Length") or 0)
-            if length > 20 * 1024 * 1024:
-                self._send_json({"ok": False, "message": "로고 파일이 너무 큽니다 (최대 20MB)"}, status=413)
+            if length > LOGO_MAX_BYTES:
+                self._send_json({"ok": False, "message": "로고 파일이 너무 큽니다 (최대 %dMB)" % (LOGO_MAX_BYTES // (1024 * 1024))}, status=413)
                 return
             raw = self.rfile.read(length) if length else b""
             try:
