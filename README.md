@@ -32,12 +32,19 @@
 
 ## 개발
 
-- `server.py` — 표준 라이브러리만 쓰는 로컬 서버 (포트 8791)
+- `server.py` — 표준 라이브러리만 쓰는 로컬 서버 (기본 포트 **8795**, `PHOTOSHOP_PORT` 환경변수로 변경 가능. GitHub Actions CI 스모크 테스트(.github/workflows/build-windows.yml)는 `GITHUB_ACTIONS=true`일 때만 `8791`을 써서 그대로 통과합니다.)
 - `static/index.html`, `static/app.js` — 화면과 이미지 처리 (브라우저 캔버스)
 - 테스트: `python3 -m pytest tests/` 또는 `python3 -m unittest discover tests`
 - 윈도우 실행 파일은 태그(`v*`)를 밀면 GitHub Actions가 PyInstaller로 빌드해 릴리즈에 올립니다.
 
 ## 버전
+
+### v1.6.9 — 기본 포트 8795 분리(누룽지 다이어리 8791 충돌 방지) · 서비스워커 자동 해제
+- **기본 포트 `8791` → `8795`**: 같은 PC에서 쓰는 `누룽지 다이어리 PC`(8791 포트 + `sw.js` 서비스워커)와 주소가 겹치지 않도록 LiveCG Studio 로컬 서버의 기본 포트를 8795로 옮겼습니다. 바탕화면 바로가기·앱 창 주소·실행 중 감지·옛 버전 종료·Host/Origin 검증 모두 `PORT` 값을 따르므로 8795로 통일됩니다.
+- **`PHOTOSHOP_PORT` 환경변수**: 다른 포트로 띄우고 싶을 때 `PHOTOSHOP_PORT=8800`처럼 지정하면 그 포트를 씁니다.
+- **CI 스모크 테스트 호환**: `.github/workflows/build-windows.yml`은 수정하지 않았습니다. GitHub Actions(`GITHUB_ACTIONS=true`)에서 빌드한 `PhotoShop.exe`는 기존 스모크 테스트 주소인 8791로 뜨고, 사용자의 Windows PC에서 실행할 때는 항상 8795로 뜹니다.
+- **서비스워커 자동 해제**: `static/index.html` 첫 스크립트에서 `navigator.serviceWorker.getRegistrations()`로 남아 있는 서비스워커 등록을 모두 해제해, 이전에 캐시된 `sw.js`가 화면·요청을 가로채지 않도록 했습니다.
+- **버전 표기·내보내기 JSON**: 화면 버전 표시와 장면 목록/제작 목록 내보내기 JSON의 `version`을 `1.6.9`로 올렸습니다.
 
 ### v1.6.8 — 실사용 4대 요청 · 제작 목록 분리 · 예능 프로그램 편집 · 누끼 보관함(내장 106종) · 보안/안정화
 - **AI 자동누끼 → 복사 → 붙여넣기**: 누끼·변환 탭에 **[📋 누끼 복사]**(내부 `state.cutClipboard` + 브라우저 클립보드 동시 저장)를 추가하고, 뉴스자막·예능자막·썸네일 탭에 **[📋 누끼 붙여넣기]** 버튼과 `Ctrl+V` 우선 분기를 넣었습니다. 누끼 클립보드가 있으면 스크린샷 스타일 복제보다 누끼 이미지 요소를 먼저 캔버스에 붙여넣습니다.

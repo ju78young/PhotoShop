@@ -275,7 +275,7 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
         self.assertIn("v1.6.7", html)
-        self.assertEqual(server.VERSION, "1.6.8")
+        self.assertEqual(server.VERSION, "1.6.9")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -537,10 +537,10 @@ class TestUpdater(unittest.TestCase):
             os.environ.pop("PHOTOSHOP_UPDATE_API_URL", None)
 
     def test_parse_netstat_pids(self):
-        text = ("  TCP    127.0.0.1:8791   0.0.0.0:0   LISTENING   1234\n"
-                "  TCP    127.0.0.1:87910  0.0.0.0:0   LISTENING   9999\n"
-                "  TCP    127.0.0.1:8791   127.0.0.1:50000  ESTABLISHED  5555\n")
-        self.assertEqual(server.parse_netstat_pids(text, 8791), [1234])
+        text = ("  TCP    127.0.0.1:8795   0.0.0.0:0   LISTENING   1234\n"
+                "  TCP    127.0.0.1:87950  0.0.0.0:0   LISTENING   9999\n"
+                "  TCP    127.0.0.1:8795   127.0.0.1:50000  ESTABLISHED  5555\n")
+        self.assertEqual(server.parse_netstat_pids(text, 8795), [1234])
 
     def test_update_and_quit_ui(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
@@ -939,7 +939,7 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.8")
+        self.assertEqual(server.VERSION, "1.6.9")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
@@ -1098,7 +1098,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.8")
+            self.assertEqual(h["version"], "1.6.9")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -2535,7 +2535,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, backupVersion: p.backupVersion, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.8")
+            self.assertEqual(r["version"], "1.6.9")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["backupVersion"], 1)
             self.assertEqual(r["n"], 3)
@@ -2838,7 +2838,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.8")
+        self.assertEqual(server.VERSION, "1.6.9")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
@@ -3454,7 +3454,7 @@ class TestV165Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.8")
+        self.assertEqual(server.VERSION, "1.6.9")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
@@ -4804,7 +4804,7 @@ class TestV166Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.8")
+        self.assertEqual(server.VERSION, "1.6.9")
         self.assertIn("### v1.6.6", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="appModal"', 'id="appModalInput"', 'id="btnScrollStop"', 'id="scrollSeqStatus"',
@@ -5890,7 +5890,7 @@ class TestV167Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.8")
+        self.assertEqual(server.VERSION, "1.6.9")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="btnShortcutTop"', 'id="btnUpdateCheckTop"', 'id="btnCgClearAll"', "⏹ 전체 비우기",
@@ -6445,7 +6445,7 @@ class TestV168StaticAndServer(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.8")
+        self.assertEqual(server.VERSION, "1.6.9")
         self.assertIn("### v1.6.8", readme)
         self.assertIn('v1.6.8', html)
         self.assertTrue((ROOT / "static" / "stickers.js").exists())
@@ -7239,3 +7239,74 @@ class TestV168Browser(unittest.TestCase):
             self.assertIn("Alt+Esc", a["title"])
             self.assertIn("Ctrl+Shift+X", a["title"])
             self.assertEqual(errs, [])
+
+
+# =====================================================================
+# v1.6.9 테스트 — 기본 포트 8795 분리 · CI 8791 호환 · 서비스워커 자동 해제
+# =====================================================================
+
+class TestV169PortAndServiceWorker(unittest.TestCase):
+    """v1.6.9 포트 분리(8795) · CI 호환(8791) · PHOTOSHOP_PORT · 서비스워커 해제."""
+
+    def _port_in_env(self, **env_over):
+        env = dict(os.environ)
+        env.pop("PHOTOSHOP_PORT", None)
+        env.pop("GITHUB_ACTIONS", None)
+        for k, v in env_over.items():
+            if v is None:
+                env.pop(k, None)
+            else:
+                env[k] = v
+        out = subprocess.run([sys.executable, "-c", "import server; print(server.PORT)"],
+                             cwd=str(ROOT), env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return int(out.stdout.strip().splitlines()[-1])
+
+    def test_default_port_8795_outside_ci(self):
+        self.assertEqual(self._port_in_env(), 8795)
+        self.assertEqual(server.DEFAULT_PORT, 8795)
+        self.assertEqual(server.CI_COMPAT_PORT, 8791)
+
+    def test_github_actions_compat_port_8791(self):
+        self.assertEqual(self._port_in_env(GITHUB_ACTIONS="true"), 8791)
+
+    def test_photoshop_port_env_override(self):
+        self.assertEqual(self._port_in_env(PHOTOSHOP_PORT="8800"), 8800)
+        self.assertEqual(self._port_in_env(PHOTOSHOP_PORT="8800", GITHUB_ACTIONS="true"), 8800)
+        self.assertEqual(self._port_in_env(PHOTOSHOP_PORT="not-a-port"), 8795)
+
+    def test_static_tokens_version_and_docs(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.9")
+        self.assertIn("### v1.6.9", readme)
+        self.assertIn("8795", readme)
+        self.assertIn('id="verNow">v1.6.9', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.9', html)
+        self.assertEqual(js.count('version:"1.6.9"'), 2)
+        # server.py: 8795 기본 · CI 8791 호환 · PHOTOSHOP_PORT
+        for token in ["DEFAULT_PORT = 8795", "CI_COMPAT_PORT = 8791", "PHOTOSHOP_PORT",
+                      'os.environ.get("GITHUB_ACTIONS") == "true"', "PORT = _resolve_port()"]:
+            self.assertIn(token, src)
+        self.assertNotIn("\nPORT = 8791", src)
+        # index.html: 남은 서비스워커 자동 해제
+        self.assertIn("navigator.serviceWorker.getRegistrations()", html)
+        self.assertIn("r.unregister()", html)
+        # 화면 스크립트에는 8791 하드코딩 없음 (요청 주소는 location.port 를 따른다)
+        self.assertNotIn(":8791", html)
+        self.assertNotIn(":8791", js)
+
+    def test_health_reports_version_169(self):
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
+                h = json.loads(r.read())
+            self.assertEqual(h["version"], "1.6.9")
+        finally:
+            srv.shutdown()
+            srv.server_close()

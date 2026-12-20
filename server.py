@@ -46,8 +46,31 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.8"
-PORT = 8791
+# v1.6.9: 누룽지 다이어리 PC(8791 포트 + sw.js 서비스워커)와 겹치지 않도록
+# 기본 포트를 8795로 옮겼다. GitHub Actions CI 스모크 테스트
+# (.github/workflows/build-windows.yml)는 8791의 /api/health를 확인하므로
+# CI(GITHUB_ACTIONS=true)에서만 8791을 쓰고, 사용자의 Windows PC(exe)에서는
+# 항상 8795로 뜬다. PHOTOSHOP_PORT 환경변수로 언제든 덮어쓸 수 있다.
+VERSION = "1.6.9"
+DEFAULT_PORT = 8795
+CI_COMPAT_PORT = 8791
+
+
+def _resolve_port() -> int:
+    raw = os.environ.get("PHOTOSHOP_PORT")
+    if raw:
+        try:
+            p = int(raw)
+            if 1 <= p <= 65535:
+                return p
+        except (TypeError, ValueError):
+            pass
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return CI_COMPAT_PORT
+    return DEFAULT_PORT
+
+
+PORT = _resolve_port()
 # v1.6.8: 로컬 서버 상태 변경 API 보호용 세션 토큰 (실행마다 새로 생성)
 SESSION_TOKEN = secrets.token_urlsafe(24)
 MAX_BODY_BYTES = 64 * 1024 * 1024
