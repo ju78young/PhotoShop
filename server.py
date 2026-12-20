@@ -51,7 +51,7 @@ from pathlib import Path
 # (.github/workflows/build-windows.yml)는 8791의 /api/health를 확인하므로
 # CI(GITHUB_ACTIONS=true)에서만 8791을 쓰고, 사용자의 Windows PC(exe)에서는
 # 항상 8795로 뜬다. PHOTOSHOP_PORT 환경변수로 언제든 덮어쓸 수 있다.
-VERSION = "1.6.10"
+VERSION = "1.6.11"
 DEFAULT_PORT = 8795
 CI_COMPAT_PORT = 8791
 
@@ -496,7 +496,7 @@ class CgOutput:
         return cmd
 
     def start(self, ffmpeg, fill, key, fmt_name="1080i59.94",
-              invert=False, shaped=True):
+              invert=False, shaped=True, label="방송송출"):
         with self.op_lock:
             self.stop()
             if fmt_name not in CG_FORMATS:
@@ -551,7 +551,7 @@ class CgOutput:
                 self.stop()
                 return False, ("덱링크 출력 시작 실패: "
                                + (reason[-1] if reason else "장치·포맷을 확인하세요"))
-            return True, f"방송송출 시작: Fill={fill} / Key={key} / {fmt_name}"
+            return True, f"{label} 시작: Fill={fill} / Key={key} / {fmt_name}"
 
     def _is_current(self, proc):
         return self.proc is proc
@@ -800,6 +800,18 @@ class CgOutput:
 
 
 CG = CgOutput()
+# v1.6.11: 로고 전용 DeckLink Fill/Key 출력 — 방송송출(CG)과 상태·프레임·프로세스가
+# 완전히 분리된 두 번째 파이프라인이다. 서로의 시작/중지/프레임에 간섭하지 않는다.
+LOGO_OUT = CgOutput()
+
+
+def logo_out_status():
+    """로고송출 상태 — logo_fill_device / logo_key_device 별칭을 함께 돌려준다."""
+    st = LOGO_OUT.status()
+    st["logo_fill_device"] = st.get("fill", "")
+    st["logo_key_device"] = st.get("key", "")
+    st["kind"] = "logo"
+    return st
 
 
 # 기본 무료 폰트 (SIL OFL). 저장소/실행 파일에 들어 있으면 그걸 쓰고,
@@ -833,7 +845,7 @@ def template_cache_dir() -> Path:
     return data_root_dir() / "templates"
 
 
-LOGO_EXTS = (".png", ".gif", ".jpg", ".jpeg", ".webp", ".webm", ".mp4", ".mov")
+LOGO_EXTS = (".png", ".gif", ".jpg", ".jpeg", ".webp", ".svg", ".webm", ".mp4", ".mov")
 LOGO_VIDEO_EXTS = (".webm", ".mp4", ".mov")
 LOGO_MAX_BYTES = 60 * 1024 * 1024
 
@@ -844,7 +856,8 @@ def logo_cache_dir() -> Path:
 
 LOGO_CHUNK_BYTES = 256 * 1024
 LOGO_MIME = {".gif": "image/gif", ".png": "image/png", ".webp": "image/webp",
-             ".webm": "video/webm", ".mp4": "video/mp4", ".mov": "video/quicktime"}
+             ".svg": "image/svg+xml", ".webm": "video/webm", ".mp4": "video/mp4",
+             ".mov": "video/quicktime"}
 
 
 def _logo_target(name: str):
@@ -852,7 +865,7 @@ def _logo_target(name: str):
     raw_name = Path(str(name or "logo.png")).name
     ext = Path(raw_name).suffix.lower()
     if ext not in LOGO_EXTS:
-        raise ValueError("PNG · GIF · JPG · WEBP · WEBM · MP4 · MOV 만 올릴 수 있습니다")
+        raise ValueError("PNG · SVG · GIF · JPG · WEBP · WEBM · MP4 · MOV 만 올릴 수 있습니다")
     is_video = ext in LOGO_VIDEO_EXTS
     limit = LOGO_MAX_BYTES if is_video else 20 * 1024 * 1024
     stem = re.sub(r"[^\w가-힣.\-()]+", "_", Path(raw_name).stem).strip(" .") or "logo"
@@ -869,6 +882,10 @@ def _validate_logo_head(ext: str, head: bytes):
         raise ValueError("JPG 파일이 아닙니다")
     if ext == ".webp" and not (head[:4] == b"RIFF" and head[8:12] == b"WEBP"):
         raise ValueError("WEBP 파일이 아닙니다")
+    if ext == ".svg":
+        s = head.decode("utf-8", "ignore").lstrip("\ufeff \t\r\n").lower()
+        if "<svg" not in s:
+            raise ValueError("SVG 파일이 아닙니다")
     if ext == ".webm" and head[:4] != b"\x1a\x45\xdf\xa3":
         raise ValueError("WEBM(EBML) 파일이 아닙니다")
     if ext in (".mp4", ".mov"):
@@ -890,7 +907,7 @@ def save_logo_image(name: str, data: bytes):
         raise ValueError("빈 파일입니다")
     if len(data) > t["limit"]:
         raise ValueError("로고 파일이 너무 큽니다 (최대 %dMB)" % (t["limit"] // (1024 * 1024)))
-    _validate_logo_head(t["ext"], data[:24])
+    _validate_logo_head(t["ext"], data[:512])
     d = logo_cache_dir()
     d.mkdir(parents=True, exist_ok=True)
     (d / t["fname"]).write_bytes(data)
@@ -910,14 +927,15 @@ def save_logo_stream(name: str, rfile, length: int):
     left = int(length)
     head = b""
     total = 0
+    head_need = 512
     try:
         with open(part, "wb") as fh:
             while left > 0:
                 chunk = rfile.read(min(LOGO_CHUNK_BYTES, left))
                 if not chunk:
                     break
-                if len(head) < 24:
-                    head = (head + chunk)[:24]
+                if len(head) < head_need:
+                    head = (head + chunk)[:head_need]
                 fh.write(chunk)
                 total += len(chunk)
                 left -= len(chunk)
@@ -3155,6 +3173,10 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception:
                 pass
             try:
+                LOGO_OUT.stop()
+            except Exception:
+                pass
+            try:
                 close_app_window_hook()
             except Exception:
                 pass
@@ -3429,6 +3451,9 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path == "/api/cg/status":
             self._send_json({"ok": True, **CG.status()})
             return
+        if self.path == "/api/logo-out/status":
+            self._send_json({"ok": True, **logo_out_status()})
+            return
         if self.path == "/api/window/status":
             self._send_json({"ok": True, "owner_alive": self.owner.owner_alive()})
             return
@@ -3485,11 +3510,13 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/webpage",
             "/api/cg/devices", "/api/cg/start", "/api/cg/stop",
             "/api/cg/clear",
+            "/api/logo-out/devices", "/api/logo-out/start", "/api/logo-out/stop",
+            "/api/logo-out/clear",
             "/api/update/check", "/api/update/apply", "/api/update/restart",
             "/api/shutdown", "/api/shortcut", "/api/fonts/add",
             "/api/ai/config", "/api/ai/test", "/api/ai/chat", "/api/ai/vision-template",
             "/api/save-config", "/api/app-settings",
-        ) and not self.path.startswith(("/api/cg/frame", "/api/save?", "/api/templates/convert",
+        ) and not self.path.startswith(("/api/cg/frame", "/api/logo-out/frame", "/api/save?", "/api/templates/convert",
                                          "/api/logo/upload")):
             self.send_error(404)
             return
@@ -3587,6 +3614,21 @@ class Handler(SimpleHTTPRequestHandler):
             frame = self.rfile.read(length) if length else b""
             ok, msg = CG.set_frame(frame, fade_ms=max(0, min(fade, 5000)))
             self._send_json({"ok": ok, "message": msg, **CG.status()},
+                            status=200 if ok else 400)
+            return
+        if self.path.startswith("/api/logo-out/frame"):
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                fade = int((qs.get("fade") or ["0"])[0])
+            except ValueError:
+                fade = 0
+            length = body_len
+            if length > 32 * 1024 * 1024:
+                self._send_json({"ok": False, "message": "프레임이 너무 큽니다 (최대 32MB)"}, status=413)
+                return
+            frame = self.rfile.read(length) if length else b""
+            ok, msg = LOGO_OUT.set_frame(frame, fade_ms=max(0, min(fade, 5000)))
+            self._send_json({"ok": ok, "message": msg, **logo_out_status()},
                             status=200 if ok else 400)
             return
         if body_len > MAX_JSON_BYTES:
@@ -3730,6 +3772,33 @@ class Handler(SimpleHTTPRequestHandler):
             elif self.path == "/api/cg/clear":
                 ok, msg = CG.clear(fade_ms=int(data.get("fade") or 0))
                 self._send_json({"ok": ok, "message": "화면을 비웠습니다 (투명)", **CG.status()})
+            return
+        if self.path.startswith("/api/logo-out/"):
+            # v1.6.11: 로고 전용 별도 파이프라인 — CG()와 상태·장치·프로세스가 완전히 독립
+            if not isinstance(data, dict):
+                data = {}
+            if self.path == "/api/logo-out/devices":
+                ffmpeg = find_ffmpeg()
+                self._send_json({"ok": True, **decklink_info(ffmpeg),
+                                 "logo_fill_device": LOGO_OUT.fill,
+                                 "logo_key_device": LOGO_OUT.key})
+            elif self.path == "/api/logo-out/start":
+                ffmpeg = find_ffmpeg()
+                fill = str(data.get("logo_fill_device") or data.get("fill") or "")
+                key = str(data.get("logo_key_device") or data.get("key") or "")
+                ok, msg = LOGO_OUT.start(
+                    ffmpeg, fill, key,
+                    str(data.get("format") or "1080i59.94"),
+                    invert=bool(data.get("invert")), shaped=bool(data.get("shaped", True)),
+                    label="로고송출")
+                self._send_json({"ok": ok, "message": msg, **logo_out_status()},
+                                status=200 if ok else 400)
+            elif self.path == "/api/logo-out/stop":
+                LOGO_OUT.stop()
+                self._send_json({"ok": True, "message": "로고송출을 껐습니다", **logo_out_status()})
+            elif self.path == "/api/logo-out/clear":
+                ok, msg = LOGO_OUT.clear(fade_ms=int(data.get("fade") or 0))
+                self._send_json({"ok": ok, "message": "로고 화면을 비웠습니다 (투명)", **logo_out_status()})
             return
         if self.path == "/api/webpage":
             url = data.get("url") if isinstance(data, dict) else ""

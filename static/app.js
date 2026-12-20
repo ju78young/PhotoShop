@@ -161,7 +161,7 @@ function clearGifCache(){for(const [k,g] of [...GIF_STATES])releaseGifState(k,g)
 function gifRefCount(src){
   if(!src)return 0;
   let n=0;
-  if(state.overlay&&state.overlay.logoSrc===src)n++;
+  for(const it of (state.logoItems||[])){if(it&&it.src===src)n++;}
   const nli=$("nLogoImg");if(nli&&nli.value===src)n++;
   for(const sc of (state.scenes||[])){if(sc&&sc.fields&&sc.fields.nLogoImg===src)n++;}
   return n;
@@ -338,7 +338,7 @@ function openPage(name){
   if(name==="news"&&typeof updateNewsLogoPreview==="function"){updateNewsLogoPreview();}
   if(name==="news"||name==="fun"||name==="scroll"){if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();}
   if(name==="settings"&&typeof renderShortcutList==="function"){renderShortcutList();updateFontInfo();}
-  if(name==="logo"&&typeof drawLogoStage==="function"){renderLogoList();loadLogoEditor();renderLogoPresets();drawLogoStage();}
+  if(name==="logo"&&typeof drawLogoStage==="function"){renderLogoList();loadLogoEditor();renderLogoPresets();drawLogoStage();if(typeof refreshLogoOutStatus==="function")refreshLogoOutStatus();if(typeof updateLogoRemoteUI==="function")updateLogoRemoteUI();}
   setTimeout(()=>{if(typeof window.repositionSplitters==="function")window.repositionSplitters();
     if(typeof fitProdStageCanvases==="function")fitProdStageCanvases();},0);
 }
@@ -2327,17 +2327,20 @@ var STYLE_FIELDS={
 };
 var ATTR_PALETTE=[["#ffffff","흰색"],["#000000","검정"],["#ffe600","노랑"],["#ffcc00","금색"],["#1f6fff","파랑"],["#0d2658","남색"],["#d92d20","빨강"],["#f26522","주황"],["#12805c","초록"],["#00b7c3","하늘"],["#ff5da2","분홍"],["#7a3fd0","보라"],["#8b98a8","회색"],["#101820","먹색"]];
 var ATTR_COLOR_TARGETS={news:["fill","line","accent"],fun:["fill","line"],thumb:["fill","line","accent"],scroll:["fill","line","accent"]};
-var SHORTCUT_DEFAULTS={standby:"Enter",take:"Space",clear:"Escape",clock:"F7",weather:"F8",logo:"F9"};
+var SHORTCUT_DEFAULTS={standby:"Enter",take:"Space",clear:"Escape",clock:"F7",weather:"F8"};
 var SHORTCUTS=Object.assign({},SHORTCUT_DEFAULTS);
 var SHORTCUT_WARNINGS=[];
-var SHORTCUT_ACTION_NAMES={standby:"스탠바이",take:"TAKE",clear:"화면 비우기",clock:"시계",weather:"날씨",logo:"로고"};
+var SHORTCUT_ACTION_NAMES={standby:"스탠바이",take:"TAKE",clear:"화면 비우기",clock:"시계",weather:"날씨"};
 /* v1.6.5: 기존 저장 단축키 마이그레이션 — 예전 기본값은 clock:F7 · logo:F8 이었다.
-   weather 가 없고 logo 가 F8 이면 새 기본값 clock:F7 · weather:F8 · logo:F9 로 옮긴다.
+   v1.6.11: F9 로고 레이어를 방송송출에서 제거 — 예전 logo 키는 버리고 날씨(F8)만 옮긴다.
    v1.6.6: 중복 단축키를 검사해 자동으로 충돌을 풀고(fixed) 경고를 남긴다. */
 try{
   const __sv=JSON.parse(localStorage.getItem("photoshop-shortcuts")||"{}");
   let __migrated=false;
-  if(__sv&&typeof __sv==="object"&&__sv.weather===undefined&&__sv.logo==="F8"){__sv.weather="F8";__sv.logo="F9";__migrated=true;}
+  if(__sv&&typeof __sv==="object"){
+    if(__sv.weather===undefined&&__sv.logo==="F8"){__sv.weather="F8";__migrated=true;}
+    if("logo" in __sv){delete __sv.logo;__migrated=true;}
+  }
   const __clean=(typeof sanitizeShortcuts==="function")?sanitizeShortcuts(__sv,SHORTCUT_DEFAULTS):{shortcuts:Object.assign({},SHORTCUT_DEFAULTS),fixed:[]};
   SHORTCUTS=Object.assign({},SHORTCUT_DEFAULTS,__clean.shortcuts);
   if(!SHORTCUTS.weather)SHORTCUTS.weather=SHORTCUT_DEFAULTS.weather;
@@ -3095,30 +3098,32 @@ function composeBroadcastSafe(scene,now){
   catch(err){state.cgLastError=String(err&&err.message||err);return null;}
 }
 /* ---------- v1.6.0 방송 오버레이: [F7] 시계 · [F8] 로고 상시 레이어 (페이지가 바뀌어도 유지) ---------- */
-state.overlay={logoImg:null,logoSrc:"",clockOffset:0,clockSource:"",tickerStart:Date.now(),rects:{clock:null,logo:null,weather:null}};
-/* v1.6.6: 🏷 로고 탭 — 멀티 로고/공지 항목 · 플레이리스트 · 프로그램별 세트 프리셋 */
+state.overlay={clockOffset:0,clockSource:"",tickerStart:Date.now(),rects:{clock:null,weather:null}};
+/* v1.6.6: 🏷️ 로고송출 탭 — 멀티 로고/공지 항목 · 플레이리스트 · 프로그램별 세트 프리셋
+   v1.6.11: 로고는 방송송출(PGM)과 완전히 분리된 별도 DeckLink Fill/Key 출력에서만 송출한다. */
 state.logoItems=(function(){const a=loadStore("photoshop-logo-items",[]);return Array.isArray(a)?a:[];})();
 state.logoSelected=state.logoItems.length?state.logoItems[0].id:null;
 state.logoPresets=(function(){const a=loadStore("photoshop-logo-presets",[]);return Array.isArray(a)?a:[];})();
 state.logoPlay={playing:false,idx:-1,startedAt:0,loop:loadStore("photoshop-logo-loop",true)!==false,mode:"all",sectionIds:null};
+state.logoMaster=loadStore("photoshop-logo-master",true)!==false;
+state.logoOut={running:false,busy:false,sending:false,dirty:true,lastError:"",fill:"",key:"",format:"1080i59.94",nextAt:0};
 function overlaySettings(){
-  return {logoOn:$("ovLogoOn").checked,logoPos:$("ovLogoPos").value,logoSize:+$("ovLogoSize").value,
-    clockOn:$("ovClockOn").checked,clockPos:$("ovClockPos").value,
+  return {clockOn:$("ovClockOn").checked,clockPos:$("ovClockPos").value,
     weatherOn:!!($("ovWeatherOn")&&$("ovWeatherOn").checked),
     weatherMode:($("ovWeatherMode")&&$("ovWeatherMode").value)||"rotate",
     weatherCity:($("ovWeatherCity")&&$("ovWeatherCity").value)||"ulsan",
     weatherPos:($("ovWeatherPos")&&$("ovWeatherPos").value)||"tl"};
 }
 function overlayRectsKey(){return "photoshop-overlay-rects";}
-function saveOverlayRects(){saveStore(overlayRectsKey(),state.overlay.rects||{clock:null,logo:null,weather:null});}
+function saveOverlayRects(){saveStore(overlayRectsKey(),state.overlay.rects||{clock:null,weather:null});}
 function clearOverlayRect(kind){
-  if(!state.overlay.rects)state.overlay.rects={clock:null,logo:null,weather:null};
+  if(!state.overlay.rects)state.overlay.rects={clock:null,weather:null};
   state.overlay.rects[kind]=null;saveOverlayRects();
 }
 function setOverlayRect(kind,r){
-  if(!state.overlay.rects)state.overlay.rects={clock:null,logo:null,weather:null};
+  if(!state.overlay.rects)state.overlay.rects={clock:null,weather:null};
   state.overlay.rects[kind]={x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.w),h:Math.round(r.h)};
-  const sel=kind==="clock"?$("ovClockPos"):kind==="weather"?$("ovWeatherPos"):$("ovLogoPos");
+  const sel=kind==="clock"?$("ovClockPos"):$("ovWeatherPos");
   if(sel&&[...sel.options].some(o=>o.value==="custom"))sel.value="custom";
   saveOverlayRects();
 }
@@ -3139,14 +3144,7 @@ function getOverlayRect(kind,W,H){
     let pos=($("ovWeatherPos")&&$("ovWeatherPos").value)||"tl";if(pos==="custom")pos="tl";
     return {x:pos.endsWith("l")?m:W-m-w,y:pos.startsWith("t")?40:H-m-h,w,h};
   }
-  const img=state.overlay.logoImg;
-  const v=(typeof isVideoSrc==="function"&&isVideoSrc(state.overlay.logoSrc))?videoState(state.overlay.logoSrc):null;
-  const g=(state.overlay.logoSrc&&!v)?gifState(state.overlay.logoSrc):null;
-  const iw=(img&&img.width)||(v&&(v.w||v.el.videoWidth))||(g&&g.w)||0, ih=(img&&img.height)||(v&&(v.h||v.el.videoHeight))||(g&&g.h)||0;
-  const w=Math.max(40,+$("ovLogoSize").value||180);
-  const h=iw&&ih?Math.max(1,Math.round(w*ih/iw)):Math.round(w*0.5);
-  let pos=$("ovLogoPos").value;if(pos==="custom")pos="tl";
-  return {x:pos.endsWith("l")?m:W-m-w,y:pos.startsWith("t")?40:H-m-h,w,h};
+  return {x:m,y:40,w:300,h:120};
 }
 function saveOverlay(){
   saveStore("photoshop-overlay",Object.assign(overlaySettings(),(typeof clockDesign==="function")?clockDesign():{},
@@ -3156,9 +3154,6 @@ function saveOverlay(){
 function loadOverlay(){
   const s=loadStore("photoshop-overlay",null);
   if(s){
-    $("ovLogoOn").checked=s.logoOn===true;
-    $("ovLogoPos").value=s.logoPos||"tl";
-    $("ovLogoSize").value=s.logoSize||180;
     $("ovClockOn").checked=!!s.clockOn;
     $("ovClockPos").value=s.clockPos||"tr";
     // v1.6.4 시계 디자인 설정 복원
@@ -3193,35 +3188,17 @@ function loadOverlay(){
     if(s.weatherRadius!=null&&$("ovWeatherRadius"))$("ovWeatherRadius").value=s.weatherRadius;
     if(typeof s.weatherBorder==="boolean"&&$("ovWeatherBorder"))$("ovWeatherBorder").checked=s.weatherBorder;
     if(s.weatherLayout&&$("ovWeatherLayout"))$("ovWeatherLayout").value=weatherLayoutMode(s.weatherLayout);
-    if(typeof s.weatherOn==="boolean"&&$("ovWeatherOn"))$("ovWeatherOn").checked=s.weatherOn;
   }else{
-    $("ovLogoOn").checked=false;$("ovClockOn").checked=false;$("ovLogoPos").value="tl";
+    $("ovClockOn").checked=false;
   }
   const r=loadStore(overlayRectsKey(),null);
   if(r&&typeof r==="object"){
-    state.overlay.rects={clock:r.clock||null,logo:r.logo||null,weather:r.weather||null};
+    state.overlay.rects={clock:r.clock||null,weather:r.weather||null};
     if(state.overlay.rects.clock)$("ovClockPos").value="custom";
-    if(state.overlay.rects.logo)$("ovLogoPos").value="custom";
     if(state.overlay.rects.weather&&$("ovWeatherPos"))$("ovWeatherPos").value="custom";
   }
-  $("ovLogoSizeVal").textContent=$("ovLogoSize").value;
-  try{const data=localStorage.getItem("photoshop-overlay-logo");if(data)setLogoImage(data,false);}catch(e){}
   syncLayerButtons();
 }
-$("ovLogoFile").addEventListener("change",e=>{
-  const f=e.target.files[0];e.target.value="";if(!f)return;
-  if(typeof isVideoFile==="function"&&isVideoFile(f))return;   // v1.6.5: 영상 로고는 업로드 API로 처리
-  const reader=new FileReader();
-  reader.onload=()=>{
-    setLogoImage(reader.result,true);
-    clearOverlayRect("logo");
-    try{
-      if(reader.result.length<2500000)localStorage.setItem("photoshop-overlay-logo",reader.result);
-      else $("ovLogoStatus").textContent="로고가 커서 이번 실행에서만 씁니다 (다음 실행 때 다시 넣어 주세요)";
-    }catch(err){}
-  };
-  reader.readAsDataURL(f);
-});
 async function syncNaverClock(announce){
   try{
     const t0=Date.now();
@@ -3242,27 +3219,21 @@ async function syncNaverClock(announce){
   drawCgPvw(true);
 }
 $("btnClockSync").addEventListener("click",()=>syncNaverClock(true));
-["ovLogoOn","ovLogoPos","ovLogoSize","ovClockOn","ovClockPos"]
+["ovClockOn","ovClockPos"]
   .forEach(id=>$(id).addEventListener("input",()=>{
-    $("ovLogoSizeVal").textContent=$("ovLogoSize").value;
     if(id==="ovClockPos"&&$("ovClockPos").value!=="custom")clearOverlayRect("clock");
-    if(id==="ovLogoPos"&&$("ovLogoPos").value!=="custom")clearOverlayRect("logo");
-    if(id==="ovLogoSize"&&$("ovLogoPos").value!=="custom")clearOverlayRect("logo");
     if(id==="ovClockOn"&&$("ovClockOn").checked&&!state.overlay.clockSource)syncNaverClock(false);
     syncLayerButtons();saveOverlay();
-    if(typeof syncLogoMasterUI==="function")syncLogoMasterUI();
-    if(typeof drawLogoStage==="function"&&$("page-logo")&&$("page-logo").classList.contains("on"))drawLogoStage();
     if(typeof updateAttrPanel==="function")updateAttrPanel();
   }));
 function syncLayerButtons(){
-  const ck=$("btnLayerClock"),lg=$("btnLayerLogo"),wt=$("btnLayerWeather");
+  const ck=$("btnLayerClock"),wt=$("btnLayerWeather");
   if(ck){const on=$("ovClockOn").checked;ck.classList.toggle("on",on);ck.setAttribute("aria-pressed",on?"true":"false");}
   if(wt){const on=!!($("ovWeatherOn")&&$("ovWeatherOn").checked);wt.classList.toggle("on",on);wt.setAttribute("aria-pressed",on?"true":"false");}
-  if(lg){const on=$("ovLogoOn").checked;lg.classList.toggle("on",on);lg.setAttribute("aria-pressed",on?"true":"false");}
   try{updateOverlayDataStatusUI();}catch(e){}
 }
 function toggleLayer(kind){
-  const box=kind==="clock"?$("ovClockOn"):kind==="weather"?$("ovWeatherOn"):$("ovLogoOn");
+  const box=kind==="clock"?$("ovClockOn"):kind==="weather"?$("ovWeatherOn"):null;
   if(!box)return;
   const on=!box.checked;box.checked=on;
   const kn=shortcutDisplay(kind);
@@ -3273,25 +3244,22 @@ function toggleLayer(kind){
     if(on&&typeof ensureWeatherLoaded==="function")ensureWeatherLoaded(false);
     if(on&&typeof weatherDesign==="function"&&$("ovWeatherFont")&&!$("ovWeatherFont").options.length)fillFontSelect("ovWeatherFont","Pretendard");
     toast(on?"["+kn+"] 날씨 레이어 ON AIR — 4초마다 전국 주요 도시 순환":"["+kn+"] 날씨 레이어 꺼짐");
-  }else{
-    if(on&&!state.overlay.logoImg&&!state.overlay.logoSrc&&!(state.logoItems&&state.logoItems.length)){$("ovLogoFile").click();toast("["+kn+"] 로고 레이어 ON — PNG·GIF·영상(WebM/MOV/MP4) 로고 파일을 고르거나 [🏷 로고] 탭에서 항목을 추가하세요");}
-    else toast(on?"["+kn+"] 로고 레이어 ON AIR — 페이지가 바뀌어도 유지됩니다":"["+kn+"] 로고 레이어 꺼짐");
   }
   syncLayerButtons();saveOverlay();
   if(typeof updateAttrPanel==="function")updateAttrPanel();
 }
 $("btnLayerClock").addEventListener("click",()=>toggleLayer("clock"));
 $("btnLayerWeather").addEventListener("click",()=>toggleLayer("weather"));
-$("btnLayerLogo").addEventListener("click",()=>toggleLayer("logo"));
-/* F7·F8은 텍스트 입력칸에 포커스가 있어도 상시 레이어 토글로 동작 (캡처 단계에서 preventDefault) */
+/* F7·F8은 텍스트 입력칸에 포커스가 있어도 상시 레이어 토글로 동작 (캡처 단계에서 preventDefault)
+   v1.6.11: F9 로고 레이어는 방송송출 탭에서 제거 — 로고는 🏷️ 로고송출 탭에서 따로 송출한다. */
 window.addEventListener("keydown",e=>{
   if(!$("page-broadcast")||!$("page-broadcast").classList.contains("on"))return;
   if(e.isComposing)return;
   // v1.6.8: Shift+Esc는 Edge/Chrome 작업 관리자 단축키와 겹치므로 Alt+Esc · Ctrl+Shift+X(아래 캡처 핸들러)로 변경
   if(typeof matchShortcut!=="function")return;
-  const isClock=matchShortcut(e,"clock"),isWeather=matchShortcut(e,"weather"),isLogo=matchShortcut(e,"logo");
-  if(!isClock&&!isWeather&&!isLogo)return;
-  const k=isClock?"clock":isWeather?"weather":"logo";
+  const isClock=matchShortcut(e,"clock"),isWeather=matchShortcut(e,"weather");
+  if(!isClock&&!isWeather)return;
+  const k=isClock?"clock":"weather";
   const tag=(e.target.tagName||"").toLowerCase();
   const editable=["input","textarea","select"].includes(tag)||e.target.isContentEditable;
   const isFn=/^F\d{1,2}$/.test(SHORTCUTS[k]||"");
@@ -3321,13 +3289,9 @@ setInterval(()=>{
   const s=overlaySettings();
   const pg=state.cgRunning?pgmScene():null;
   const sceneGif=sc=>!!(sc&&sc.fields&&isGifSrc(sc.fields.nLogoImg));
-  const logoGif=s.logoOn&&(isGifSrc(state.overlay.logoSrc)||(state.overlay.logoImg&&/^data:image\/gif/i.test(String(state.overlay.logoImg.src||"").slice(0,60)))
-    ||((state.logoItems||[]).some(it=>it&&it.on&&it.src&&isGifSrc(it.src))));
-  const logoVid=s.logoOn&&(typeof isVideoSrc==="function"&&isVideoSrc(state.overlay.logoSrc)
-    ||((state.logoItems||[]).some(it=>it&&it.on&&it.src&&isVideoSrc(it.src))));
   const wOn=!!(s.weatherOn||($("ovWeatherOn")&&$("ovWeatherOn").checked));
   const animated=sc=>!!sc&&(sc.type==="scroll"||sceneGif(sc)||(typeof isVideoSrc==="function"&&sc.fields&&isVideoSrc(sc.fields.nLogoImg)));
-  const anyAnimated=logoGif||logoVid||s.clockOn||wOn||animated(pg);
+  const anyAnimated=s.clockOn||wOn||animated(pg);
   // 1) 보이는 방송송출 화면의 PVW/PGM 미리보기만 그린다
   if(!hidden&&isPageOn("broadcast")){
     const pv=pvwScene();
@@ -3344,12 +3308,15 @@ setInterval(()=>{
         .finally(()=>{state.cgSending=false;});
     }
   }
+  // 3) v1.6.11: 로고송출은 완전 별도 파이프라인 — 실행 중이면 로고 전용 프레임을 /api/logo-out/frame 으로 보낸다
+  if(state.logoOut.running&&!state.logoOut.sending&&typeof logoOutTick==="function"){
+    try{logoOutTick();}catch(err){state.logoOut.lastError=String(err&&err.message||err);}
+  }
 },50);
 
 /* ---------- 가운데 PVW / PGM 모니터 (송출 중심) · 선택·드래그 ---------- */
 function getSelName(scene){
   if(state.sel==="clock")return "시계 레이어";
-  if(state.sel==="logo")return "로고 레이어";
   if(state.sel==="weather")return "날씨 레이어";
   if(!scene)return "선택 없음";
   const d=SCENE_DEFS[scene.type];
@@ -3359,10 +3326,6 @@ function getSelBBox(scene){
   if(state.sel==="clock"){
     if(!$("ovClockOn").checked)return null;
     const r=getOverlayRect("clock",1920,1080);return {x:r.x,y:r.y,w:r.w,h:r.h};
-  }
-  if(state.sel==="logo"){
-    if(!$("ovLogoOn").checked||!(state.overlay.logoImg||state.overlay.logoSrc))return null;
-    const r=getOverlayRect("logo",1920,1080);return {x:r.x,y:r.y,w:r.w,h:r.h};
   }
   if(state.sel==="weather"){
     if(!$("ovWeatherOn")||!$("ovWeatherOn").checked)return null;
@@ -3465,7 +3428,7 @@ function drawCgPvw(light){
 /* PVW · PGM 모니터에서 직접 드래그: 자막 요소 · 시계 · 로고 위치 이동 / 모서리 핸들로 크기 조절
    v1.6.4: 방송송출 PVW 와 PGM 두 작업창 모두에서 요소를 선택·이동·크기 조절하고 즉시 동기화한다. */
 function focusFromPvw(){
-  if(state.sel==="clock"||state.sel==="logo"||state.sel==="weather")return false;
+  if(state.sel==="clock"||state.sel==="weather")return false;
   const ok=focusQuickMain();
   if(ok)toast("급한 수정 입력칸으로 이동했습니다 — 바로 타이핑해 고치세요");
   return ok;
@@ -3479,11 +3442,9 @@ function attachCgPointer(cv,role){
   function targetScene(){return isPvw?state.scenes[state.cgPreview]:pgmScene();}
   function hitOverlay(p){
     const ck=$("ovClockOn").checked?getOverlayRect("clock",1920,1080):null;
-    const lg=($("ovLogoOn").checked&&(state.overlay.logoImg||state.overlay.logoSrc))?getOverlayRect("logo",1920,1080):null;
     const wm=($("ovWeatherOn")&&$("ovWeatherOn").checked)?getOverlayRect("weather",1920,1080):null;
     if(ck&&p.x>=ck.x&&p.x<=ck.x+ck.w&&p.y>=ck.y&&p.y<=ck.y+ck.h)return "clock";
     if(wm&&p.x>=wm.x&&p.x<=wm.x+wm.w&&p.y>=wm.y&&p.y<=wm.y+wm.h)return "weather";
-    if(lg&&p.x>=lg.x&&p.x<=lg.x+lg.w&&p.y>=lg.y&&p.y<=lg.y+lg.h)return "logo";
     return null;
   }
   function refreshFromCanvas(){
@@ -3727,7 +3688,7 @@ function attachCgPointer(cv,role){
   cv.addEventListener("dblclick",e=>{
     if(!$("page-broadcast").classList.contains("on"))return;
     if(!isPvw)return;
-    if(state.sel==="clock"||state.sel==="logo"||state.sel==="weather")return;
+    if(state.sel==="clock"||state.sel==="weather")return;
     e.preventDefault();
     if(typeof openInlineFromCanvas==="function"&&openInlineFromCanvas(cv,"cgpvw",e))return;
     focusFromPvw();
@@ -3905,7 +3866,8 @@ $("btnCgClear").addEventListener("click",async()=>{
   if(typeof scrollSeqReset==="function")scrollSeqReset();
   renderScenes();drawCgPvw();if(d)cgStatusText(d);toast("화면을 비웠습니다 (투명)");
 });
-/* v1.6.7: [⏹ 전체 비우기] — 자막 + F7 시계 + F8 날씨 + F9 로고 + 스크롤을 한 번에 끄고 투명(검은) 화면 */
+/* v1.6.7: [⏹ 전체 비우기] — 이 탭(방송송출)의 자막 + F7 시계 + F8 날씨 + 스크롤을 한 번에 끄고 투명(검은) 화면
+   v1.6.11: 로고송출은 별도 파이프라인이라 이 비우기가 건드리지 않는다 (🏷️ 로고송출 탭에서 따로 끈다). */
 async function clearAllOutput(){
   /* v1.6.8: 버튼/Alt+Esc/Ctrl+Shift+X를 누르면 화면·레이어를 즉시 끄고 DeckLink 송출에도 비우기 신호를 보낸다 */
   const fade=+$("cgFade").value;
@@ -3913,21 +3875,17 @@ async function clearAllOutput(){
   const clearReq=cgPost("/api/cg/clear",{fade}).then(d=>{if(d)cgStatusText(d);return d;}).catch(err=>{state.cgLastError=String(err&&err.message||err);return null;});
   state.cgPgm=-1;state.cgPgmId=null;state.cgPgmHeld=null;state.cgPgmLast=null;
   if(typeof scrollSeqReset==="function")scrollSeqReset();
-  for(const id of ["ovClockOn","ovWeatherOn","ovLogoOn"]){
+  for(const id of ["ovClockOn","ovWeatherOn"]){
     const cb=$(id);if(cb&&cb.checked){cb.checked=false;}
   }
-  if(state.logoPlay){state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;}
   try{syncLayerButtons();}catch(e){}
-  try{if(typeof syncLogoMasterUI==="function")syncLogoMasterUI();}catch(e){}
   try{saveOverlay();}catch(e){}
   try{updateOverlayDataStatusUI();}catch(e){}
-  try{if(typeof renderLogoList==="function")renderLogoList();}catch(e){}
-  try{if(typeof drawLogoStage==="function"&&isPageOn("logo"))drawLogoStage();}catch(e){}
   renderScenes();drawCgPvw();
-  toast("⏹ 전체 비우기 — 자막·시계·날씨·로고·스크롤을 모두 끄고 화면을 비웠습니다 (Alt+Esc · Ctrl+Shift+X)");
+  toast("⏹ 전체 비우기 — 자막·시계·날씨·스크롤을 모두 끄고 화면을 비웠습니다 (Alt+Esc · Ctrl+Shift+X)");
   let d=null;
   try{d=await clearReq;pushed=!!d;}catch(e){}
-  return {ok:true,pushed,clock:false,weather:false,logo:false,scroll:"idle",pgm:null};
+  return {ok:true,pushed,clock:false,weather:false,scroll:"idle",pgm:null};
 }
 $("btnCgClearAll").addEventListener("click",()=>{clearAllOutput();});
 /* 자막송출 키: ↑↓ 선택 · 엔터 = 스탠바이만 · 스페이스바 = TAKE 송출
@@ -4003,7 +3961,6 @@ renderCgScenes();
 function attrMode(){
   if(state.sel==="clock")return "clock";
   if(state.sel==="weather")return "weather";
-  if(state.sel==="logo")return "logo";
   const scene=state.scenes[state.cgCursor||0];
   return scene?scene.type:"none";
 }
@@ -4071,11 +4028,11 @@ function updateAttrPanel(){
   }
   ["attrX","attrY","attrScale","attrW","attrH","attrSize","attrStrokeW","attrFill","attrLine","attrSpacing","attrAlign","attrFont","attrPickColor"].forEach(id=>{const el=$(id);if(el)el.disabled=false;});
   if(reset)reset.disabled=false;
-  if(mode==="clock"||mode==="logo"||mode==="weather"){
+  if(mode==="clock"||mode==="weather"){
     const r=getOverlayRect(state.sel,1920,1080);
     setAttrVal("attrX",Math.round(r.x));setAttrVal("attrY",Math.round(r.y));
     setAttrVal("attrW",Math.round(r.w));setAttrVal("attrH",Math.round(r.h));
-    if(hint)hint.textContent=(mode==="clock"?"["+shortcutDisplay("clock")+"] 시계":mode==="weather"?"["+shortcutDisplay("weather")+"] 날씨":"["+shortcutDisplay("logo")+"] 로고")+" — PVW에서 끌어 이동, 모서리를 끌어 크기 조절";
+    if(hint)hint.textContent=(mode==="clock"?"["+shortcutDisplay("clock")+"] 시계":"["+shortcutDisplay("weather")+"] 날씨")+" — PVW에서 끌어 이동, 모서리를 끌어 크기 조절";
     updateAttrColorPicker(mode,{});
     return;
   }
@@ -4147,7 +4104,7 @@ function bindAttrInputs(){
     el.addEventListener("input",()=>{
       const i=idx(),scene=state.scenes[i];
       const v=parseFloat(el.value);if(!isFinite(v))return;
-      if(state.sel==="clock"||state.sel==="logo"||state.sel==="weather"){
+      if(state.sel==="clock"||state.sel==="weather"){
         const cur=getOverlayRect(state.sel,1920,1080);
         const nr={x:cur.x,y:cur.y,w:cur.w,h:cur.h};
         if(id==="attrX")nr.x=v;else if(id==="attrY")nr.y=v;
@@ -4178,7 +4135,7 @@ function bindAttrInputs(){
     const b=$(id);if(!b)return;
     b.addEventListener("click",()=>{
       const mode=attrMode(),i=idx(),scene=state.scenes[i];
-      if(state.sel==="clock"||state.sel==="logo"||state.sel==="weather"){toast("자막을 먼저 선택하세요");return;}
+      if(state.sel==="clock"||state.sel==="weather"){toast("자막을 먼저 선택하세요");return;}
       const T=STYLE_FIELDS[mode];if(!T||!scene)return;
       const fld=T[key];if(!fld)return;
       const cur=!!(scene.fields&&scene.fields[fld]);
@@ -4207,9 +4164,9 @@ function bindAttrInputs(){
   });
   const resetBtn=$("btnAttrReset");
   if(resetBtn)resetBtn.addEventListener("click",()=>{
-    if(state.sel==="clock"||state.sel==="logo"||state.sel==="weather"){
+    if(state.sel==="clock"||state.sel==="weather"){
       clearOverlayRect(state.sel);
-      if(state.sel==="clock")$("ovClockPos").value="tr";else if(state.sel==="weather"){if($("ovWeatherPos"))$("ovWeatherPos").value="tl";}else $("ovLogoPos").value="tr";
+      if(state.sel==="clock")$("ovClockPos").value="tr";else if($("ovWeatherPos"))$("ovWeatherPos").value="tl";
       saveOverlay();updateAttrPanel();toast("기본 위치로 되돌렸습니다");
     }else{
       const i=idx(),scene=state.scenes[i];if(!scene)return;
@@ -4562,7 +4519,7 @@ function sceneListFileName(){
 }
 function saveSceneListFile(){
   const shapes=(typeof customShapesList==="function"?customShapesList():[]);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.10",savedAt:new Date().toISOString(),
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.11",savedAt:new Date().toISOString(),
     scenes:state.scenes,customShapes:shapes,customShapesVersion:(typeof CUSTOM_SHAPES_BACKUP_VERSION==="number"?CUSTOM_SHAPES_BACKUP_VERSION:1)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),sceneListFileName());
   toast("💾 페이지 목록 "+state.scenes.length+"장을 저장했습니다 (뉴스·예능·스크롤·변환 · 프리셋 "+shapes.length+"개 · backupVersion 1)");
@@ -4818,7 +4775,7 @@ function bindListIO(){
 }
 
 /* ---------- v1.6.2 단축키 설정 · ⚙ 설정 탭 ---------- */
-const SHORTCUT_INFO=[["standby","스탠바이 (PVW로 올리기)"],["take","TAKE (PGM 송출)"],["clear","화면 비우기"],["clock","시계 레이어 토글"],["weather","날씨 레이어 토글"],["logo","로고(PNG/GIF/영상) 레이어 토글"]];
+const SHORTCUT_INFO=[["standby","스탠바이 (PVW로 올리기)"],["take","TAKE (PGM 송출)"],["clear","화면 비우기"],["clock","시계 레이어 토글"],["weather","날씨 레이어 토글"]];
 function normalizeKey(e){
   if(!e)return "";
   if(e.code==="Space"||e.key===" ")return "Space";
@@ -4830,13 +4787,12 @@ function matchShortcut(e,action){const a=SHORTCUTS[action];if(!a)return false;re
 function saveShortcuts(){try{localStorage.setItem("photoshop-shortcuts",JSON.stringify(SHORTCUTS));}catch(e){}}
 function updateShortcutLabels(){
   const set=(id,t)=>{const el=$(id);if(el)el.textContent=t;};
-  for(const k of ["clock","weather","logo","standby","take","clear"]){set("kbd"+k[0].toUpperCase()+k.slice(1),shortcutDisplay(k));set("kg"+k[0].toUpperCase()+k.slice(1),shortcutDisplay(k));}
-  set("tagClock",shortcutDisplay("clock"));set("tagWeather",shortcutDisplay("weather"));set("tagLogo",shortcutDisplay("logo"));
+  for(const k of ["clock","weather","standby","take","clear"]){set("kbd"+k[0].toUpperCase()+k.slice(1),shortcutDisplay(k));set("kg"+k[0].toUpperCase()+k.slice(1),shortcutDisplay(k));}
+  set("tagClock",shortcutDisplay("clock"));set("tagWeather",shortcutDisplay("weather"));
   const qh=$("quickHint");if(qh)qh.textContent=shortcutDisplay("standby")+" = 스탠바이 · "+shortcutDisplay("take")+" = TAKE";
   const lh=$("lpHint");if(lh)lh.textContent="장면 플레이리스트 · ↑↓ 선택 · "+shortcutDisplay("standby")+" = 스탠바이만 · "+shortcutDisplay("take")+" = TAKE";
-  const bc=$("btnLayerClock"),bl=$("btnLayerLogo"),bt=$("btnCgTake"),bs=$("btnCgStandby"),bclr=$("btnCgClear");
+  const bc=$("btnLayerClock"),bt=$("btnCgTake"),bs=$("btnCgStandby"),bclr=$("btnCgClear");
   if(bc)bc.title=shortcutDisplay("clock")+" — 방송사 시계 상시 레이어 (페이지가 바뀌어도 유지)";
-  if(bl)bl.title=shortcutDisplay("logo")+" — PNG/GIF/영상 로고 상시 레이어 (페이지가 바뀌어도 유지)";
   const bw=$("btnLayerWeather");if(bw)bw.title=shortcutDisplay("weather")+" — 전국 현재 날씨 상시 레이어 (페이지가 바뀌어도 유지)";
   if(bt)bt.title=shortcutDisplay("take")+" — 스탠바이 장면을 PGM으로 송출";
   if(bs)bs.title=shortcutDisplay("standby")+" — 선택 장면을 PVW 스탠바이로";
@@ -5815,51 +5771,8 @@ function drawBitmapOrImage(ctx,src,x,y,w,h){
   if(g.img&&g.img.complete&&g.img.naturalWidth>0){ctx.drawImage(g.img,x,y,w,h);return true;}
   return false;
 }
-function setLogoImage(src,announce){
-  const prevLogo=state.overlay.logoSrc;
-  state.overlay.logoSrc=src||"";
-  if(prevLogo&&prevLogo!==state.overlay.logoSrc){
-    releaseGifIfUnused(prevLogo);
-    if(VIDEO_STATES.has(prevLogo)){try{VIDEO_STATES.get(prevLogo).el.pause();}catch(e){}VIDEO_STATES.delete(prevLogo);}
-  }
-  const stEl=$("ovLogoStatus");
-  if(src&&isVideoSrc(src)){
-    state.overlay.logoImg=null;
-    const v=videoState(src);
-    if(stEl)stEl.textContent="영상 로고 — 무한 루프 재생 중 (WebM/MOV/MP4)";
-    if(v&&v.el){
-      const upd=()=>{if(state.overlay.logoSrc!==src)return;
-        if(stEl)stEl.textContent="영상 로고 — 무한 루프 재생 중 ("+(v.w||v.el.videoWidth)+"×"+(v.h||v.el.videoHeight)+")";
-        drawCgPvw(true);};
-      v.el.addEventListener("loadeddata",upd);setTimeout(upd,300);
-    }
-    drawCgPvw(true);
-    if(announce)toast("영상 로고를 넣었습니다 — 첫 프레임부터 muted loop 무한 재생됩니다");
-    return;
-  }
-  if(src)gifState(src);
-  const img=new Image();
-  img.onload=()=>{state.overlay.logoImg=img;
-    if(stEl)stEl.textContent="로고 준비 완료 ("+img.width+"×"+img.height+")"+(isGifSrc(src)?" · GIF 움짤 계속 재생":"");
-    drawCgPvw(true);};
-  img.onerror=()=>{if(stEl)stEl.textContent="로고를 열지 못했습니다 (파일 손상·오프라인 확인)";updateOverlayDataStatusUI();};
-  img.src=src;
-  if(announce)toast("로고를 넣었습니다"+(isGifSrc(src)?" — GIF가 PVW·PGM·송출에서 계속 재생됩니다":""));
-}
-$("ovLogoFile").addEventListener("change",async e=>{
-  const f=e.target.files[0];e.target.value="";if(!f)return;
-  if(!isVideoFile(f))return;           // 정지·GIF 이미지는 기존(dataURL) 처리
-  try{
-    toast("영상 로고 올리는 중… "+f.name);
-    const buf=await f.arrayBuffer();
-    const r=await fetch("/api/logo/upload?name="+encodeURIComponent(f.name),
-      {method:"POST",headers:{"Content-Type":"application/octet-stream"},body:buf});
-    const d=await r.json();
-    if(!d.ok)throw new Error(d.message||"올리지 못했습니다");
-    setLogoImage(d.url,true);
-    clearOverlayRect("logo");
-  }catch(err){toast("영상 로고 올리기 실패: "+err.message);}
-});
+/* v1.6.11: 방송송출(PGM)의 단일 로고 오버레이는 제거 — 로고는 🏷️ 로고송출 탭의
+   로고 아이템(state.logoItems)과 별도 DeckLink Fill/Key 출력(LOGO_OUT)이 맡는다. */
 
 /* ---------- 6) 시계(F7) 레이아웃 배치 옵션 · 요일 ---------- */
 function clockDesign(){
@@ -6027,13 +5940,7 @@ function updateOverlayDataStatusUI(now){
     ck.textContent=!on?"시계: 꺼짐":(src==="naver"?"시계: 네이버 시간 연동":("시계: PC 시간 기준"+(state.overlay.clockSyncFailed?" (오프라인)":"")));
     ck.dataset.state=!on?"off":(src==="naver"?"ok":"stale");
   }
-  const lg=$("logoDataChip");
-  if(lg){
-    const on=!!($("ovLogoOn")&&$("ovLogoOn").checked),items=state.logoItems||[],hasItems=items.length>0,has=hasItems||!!(state.overlay.logoSrc||state.overlay.logoImg);
-    const onCount=items.filter(it=>it&&it.on).length;
-    lg.textContent=!on?"로고: 꺼짐":(hasItems?(state.logoPlay.playing?"로고: 플레이리스트 재생 중":"로고: "+items.length+"개 중 "+onCount+"개 ON"):(has?"로고: 준비됨":"로고: 파일 없음"));
-    lg.dataset.state=!on?"off":(has?"ok":"stale");
-  }
+  if(typeof updateLogoRemoteUI==="function")updateLogoRemoteUI();
 }
 async function fetchWeather(force,announce){
   if(state.weather.loading)return state.weather;
@@ -6211,6 +6118,7 @@ function logoPlaylistTick(now){
 function logoActiveList(now){
   const items=state.logoItems||[];
   if(!items.length)return [];
+  if(state.logoMaster===false)return [];
   if(state.logoPlay.playing){
     if(+state.logoPlay.startedAt<=0)state.logoPlay.startedAt=now==null?Date.now():now;
     const st=logoPlaylistState(now);
@@ -6229,12 +6137,15 @@ function drawLogoItemAt(x,it){
 }
 function drawLogoItems(x,W,H,now){
   const items=state.logoItems||[];
-  if(!items.length)return false;
+  if(!items.length||state.logoMaster===false)return false;
   const t=now==null?Date.now():now;
   for(const it of logoActiveList(t))drawLogoItemAt(x,it);
   return true;
 }
-function syncLogoMasterUI(){const mo=$("logoMasterOn");if(mo&&$("ovLogoOn"))mo.checked=!!$("ovLogoOn").checked;}
+function syncLogoMasterUI(){const mo=$("logoMasterOn");if(mo)mo.checked=state.logoMaster!==false;}
+function ensureLogoMasterOn(){
+  if(state.logoMaster===false){state.logoMaster=true;saveStore("photoshop-logo-master",true);syncLogoMasterUI();}
+}
 function logoAspectFromSrc(src,cb){
   if(!src)return;
   let done=false;const fin=a=>{if(done)return;if(a&&isFinite(a)&&a>0.05&&a<20){done=true;cb(a);}};
@@ -6285,6 +6196,256 @@ function addQuickNoticeBanner(){
   addLogoItem(data,"화면해설방송 공지",{x:48,y:840,w:620,h:122,duration:5});
   toast("화면해설방송 공지 배너를 추가했습니다 — 기본 표시 시간 5초");
 }
+/* ---------- v1.6.11: 사전 테스트용 기본 로고 4종 + 화면해설방송 제작 고지 (투명 PNG) ---------- */
+function drawUbcBadge(x,bx,by,bw,bh){
+  const r=Math.min(Math.max(8,bh*0.22),42);
+  const g=x.createLinearGradient(bx,by,bx,by+bh);g.addColorStop(0,"#1f7ae0");g.addColorStop(1,"#0a3f91");
+  x.fillStyle=g;rr(x,bx,by,bw,bh,r);x.fill();
+  x.strokeStyle="rgba(255,255,255,.92)";x.lineWidth=Math.max(2,bh*0.035);rr(x,bx+3,by+3,bw-6,bh-6,Math.max(4,r-3));x.stroke();
+  x.fillStyle="#ffffff";x.font=`900 ${Math.round(bh*0.56)}px ${fontFamily("Pretendard")}`;x.textAlign="center";x.textBaseline="middle";
+  x.fillText("UBC",bx+bw/2,by+bh/2+bh*0.03);
+}
+function drawSbsWordmark(x,bx,by,bw,bh){
+  const fs=Math.round(bh*0.82);
+  x.font=`900 ${fs}px ${fontFamily("Pretendard")}`;x.textBaseline="middle";x.textAlign="left";
+  const tw=x.measureText("SBS").width,sc=Math.min(1,(bw-bh*0.42)/Math.max(1,tw));
+  x.save();x.translate(bx,by+bh/2+bh*0.03);x.scale(sc,sc);
+  x.fillStyle="#143c8c";x.fillText("SBS",0,0);
+  x.fillStyle="#e11d2e";x.beginPath();x.arc(tw+bh*0.16,0,Math.max(6,bh*0.11),0,Math.PI*2);x.fill();
+  x.restore();
+}
+function drawLivePill(x,bx,by,bw,bh){
+  x.fillStyle="#d81e2c";rr(x,bx,by,bw,bh,Math.min(20,bh*0.3));x.fill();
+  x.fillStyle="#ffffff";x.beginPath();x.arc(bx+bh*0.46,by+bh/2,bh*0.12,0,Math.PI*2);x.fill();
+  x.font=`900 ${Math.round(bh*0.5)}px ${fontFamily("Pretendard")}`;x.textAlign="left";x.textBaseline="middle";
+  x.fillText("LIVE",bx+bh*0.76,by+bh/2+bh*0.03);
+}
+function logoPresetUbc(){return makeLogoDataUrl(520,220,(x,w,h)=>drawUbcBadge(x,6,6,w-12,h-12));}
+function logoPresetUbcSbs(){return makeLogoDataUrl(520,420,(x,w,h)=>{drawUbcBadge(x,6,6,w-12,194);drawSbsWordmark(x,70,232,w-140,164);});}
+function logoPresetUbcLive(){return makeLogoDataUrl(520,400,(x,w,h)=>{drawUbcBadge(x,6,6,w-12,210);drawLivePill(x,110,254,300,104);});}
+function logoPresetUbcSbsLive(){return makeLogoDataUrl(760,380,(x,w,h)=>{drawUbcBadge(x,6,6,352,166);drawSbsWordmark(x,386,26,360,150);drawLivePill(x,150,228,460,120);});}
+function logoPresetHdNotice(){
+  return makeLogoDataUrl(900,210,(x,w,h)=>{
+    x.fillStyle="rgba(9,22,44,.92)";rr(x,2,2,w-4,h-4,16);x.fill();
+    x.strokeStyle="#8fd0ff";x.lineWidth=5;rr(x,4,4,w-8,h-8,15);x.stroke();
+    x.fillStyle="#ffe27a";x.font=`900 56px ${fontFamily("Pretendard")}`;x.textAlign="left";x.textBaseline="middle";
+    x.fillText("화면해설방송 제작 고지",40,72);
+    x.fillStyle="#ffffff";x.font=`800 36px ${fontFamily("Pretendard")}`;
+    x.fillText("이 프로그램은 화면해설방송으로 제작되었습니다",40,146);
+  });
+}
+const DEFAULT_LOGO_PRESETS=[
+  {key:"ubc",name:"UBC",w:260,h:110,x:48,y:40,duration:0,make:logoPresetUbc},
+  {key:"ubcsbs",name:"UBC SBS",w:230,h:186,x:48,y:165,duration:0,make:logoPresetUbcSbs},
+  {key:"ubclive",name:"UBC + LIVE",w:230,h:177,x:48,y:366,duration:0,make:logoPresetUbcLive},
+  {key:"ubcsbslive",name:"UBC SBS + LIVE",w:320,h:160,x:48,y:558,duration:0,make:logoPresetUbcSbsLive},
+  {key:"hdnotice",name:"화면해설방송 제작 고지",w:760,h:178,x:48,y:745,duration:5,make:logoPresetHdNotice},
+];
+function addDefaultLogoPreset(key,quiet){
+  const p=DEFAULT_LOGO_PRESETS.find(v=>v.key===key);
+  if(!p)return null;
+  const it=addLogoItem(p.make(),p.name,{x:p.x,y:p.y,w:p.w,h:p.h,duration:p.duration});
+  if(!quiet)toast("⭐ 기본 로고 '"+p.name+"'을(를) 추가했습니다 — 로고송출 탭에서 크기·위치를 조절하세요");
+  return it;
+}
+function addAllDefaultLogos(){
+  let n=0;
+  for(const p of DEFAULT_LOGO_PRESETS){
+    if((state.logoItems||[]).some(it=>it&&it.name===p.name))continue;
+    addDefaultLogoPreset(p.key,true);n++;
+  }
+  ensureLogoMasterOn();
+  toast(n?("⭐ 기본 로고 "+n+"종을 한 번에 추가했습니다"):"기본 로고 5종이 이미 모두 있습니다");
+  return n;
+}
+/* ---------- v1.6.11: 로고 전용 DeckLink Fill/Key 별도 송출 파이프라인 (방송송출 CG와 완전 독립) ---------- */
+const LOGO_OUT_KEY="photoshop-logo-out";
+function logoOutSaveSettings(){
+  const v=id=>{const e=$(id);return e?(e.type==="checkbox"?!!e.checked:e.value):undefined;};
+  const o={fill:v("logoOutFill")||"",key:v("logoOutKey")||"",format:v("logoOutFormat")||"1080i59.94",shaped:v("logoOutShaped")||"shaped",invert:!!v("logoOutInvert")};
+  state.logoOut.fill=o.fill;state.logoOut.key=o.key;state.logoOut.format=o.format;
+  saveStore(LOGO_OUT_KEY,o);
+}
+(function loadLogoOutSettings(){
+  const s=loadStore(LOGO_OUT_KEY,null);if(!s)return;
+  if($("logoOutFill"))$("logoOutFill").value=s.fill||"";
+  if($("logoOutKey"))$("logoOutKey").value=s.key||"";
+  if(s.format&&$("logoOutFormat"))$("logoOutFormat").value=s.format;
+  if(s.shaped&&$("logoOutShaped"))$("logoOutShaped").value=s.shaped;
+  if($("logoOutInvert"))$("logoOutInvert").checked=!!s.invert;
+  state.logoOut.fill=s.fill||"";state.logoOut.key=s.key||"";state.logoOut.format=s.format||"1080i59.94";
+})();
+function logoOutStatusText(d){
+  if(!d)return;
+  const was=state.logoOut.running;
+  state.logoOut.running=!!d.running;
+  const err=String(d.last_error||d.error||"").trim();
+  if(err)state.logoOut.lastError=err;
+  if(d.running)state.logoOut.lastError="";
+  if(d.fill!=null&&d.fill)state.logoOut.fill=d.fill;
+  if(d.key!=null&&d.key)state.logoOut.key=d.key;
+  const chip=$("logoOutChip");
+  if(chip){chip.textContent=d.running?"로고송출: ● ON AIR":"로고송출: 꺼짐";chip.dataset.state=d.running?"on":"off";}
+  const st=$("logoOutStatus");
+  if(st)st.textContent=d.running?("● 로고송출 ON AIR · Fill="+(d.fill||d.logo_fill_device||state.logoOut.fill||"")+" / Key="+(d.key||d.logo_key_device||state.logoOut.key||"")+" / "+(d.format||state.logoOut.format||"")+" · "+(d.frames!=null?d.frames+"프레임":"")+(err?" · 경고: "+err:"")):("로고송출: 꺼짐"+(err?" · "+err:"")+" · 방송송출과 별도 장치(DeckLink 4출력 기준 3·4번 포트)로 내보냅니다.");
+  if(was&&!d.running&&err){try{toast("로고송출이 중단되었습니다 — "+err);}catch(e){}}
+  updateLogoRemoteUI();
+  drawLogoOutputPreviews();
+}
+async function refreshLogoOutStatus(){try{logoOutStatusText(await (await fetch("/api/logo-out/status")).json());}catch(e){}}
+function logoOutCurrentSlot(now){
+  const items=state.logoItems||[];
+  const list=logoActiveList(now==null?Date.now():now);
+  if(!list.length)return null;
+  const it=list[0];
+  const i=items.findIndex(x=>x&&x.id===it.id);
+  return i>=0?{i,it,count:list.length}:null;
+}
+function updateLogoRemoteUI(){
+  const items=state.logoItems||[];
+  const running=!!state.logoOut.running;
+  const chip=$("logoDataChip");
+  if(chip){chip.textContent=running?"로고송출: ● ON AIR":"로고송출: 꺼짐";chip.dataset.state=running?"on":"off";}
+  const cur=logoOutCurrentSlot();
+  const nowEl=$("logoRemoteNow");
+  if(nowEl){
+    if(!items.length)nowEl.textContent="현재 슬롯: 없음";
+    else if(state.logoMaster===false)nowEl.textContent="현재 슬롯: 로고 표시 OFF";
+    else if(cur)nowEl.textContent="현재 "+(cur.i+1)+"번 "+(cur.it.name||"로고")+(cur.count>1?" 외 "+(cur.count-1)+"개":"");
+    else nowEl.textContent="현재 슬롯: 없음";
+  }
+  const rs=$("logoRemoteStatus");
+  if(rs)rs.textContent=running?("● ON AIR · Fill="+(state.logoOut.fill||"—")+" / Key="+(state.logoOut.key||"—")):"별도 DeckLink Fill/Key · 꺼짐";
+  for(const [id,dis] of [["btnRemoteLogoOutStart",running],["btnRemoteLogoOutStop",!running],["btnLogoOutStart",running],["btnLogoOutStop",!running]]){
+    const b=$(id);if(b)b.disabled=dis;
+  }
+  const lamp=$("logoPgmLamp");if(lamp){lamp.textContent=running?"ON AIR":"OFF";lamp.classList.toggle("live",running);}
+}
+function composeLogoOutput(now){
+  const c=mkCanvas(1920,1080),x=c.getContext("2d");
+  const t=now==null?Date.now():now;
+  if(state.logoMaster!==false)drawLogoItems(x,1920,1080,t);
+  return c;
+}
+async function sendLogoFrame(canvas,fade){
+  const full=mkCanvas(1920,1080),x=full.getContext("2d",{willReadFrequently:true});
+  x.drawImage(canvas,0,0,1920,1080);
+  const img=x.getImageData(0,0,1920,1080);
+  const r=await fetch("/api/logo-out/frame?fade="+(fade||0),{method:"POST",
+    headers:{"Content-Type":"application/octet-stream"},body:img.data.buffer});
+  return r.json();
+}
+async function logoOutPush(fade){
+  if(!state.logoOut.running||state.logoOut.sending)return null;
+  state.logoOut.sending=true;
+  try{
+    const d=await sendLogoFrame(composeLogoOutput(),fade||0);
+    state.logoOut.dirty=false;
+    if(d&&d.ok)logoOutStatusText(d);
+    return d;
+  }catch(err){state.logoOut.lastError=String(err&&err.message||err);return null;}
+  finally{state.logoOut.sending=false;}
+}
+function logoOutAnimated(){
+  if(state.logoPlay.playing)return true;
+  const items=logoActiveList(Date.now());
+  return items.some(it=>it&&it.src&&(isGifSrc(it.src)||(typeof isVideoSrc==="function"&&isVideoSrc(it.src))));
+}
+function logoOutTick(){
+  if(!state.logoOut.running||state.logoOut.sending)return;
+  if(!state.logoOut.dirty&&!logoOutAnimated())return;
+  logoOutPush(0);
+}
+function logoOutSync(){
+  state.logoOut.dirty=true;
+  updateLogoRemoteUI();
+  if(state.logoOut.running&&!state.logoOut.sending)logoOutPush(0);
+}
+function drawLogoOutputPreviews(now){
+  const t=now==null?Date.now():now;
+  const items=state.logoItems||[];
+  const pv=$("cvLogoPvw");
+  if(pv){
+    if(pv.width!==1920)pv.width=1920;if(pv.height!==1080)pv.height=1080;
+    const x=pv.getContext("2d");drawStudioBg(x);
+    const sel=logoSelected();
+    if(sel&&sel.src&&state.logoMaster!==false)drawLogoItemAt(x,sel);
+    drawSafeAreaGuide(x,1920,1080);
+    const nm=$("logoPvwName");
+    if(nm)nm.textContent=sel?((items.indexOf(sel)+1)+"번 "+(sel.name||"로고")+(state.logoMaster===false?" · 표시 OFF":"")):"선택 슬롯 없음";
+  }
+  const pg=$("cvLogoPgm");
+  if(pg){
+    if(pg.width!==1920)pg.width=1920;if(pg.height!==1080)pg.height=1080;
+    const x=pg.getContext("2d");drawStudioBg(x);
+    const list=(state.logoMaster!==false)?logoActiveList(t):[];
+    for(const it of list)drawLogoItemAt(x,it);
+    drawSafeAreaGuide(x,1920,1080);
+    const nm=$("logoPgmName");
+    if(nm){
+      if(!list.length)nm.textContent=state.logoMaster===false?"로고 표시 OFF":"송출 로고 없음";
+      else nm.textContent=list.map(it=>{const i=items.indexOf(it);return (i>=0?(i+1)+"번 ":"")+(it.name||"로고");}).join(" · ");
+    }
+  }
+  const lamp=$("logoPgmLamp");if(lamp){lamp.textContent=state.logoOut.running?"ON AIR":"OFF";lamp.classList.toggle("live",!!state.logoOut.running);}
+}
+async function logoOutStart(){
+  if(state.logoOut.busy)return false;
+  logoOutSaveSettings();
+  state.logoOut.busy=true;
+  try{
+    const st=$("logoOutStatus");if(st)st.textContent="로고송출 켜는 중…";
+    const fill=($("logoOutFill")||{}).value?$("logoOutFill").value.trim():"";
+    const key=($("logoOutKey")||{}).value?$("logoOutKey").value.trim():"";
+    const d=await cgPost("/api/logo-out/start",{fill,key,logo_fill_device:fill,logo_key_device:key,
+      format:($("logoOutFormat")||{}).value||"1080i59.94",
+      shaped:($("logoOutShaped")||{}).value!=="straight",invert:!!($("logoOutInvert")||{}).checked});
+    logoOutStatusText(d);
+    toast((d&&d.message)||(d&&d.ok?"로고송출을 켰습니다":"로고송출을 켜지 못했습니다"));
+    if(d&&d.ok){ensureLogoMasterOn();state.logoOut.dirty=true;await logoOutPush(0);renderLogoList();}
+    return !!(d&&d.ok);
+  }catch(err){toast("로고송출 시작 실패: "+err.message);return false;}
+  finally{state.logoOut.busy=false;}
+}
+async function logoOutStop(){
+  try{const d=await cgPost("/api/logo-out/stop",{});logoOutStatusText(d);toast("로고송출을 껐습니다");return true;}
+  catch(err){toast("로고송출 끄기 실패: "+err.message);return false;}
+}
+async function logoOutClear(){
+  try{const d=await cgPost("/api/logo-out/clear",{fade:0});logoOutStatusText(d);toast("로고 화면을 비웠습니다 (투명)");return true;}
+  catch(err){toast("로고 화면 비우기 실패: "+err.message);return false;}
+}
+async function logoOutDevices(){
+  const st=$("logoOutStatus");if(st)st.textContent="덱링크 장치 찾는 중…";
+  try{
+    const d=await cgPost("/api/logo-out/devices",{});
+    const list=$("logoOutDeviceList");if(list){list.innerHTML="";(d.devices||[]).forEach(name=>{const o=document.createElement("option");o.value=name;list.appendChild(o);});}
+    if(d.devices&&d.devices.length){
+      if($("logoOutFill")&&!$("logoOutFill").value)$("logoOutFill").value=d.devices[2]||d.devices[0];
+      if($("logoOutKey")&&!$("logoOutKey").value)$("logoOutKey").value=d.devices[3]||d.devices[1]||d.devices[0];
+      logoOutSaveSettings();
+      if(st)st.textContent="장치 "+d.devices.length+"개 찾음: "+d.devices.join(", ");
+      toast("로고송출 장치 "+d.devices.length+"개를 찾았습니다");
+    }else if(st)st.textContent=d.note||"장치를 찾지 못했습니다";
+  }catch(err){if(st)st.textContent="장치 찾기 실패: "+err.message;}
+}
+function logoTakePvw(){
+  const it=logoSelected();
+  if(!it){toast("먼저 로고 목록에서 송출할 슬롯(PVW)을 고르세요");return false;}
+  return logoShowSlot(it.id);
+}
+function logoRemoteStep(dir){
+  const items=state.logoItems||[];
+  if(!items.length){toast("🏷️ 로고송출 탭에서 로고를 먼저 추가하세요");return;}
+  const cur=logoOutCurrentSlot();
+  let i=cur?cur.i:items.findIndex(it=>it&&it.id===state.logoSelected);
+  if(i<0)i=0;
+  i=(i+dir+items.length)%items.length;
+  state.logoSelected=items[i].id;
+  logoShowSlot(items[i].id);
+  try{const qs=$("ovLogoQuickSlot");if(qs)qs.value=items[i].id;}catch(e){}
+  renderLogoList();loadLogoEditor();
+}
 async function logoUploadFiles(files){
   for(const f of files){
     try{
@@ -6299,11 +6460,8 @@ async function logoUploadFiles(files){
 }
 function logoRedrawAll(){
   if($("page-logo")&&$("page-logo").classList.contains("on"))drawLogoStage();
+  try{logoOutSync();}catch(e){}
   try{drawCgPvw(true);}catch(e){}
-  if(state.cgRunning&&!state.cgBusy&&typeof pgmScene==="function"){
-    const pg=pgmScene();
-    if(pg){try{sendCgFrame(composeBroadcast(pg),0).then(cgStatusText).catch(()=>{});}catch(err){state.cgLastError=String(err&&err.message||err);}}
-  }
 }
 function drawLogoStage(){
   const cv=$("cvLogo");if(!cv)return;
@@ -6337,6 +6495,7 @@ function drawLogoStage(){
       st.textContent=modeTag+(p?((p.pos+1)+"/"+p.total):"")+(cur?" · "+(cur.name||"로고"):"")+" ("+((p&&p.dur>0)?Math.max(0,Math.ceil(p.dur-p.elapsed/1000))+"초 남음":(state.logoPlay.mode==="section"&&p&&p.hold?"유지":"계속"))+")";
     }else st.textContent="플레이리스트: 정지 · 체크 "+items.filter(i=>i&&i.on).length+"개 동시 표시";
   }
+  try{drawLogoOutputPreviews(t);}catch(e){}
 }
 function renderLogoList(){
   const box=$("logoItemList");if(!box)return;
@@ -6344,7 +6503,7 @@ function renderLogoList(){
   const items=state.logoItems||[];
   if($("logoCount"))$("logoCount").textContent=items.length+"개";
   if(!items.length){
-    const e=document.createElement("div");e.className="logo-empty";e.textContent="위에서 PNG·GIF·영상 로고를 추가하거나 [＋ LIVE 배지]·[＋ 공지 배너]·[＋ 빈 페이지]를 눌러 보세요.";box.appendChild(e);
+    const e=document.createElement("div");e.className="logo-empty";e.textContent="위 기본 로고·파일 임포트로 추가하거나 [＋ LIVE 배지]·[＋ 공지 배너]·[＋ 빈 페이지]를 눌러 보세요.";box.appendChild(e);
   }else{
     const ps=logoPlaylistState(Date.now());
     items.forEach((it,i)=>{
@@ -6374,7 +6533,7 @@ function renderLogoQuickSelects(){
     const prev=sel.value;
     sel.innerHTML="";
     if(!items.length){
-      const o=document.createElement("option");o.value="";o.textContent="슬롯 없음 — 🏷 로고 탭에서 추가";sel.appendChild(o);return;
+      const o=document.createElement("option");o.value="";o.textContent="슬롯 없음 — 🏷️ 로고송출 탭에서 추가";sel.appendChild(o);return;
     }
     items.forEach((it,i)=>{
       const o=document.createElement("option");o.value=it.id;
@@ -6430,7 +6589,7 @@ function logoSectionStart(startId){
   const sectionIds=[start.id];if(items[i+1])sectionIds.push(items[i+1].id);
   state.logoPlay.playing=true;state.logoPlay.mode="section";state.logoPlay.sectionIds=sectionIds;
   state.logoPlay.idx=i;state.logoPlay.startedAt=Date.now();
-  if($("ovLogoOn")&&!$("ovLogoOn").checked){$("ovLogoOn").checked=true;$("ovLogoOn").dispatchEvent(new Event("input"));}
+  ensureLogoMasterOn();
   logoRedrawAll();renderLogoList();
   const next=items[i+1],dur=+start.duration||0;
   toast("▶ 선택 구간 실행 — "+(i+1)+"번 "+(start.name||"슬롯")+" ("+(dur>0?dur+"초 후 자동 전환":"계속")+")"+(next?" → "+(i+2)+"번 "+(next.name||"슬롯")+" 유지":" 유지"));
@@ -6442,8 +6601,9 @@ function logoShowSlot(slotId){
   if(i<0){toast("먼저 로고·공지·빈 페이지 슬롯을 추가하세요");return false;}
   state.logoPlay.playing=true;state.logoPlay.mode="section";state.logoPlay.sectionIds=[slotId];
   state.logoPlay.idx=i;state.logoPlay.startedAt=Date.now();
-  if($("ovLogoOn")&&!$("ovLogoOn").checked){$("ovLogoOn").checked=true;$("ovLogoOn").dispatchEvent(new Event("input"));}
+  ensureLogoMasterOn();
   logoRedrawAll();renderLogoList();
+  try{if($("ovLogoQuickSlot")&&state.logoItems.some(x=>x&&x.id===slotId)){renderLogoQuickSelects();$("ovLogoQuickSlot").value=slotId;}}catch(e){}
   toast("로고 슬롯 전환 — "+(i+1)+"번 "+(items[i].name||"슬롯")+" 유지");
   return true;
 }
@@ -6516,7 +6676,7 @@ function logoPlayStart(){
   const seq=logoPlaySeq();
   if(!seq.length){toast("먼저 표시할 로고를 추가하고 체크하세요");return;}
   state.logoPlay.playing=true;state.logoPlay.idx=seq[0].i;state.logoPlay.startedAt=Date.now();
-  if($("ovLogoOn")&&!$("ovLogoOn").checked){$("ovLogoOn").checked=true;$("ovLogoOn").dispatchEvent(new Event("input"));}
+  ensureLogoMasterOn();
   logoRedrawAll();renderLogoList();toast("▶ 로고 플레이리스트 시작 — "+seq.length+"개 항목 자동 순환");
 }
 function logoPlayStop(){state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;logoRedrawAll();renderLogoList();toast("■ 로고 플레이리스트 정지");}
@@ -6526,7 +6686,7 @@ function logoPlayNext(){
   const inSection=state.logoPlay.mode==="section";
   if(inSection)pos=Math.min(pos+1,seq.length-1);else pos=(pos+1)%seq.length;
   state.logoPlay.idx=seq[pos].i;state.logoPlay.startedAt=Date.now();
-  if(!state.logoPlay.playing){state.logoPlay.playing=true;if($("ovLogoOn")&&!$("ovLogoOn").checked){$("ovLogoOn").checked=true;$("ovLogoOn").dispatchEvent(new Event("input"));}}
+  if(!state.logoPlay.playing){state.logoPlay.playing=true;ensureLogoMasterOn();}
   logoRedrawAll();renderLogoList();toast("⏭ 다음: "+(seq[pos].it.name||"로고"));
 }
 function attachLogoCanvas(){
@@ -6564,7 +6724,7 @@ function attachLogoCanvas(){
       const nw=Math.max(20,Math.min(1920,p.x-(+it.x||0)));
       it.w=Math.round(nw);it.h=Math.max(10,Math.round(nw*asp));
     }
-    logoItemsSave();loadLogoEditor();drawLogoStage();
+    logoItemsSave();state.logoOut.dirty=true;loadLogoEditor();drawLogoStage();
     try{drawCgPvw(true);}catch(err){}
     e.preventDefault();
   }
@@ -6572,6 +6732,7 @@ function attachLogoCanvas(){
     if(!drag)return;const d=drag;drag=null;cv.style.cursor="grab";
     if(d.mode==="move")toast("로고 위치를 저장했습니다 ("+(d.it.name||"로고")+")");
     else toast("로고 크기를 저장했습니다 ("+(d.it.name||"로고")+")");
+    try{logoOutSync();}catch(e){}
   }
   window.addEventListener("pointermove",logoMove);
   window.addEventListener("pointerup",logoUp);window.addEventListener("pointercancel",logoUp);
@@ -6580,7 +6741,7 @@ function attachLogoCanvas(){
     e.preventDefault();
     const dir=e.deltaY<0?1:-1;
     hit.alpha=Math.max(0,Math.min(1,(hit.alpha==null?1:+hit.alpha)+dir*0.05));
-    state.logoSelected=hit.id;logoItemsSave();renderLogoList();loadLogoEditor();drawLogoStage();try{drawCgPvw(true);}catch(err){}
+    state.logoSelected=hit.id;logoItemsSave();state.logoOut.dirty=true;renderLogoList();loadLogoEditor();drawLogoStage();try{drawCgPvw(true);}catch(err){}
     toast("투명도 "+Math.round(hit.alpha*100)+"% — "+(hit.name||"로고"));
   },{passive:false});
 }
@@ -6591,10 +6752,30 @@ function wireLogoUI(){
   if(!state.logoItems.some(it=>it.id===state.logoSelected))state.logoSelected=state.logoItems.length?state.logoItems[0].id:null;
   if(!$("logoAddFile")||$("logoAddFile").dataset.lgWired)return;
   $("logoAddFile").dataset.lgWired="1";
-  $("logoAddFile").addEventListener("change",async e=>{const files=[...e.target.files||[]];e.target.value="";if(files.length)await logoUploadFiles(files);});
+  if($("logoAddFile"))$("logoAddFile").addEventListener("change",async e=>{const files=[...e.target.files||[]];e.target.value="";if(files.length)await logoUploadFiles(files);});
   if($("btnLogoAddLive"))$("btnLogoAddLive").addEventListener("click",addQuickLiveBadge);
   if($("btnLogoAddNotice"))$("btnLogoAddNotice").addEventListener("click",addQuickNoticeBanner);
   if($("btnLogoAddBlank"))$("btnLogoAddBlank").addEventListener("click",addBlankLogoPage);
+  /* v1.6.11: 사전 테스트 기본 로고 4종 + 화면해설방송 제작 고지 */
+  if($("btnLogoPresetUbc"))$("btnLogoPresetUbc").addEventListener("click",()=>addDefaultLogoPreset("ubc"));
+  if($("btnLogoPresetUbcSbs"))$("btnLogoPresetUbcSbs").addEventListener("click",()=>addDefaultLogoPreset("ubcsbs"));
+  if($("btnLogoPresetUbcLive"))$("btnLogoPresetUbcLive").addEventListener("click",()=>addDefaultLogoPreset("ubclive"));
+  if($("btnLogoPresetUbcSbsLive"))$("btnLogoPresetUbcSbsLive").addEventListener("click",()=>addDefaultLogoPreset("ubcsbslive"));
+  if($("btnLogoPresetHdNotice"))$("btnLogoPresetHdNotice").addEventListener("click",()=>addDefaultLogoPreset("hdnotice"));
+  if($("btnLogoPresetAll"))$("btnLogoPresetAll").addEventListener("click",addAllDefaultLogos);
+  /* v1.6.11: 로고 전용 DeckLink Fill/Key 별도 송출 제어 */
+  if($("btnLogoOutStart"))$("btnLogoOutStart").addEventListener("click",()=>logoOutStart());
+  if($("btnLogoOutStop"))$("btnLogoOutStop").addEventListener("click",()=>logoOutStop());
+  if($("btnLogoOutClear"))$("btnLogoOutClear").addEventListener("click",()=>logoOutClear());
+  if($("btnLogoOutDevices"))$("btnLogoOutDevices").addEventListener("click",logoOutDevices);
+  if($("btnLogoTake"))$("btnLogoTake").addEventListener("click",logoTakePvw);
+  ["logoOutFill","logoOutKey","logoOutFormat","logoOutShaped","logoOutInvert"].forEach(id=>{const el=$(id);if(el)el.addEventListener("input",()=>{logoOutSaveSettings();updateLogoRemoteUI();});});
+  /* 방송송출 탭 로고송출 미니 리모컨 (v1.6.11 — 제어만 여기서, 파이프라인은 별개) */
+  if($("btnRemoteLogoOutStart"))$("btnRemoteLogoOutStart").addEventListener("click",()=>logoOutStart());
+  if($("btnRemoteLogoOutStop"))$("btnRemoteLogoOutStop").addEventListener("click",()=>logoOutStop());
+  if($("btnRemoteOpenLogo"))$("btnRemoteOpenLogo").addEventListener("click",()=>openPage("logo"));
+  if($("btnRemoteLogoPrev"))$("btnRemoteLogoPrev").addEventListener("click",()=>logoRemoteStep(-1));
+  if($("btnRemoteLogoNext"))$("btnRemoteLogoNext").addEventListener("click",()=>logoRemoteStep(1));
   if($("logoSectionStart"))$("logoSectionStart").addEventListener("change",()=>renderLogoQuickSelects());
   const runSection=()=>logoSectionStart(($("logoSectionStart")||{}).value);
   if($("btnLogoSectionRun"))$("btnLogoSectionRun").addEventListener("click",runSection);
@@ -6603,7 +6784,7 @@ function wireLogoUI(){
   if($("btnOvLogoQuickSection"))$("btnOvLogoQuickSection").addEventListener("click",()=>logoSectionStart(($("ovLogoQuickSlot")||{}).value));
   if($("btnOvLogoQuickPlaylist"))$("btnOvLogoQuickPlaylist").addEventListener("click",()=>logoPlayStart());
   if($("ovLogoQuickSlot"))$("ovLogoQuickSlot").addEventListener("change",()=>{});
-  if($("logoMasterOn"))$("logoMasterOn").addEventListener("change",()=>{if($("ovLogoOn")){$("ovLogoOn").checked=$("logoMasterOn").checked;$("ovLogoOn").dispatchEvent(new Event("input"));}});
+  if($("logoMasterOn"))$("logoMasterOn").addEventListener("change",()=>{state.logoMaster=!!$("logoMasterOn").checked;saveStore("photoshop-logo-master",state.logoMaster);logoRedrawAll();renderLogoList();toast(state.logoMaster?"로고 표시 ON — 로고송출 출력에 포함됩니다":"로고 표시 OFF — 로고송출 출력이 투명으로 비워집니다");});
   const upd=(save)=>{const it=logoSelected();if(!it)return;logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();};
   const bind=(id,fn,evt)=>{const el=$(id);if(!el)return;el.addEventListener(evt||"input",()=>{const it=logoSelected();if(!it)return;fn(it,el);upd();});};
   bind("lgName",(it,el)=>{it.name=el.value;});
@@ -6625,28 +6806,26 @@ function wireLogoUI(){
   if($("btnLogoSavePreset"))$("btnLogoSavePreset").addEventListener("click",saveLogoPreset);
   attachLogoCanvas();
   syncLogoMasterUI();renderLogoList();loadLogoEditor();renderLogoPresets();drawLogoStage();
+  updateLogoRemoteUI();
+  try{refreshLogoOutStatus();}catch(e){}
   state.logoItems.forEach(it=>{if(it&&it.src)logoAspectFromSrc(it.src,()=>{if($("page-logo")&&$("page-logo").classList.contains("on"))drawLogoStage();try{drawCgPvw(true);}catch(e){}});});
 }
 setInterval(()=>{
-  if(!state.logoPlay.playing)return;
-  const ch=logoPlaylistTick(Date.now());
-  if(ch){logoRedrawAll();renderLogoList();}
-  if($("page-logo")&&$("page-logo").classList.contains("on"))drawLogoStage();
+  const logoPageOn=$("page-logo")&&$("page-logo").classList.contains("on");
+  if(state.logoPlay.playing){
+    const ch=logoPlaylistTick(Date.now());
+    if(ch){logoRedrawAll();renderLogoList();}
+  }
+  if(logoPageOn){if(state.logoPlay.playing||logoOutAnimated())drawLogoStage();else drawLogoOutputPreviews();}
 },250);
+setInterval(()=>{if($("page-logo")&&$("page-logo").classList.contains("on"))refreshLogoOutStatus();else if(typeof updateLogoRemoteUI==="function")updateLogoRemoteUI();},3000);
 
-/* ---------- 8) 방송 오버레이 합성 (로고·시계·날씨) ---------- */
+/* ---------- 8) 방송 오버레이 합성 (시계·날씨) — v1.6.11: 로고는 방송송출 PGM에서 제외
+   로고는 🏷️ 로고송출 탭의 별도 DeckLink Fill/Key(LOGO_OUT)로만 나간다(이중 합성 없음). ---------- */
 function drawBroadcastOverlay(x,W,H,now){
   const s=overlaySettings();
   now=now||Date.now();
   x.save();
-  // v1.6.6: 로고 탭에 항목이 있으면 멀티 로고/플레이리스트를 먼저 그린다 (F9 로고 ON일 때)
-  let logoHandled=false;
-  if(s.logoOn&&typeof drawLogoItems==="function")logoHandled=drawLogoItems(x,W,H,now);
-  if(s.logoOn&&!logoHandled&&(state.overlay.logoSrc||state.overlay.logoImg)){
-    const r=getOverlayRect("logo",W,H);
-    if(!(state.overlay.logoSrc&&drawBitmapOrImage(x,state.overlay.logoSrc,r.x,r.y,r.w,r.h))&&state.overlay.logoImg)
-      x.drawImage(state.overlay.logoImg,r.x,r.y,r.w,r.h);
-  }
   if(s.clockOn)drawClockBox(x,getOverlayRect("clock",W,H),now);
   if(s.weatherOn)drawWeatherBox(x,getOverlayRect("weather",W,H),now);
   x.restore();
@@ -9477,7 +9656,7 @@ function workListFileName(kind){
 }
 function saveWorkListFile(kind){
   const list=workListOf(kind);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.10",
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.11",
     savedAt:new Date().toISOString(),scenes:deepCloneV168(list)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),workListFileName(kind));
   toast("💾 "+kindLabelV168(kind)+" 제작 목록 "+list.length+"장을 저장했습니다 — 방송송출 탭 [📂 목록 불러오기]로도 그대로 불러올 수 있습니다");
@@ -10218,21 +10397,17 @@ async function clearAllOutput(){
   const clearReq=cgPost("/api/cg/clear",{fade}).then(d=>{if(d)cgStatusText(d);return d;}).catch(err=>{state.cgLastError=String(err&&err.message||err);return null;});
   state.cgPgm=-1;state.cgPgmId=null;state.cgPgmHeld=null;state.cgPgmLast=null;
   if(typeof scrollSeqReset==="function")scrollSeqReset();
-  for(const id of ["ovClockOn","ovWeatherOn","ovLogoOn"]){
+  for(const id of ["ovClockOn","ovWeatherOn"]){
     const cb=$(id);if(cb&&cb.checked){cb.checked=false;}
   }
-  if(state.logoPlay){state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;}
   try{syncLayerButtons();}catch(e){}
-  try{if(typeof syncLogoMasterUI==="function")syncLogoMasterUI();}catch(e){}
   try{saveOverlay();}catch(e){}
   try{updateOverlayDataStatusUI();}catch(e){}
-  try{if(typeof renderLogoList==="function")renderLogoList();}catch(e){}
-  try{if(typeof drawLogoStage==="function"&&isPageOn("logo"))drawLogoStage();}catch(e){}
   renderScenes();drawCgPvw();
-  toast("⏹ 전체 비우기 — 자막·시계·날씨·로고·스크롤을 모두 끄고 화면을 비웠습니다"+(autoWasOn?" · 자동 넘김도 꺼짐":"")+" (Alt+Esc · Ctrl+Shift+X)");
+  toast("⏹ 전체 비우기 — 자막·시계·날씨·스크롤을 모두 끄고 화면을 비웠습니다"+(autoWasOn?" · 자동 넘김도 꺼짐":"")+" (Alt+Esc · Ctrl+Shift+X)");
   let d=null;
   try{d=await clearReq;pushed=!!d;}catch(e){}
-  return {ok:true,pushed,clock:false,weather:false,logo:false,scroll:"idle",pgm:null,autoOff:true};
+  return {ok:true,pushed,clock:false,weather:false,scroll:"idle",pgm:null,autoOff:true};
 }
 /* Alt+Esc · Ctrl+Shift+X = 전체 비우기 (Shift+Esc는 Edge/Chrome 작업 관리자 단축키라 구형 별칭만 유지) */
 window.addEventListener("keydown",e=>{

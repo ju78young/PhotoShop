@@ -2277,12 +2277,75 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
 #bottomScroll label{font-size:11px;margin:0 0 2px}
 /* 방송송출 탭 전용: 툴바·모니터 간격 */
 .layout.tornado{gap:6px!important}
+
+/* =========================================================================
+   v1.6.11 — 🏷️ 로고송출 탭(로고 전용 DeckLink Fill/Key) · 방송송출 미니 리모컨
+   · 방송송출 파이프라인은 자막·시계·날씨·스크롤만, 로고는 로고송출 탭의
+     독립된 DeckLink Fill/Key 출력으로 완전히 분리한다.
+   ========================================================================= */
+.logo-preset-box{margin:2px 0 5px;padding:5px 6px;border:1px solid #2c3a4b;border-radius:8px;background:#101823}
+.logo-preset-box .ts-sub2{margin:0 0 4px;font-size:11px!important;color:#8fd0ff!important}
+.logo-default-btns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+.logo-default-btns button{font:inherit;font-size:11px;font-weight:900;min-height:27px;padding:2px 5px;border-radius:6px;border:1px solid #3f6fb8;background:#1b2a44;color:#dcecff;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logo-default-btns button:hover{border-color:#3ec6ff;background:#22385c}
+.logo-default-btns #btnLogoPresetAll{grid-column:1/-1;border-color:#ffb340;background:#3a2c10;color:#ffe0a3}
+.logo-file-label{display:block;font-size:11px;font-weight:800;color:#9fb0c4;margin:0 0 2px}
+#page-logo .logo-add-row{display:flex;flex-direction:column;gap:2px;margin:3px 0 3px}
+#page-logo .logo-add-row input[type=file]{min-height:30px;height:30px;font-size:10.5px}
+#bottomLogo{padding:7px 9px!important;overflow:hidden!important}
+.logo-bottom-grid{display:grid;grid-template-columns:1fr 1.45fr .95fr;gap:9px;height:100%;min-height:0}
+.logo-bottom-grid>section{min-width:0;min-height:0;border:1px solid #394450;border-radius:10px;background:#141b24;padding:7px 9px;overflow:hidden;display:flex;flex-direction:column;gap:4px}
+.logo-bottom-grid h3{margin:0;font-size:13px!important;color:#e6eef8;display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.25}
+.logo-out-fields{display:grid;grid-template-columns:1fr 1fr;gap:4px 6px;align-items:end}
+.logo-out-fields label{display:flex;flex-direction:column;gap:2px;font-size:10.5px;font-weight:800;color:#9fb0c4;margin:0}
+.logo-out-fields label.chk{flex-direction:row;align-items:center;gap:4px;color:#dfe8f3;font-size:11.5px}
+.logo-out-fields input[type=text],.logo-out-fields select{background:#10161d;color:#fff;border:1.5px solid #3b4757;border-radius:6px;padding:4px 6px;font:inherit;font-size:11.5px;min-width:0;width:100%}
+.logo-out-fields .act{font-size:11px;min-height:28px;padding:2px 6px}
+.logo-out-actions{gap:5px;flex-wrap:wrap;align-items:center;margin-top:2px}
+.logo-out-actions .act{font-size:11.5px;font-weight:900;min-height:30px;padding:2px 9px;border-radius:7px}
+#btnLogoOutStart{border-color:#2f9e63;background:#155b37;color:#d9ffe9}
+#btnLogoOutStart:hover{background:#1b7447}
+#btnLogoOutStop{border-color:#8c4a44}
+#logoOutStatus{font-size:10.5px;color:#9fb0c4;line-height:1.3;margin:0}
+.logo-monitors-panel{padding:6px 7px!important;gap:5px!important}
+.logo-monitors-panel .logo-mon-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;min-height:0;flex:1 1 auto}
+.logo-mon-box{display:flex;flex-direction:column;gap:3px;min-width:0;min-height:0}
+.logo-mon-box .bar{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:900;color:#cfe2fa;white-space:nowrap;overflow:hidden}
+.logo-mon-box .bar .hint{margin-left:auto;font-size:10px;color:#8fd0ff;overflow:hidden;text-overflow:ellipsis}
+canvas.logo-mon{width:100%;height:auto;aspect-ratio:16/9;background:#000;border-radius:6px;border:1px solid #2a3340;object-fit:contain;min-height:0;flex:0 1 auto;margin:2px auto}
+.logo-pgmon canvas.logo-mon{border-color:#ff6b5a}
+.logo-mon-box .act{font-size:11px;font-weight:900;min-height:26px;padding:2px 8px}
+.onair-lamp{display:inline-block;min-width:34px;text-align:center;font-size:9.5px;font-weight:900;border-radius:4px;padding:1px 5px;background:#2a3340;color:#8b99ab}
+.onair-lamp.live{background:#b3261e;color:#fff;box-shadow:0 0 8px rgba(255,80,60,.5)}
+.logo-play-panel{overflow-y:auto!important}
+.logo-play-panel .logo-play-btns{gap:4px}
+.logo-play-panel .logo-play-btns .act{font-size:11.5px;min-height:30px;padding:2px 8px}
+.logo-play-panel label{font-size:10.5px;font-weight:800;color:var(--muted);margin:2px 0 0}
+.logo-play-panel input[type=text]{background:#10161d;color:#fff;border:1.5px solid #3b4757;border-radius:6px;padding:4px 6px;font:inherit;font-size:11.5px;flex:1 1 auto;min-width:0}
+.logo-play-panel .logo-preset-list{max-height:110px}
+body[data-monitor="qhd"] .logo-bottom-grid{gap:12px}
+body[data-monitor="uhd"] .logo-bottom-grid{gap:16px}
+/* 방송송출 탭 로고송출 미니 리모컨 (v1.6.11 — 파이프라인 분리, 제어만 여기서) */
+.logo-remote-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.logo-remote-title{font-size:11.5px;font-weight:900;color:#e6eef8}
+.logo-remote-now-row{align-items:center;gap:6px}
+.logo-remote-now{font-size:11px;font-weight:900;color:#ffe0a3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.logo-remote-out-row .act,.logo-remote-step-row .act,.logo-remote-quickbtns .act{font-size:11px;font-weight:900;min-height:28px;padding:2px 7px;border-radius:6px}
+#btnRemoteLogoOutStart{border-color:#2f9e63;background:#155b37;color:#d9ffe9}
+#btnRemoteLogoOutStop{border-color:#8c4a44}
+#btnRemoteOpenLogo{border-color:#3f6fb8}
+.logo-remote-step-row{align-items:center;gap:4px;flex-wrap:wrap}
+.logo-remote-slot-row{align-items:center;gap:4px;flex-wrap:nowrap}
+.logo-remote-slot-row .insel{display:flex;align-items:center;gap:4px;flex:1 1 auto;min-width:0;font-size:10.5px;font-weight:800;color:#9fb0c4}
+.logo-remote-slot-row select{flex:1 1 auto;min-width:0;background:#10161d;color:#fff;border:1.5px solid #3b4757;border-radius:6px;padding:3px 5px;font:inherit;font-size:11px;height:26px}
+.logo-remote-quickbtns{gap:4px;flex-wrap:wrap}
+#bcastLogoRemote .hint{font-size:10px;line-height:1.3;margin:0;white-space:normal;overflow:visible;text-overflow:clip}
 </style>
 </head>
 <body class="bcast-mode">
 <header>
   <div class="logo">Live<b>CG</b> Studio</div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.10</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.11</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
@@ -2297,11 +2360,11 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
 </div>
 <nav id="tabs">
   <button data-page="broadcast" class="on">📡 방송송출</button>
+  <button data-page="logo">🏷️ 로고송출</button>
   <button data-page="cut">✂ 누끼 · 변환</button>
   <button data-page="news">📰 뉴스자막</button>
   <button data-page="fun">🎉 예능자막</button>
   <button data-page="scroll">↔ 스크롤</button>
-  <button data-page="logo">🏷 로고</button>
   <button data-page="thumb">🎞 썸네일</button>
   <button data-page="settings">⚙ 설정</button>
 </nav>
@@ -2850,19 +2913,31 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
  </div>
 </section>
 
-<!-- ============ 🏷 로고 (v1.6.6: 멀티 로고·공지 레이어 + 플레이리스트 + 세트 프리셋) ============ -->
+<!-- ============ 🏷️ 로고송출 (v1.6.11: 로고 전용 DeckLink Fill/Key 별도 송출 — 방송송출과 완전 분리) ============ -->
 <section class="page" id="page-logo">
  <div class="layout prod3 prod-detail3" id="logoLayout">
   <aside class="panel plist-panel" id="logoLeft">
-    <div class="pl-head"><h3>🏷 로고 · 공지 목록 <span class="val" id="logoCount">0개</span></h3></div>
+    <div class="pl-head"><h3>🏷️ 로고송출 목록 <span class="val" id="logoCount">0개</span></h3></div>
     <p class="hint pl-hint">체크한 항목은 동시에 표시됩니다 · [▶ 플레이리스트 시작]을 누르면 표시 시간대로 하나씩 자동 체인지됩니다.</p>
+    <div class="logo-preset-box" id="logoPresetBox">
+      <div class="ts-sub2">⭐ 기본 제공 로고 (사전 테스트 · 투명 PNG)</div>
+      <div class="logo-default-btns">
+        <button type="button" id="btnLogoPresetUbc" title="UBC 단독 방송사 로고">UBC</button>
+        <button type="button" id="btnLogoPresetUbcSbs" title="UBC + SBS 2단 병기 로고">UBC SBS</button>
+        <button type="button" id="btnLogoPresetUbcLive" title="UBC + LIVE (2줄)">UBC + LIVE</button>
+        <button type="button" id="btnLogoPresetUbcSbsLive" title="UBC SBS + LIVE (2줄)">UBC SBS + LIVE</button>
+        <button type="button" id="btnLogoPresetHdNotice" title="화면해설방송 제작 고지 프리셋">화면해설 제작 고지</button>
+        <button type="button" id="btnLogoPresetAll" title="기본 로고 5종을 목록에 한 번에 넣습니다">＋ 기본 5종 한 번에</button>
+      </div>
+    </div>
     <div class="row logo-add-row">
-      <input type="file" id="logoAddFile" accept="image/gif,image/png,image/webp,image/jpeg,.webm,video/webm,.mp4,video/mp4,.mov,video/quicktime" multiple>
+      <label class="logo-file-label" for="logoAddFile">📁 로고 파일 임포트 (PNG · SVG · GIF · WebM · MOV · MP4 · 여러 개 한 번에)</label>
+      <input type="file" id="logoAddFile" accept="image/gif,image/png,image/svg+xml,.svg,image/webp,image/jpeg,.webm,video/webm,.mp4,video/mp4,.mov,video/quicktime" multiple>
     </div>
     <div class="row logo-quick-row">
       <button type="button" class="act ghost fix" id="btnLogoAddLive" title="LIVE 배지 이미지를 바로 추가합니다">＋ LIVE 배지</button>
       <button type="button" class="act ghost fix" id="btnLogoAddNotice" title="화면해설방송 공지 배너를 추가합니다">＋ 공지 배너</button>
-      <button type="button" class="act ghost fix" id="btnLogoAddBlank" title="아무것도 표시하지 않는 공백(빈 페이지) 슬롯을 추가합니다">＋ 빈 페이지 추가</button>
+      <button type="button" class="act ghost fix" id="btnLogoAddBlank" title="아무것도 표시하지 않는 공백(빈 페이지) 슬롯을 추가합니다">＋ 빈 페이지</button>
     </div>
     <div class="logo-section-bar">
       <select id="logoSectionStart" title="구간 자동 체인지의 시작 슬롯을 고릅니다"></select>
@@ -2870,7 +2945,7 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
     </div>
     <div class="logo-list" id="logoItemList"></div>
     <div class="plist-foot">
-      <label class="chk logo-master-chk"><input type="checkbox" id="logoMasterOn"> F9 로고 상시 레이어 ON (PVW·PGM·송출)</label>
+      <label class="chk logo-master-chk"><input type="checkbox" id="logoMasterOn" checked> 로고 표시 ON (로고송출 출력에 포함)</label>
       <div class="plist-status" id="logoPlayStatus">플레이리스트: 정지</div>
     </div>
   </aside>
@@ -2879,7 +2954,7 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
     <canvas class="view" id="cvLogo" width="1920" height="1080"></canvas>
   </div>
   <div class="panel edit-panel top-right-panel" id="logoEditor">
-    <h3>🏷 선택한 로고 · 공지 설정 <span id="logoEditorTitle" style="font-size:11px;color:var(--muted)">선택 없음</span></h3>
+    <h3>🏷️ 선택한 로고 · 공지 설정 <span id="logoEditorTitle" style="font-size:11px;color:var(--muted)">선택 없음</span></h3>
     <label>이름</label><input type="text" id="lgName" value="" placeholder="예: UBC 채널 로고">
     <div class="row lg-row">
       <label class="chk"><input type="checkbox" id="lgOn" checked> 동시 표시 ON</label>
@@ -2901,27 +2976,68 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
       <button type="button" class="act ghost fix" id="btnLogoResetPos">기본 위치</button>
       <button type="button" class="act warn fix" id="btnLogoDelete">삭제</button>
     </div>
-    <p class="hint">표시 시간 0초 = 계속. 예: 화면해설방송 공지 5초 → UBC 채널 로고 계속. LIVE 배지는 필요할 때만 ON.</p>
+    <p class="hint">표시 시간 0초 = 계속. 예: 화면해설방송 제작 고지 5초 → UBC 로고 계속. LIVE 배지는 필요할 때만 ON.</p>
   </div>
   <div class="bottombar prod-detail" id="bottomLogo">
-    <h3>▶ 로고 플레이리스트 · 프로그램별 로고 세트 프리셋</h3>
-    <div class="cols">
-      <div class="logo-play-btns">
-        <button type="button" class="act" id="btnLogoPlay" title="목록 순서대로 표시 시간만큼 자동 체인지합니다">▶ 플레이리스트 시작</button>
-        <button type="button" class="act ghost" id="btnLogoSectionRun2" title="시작 슬롯 → 다음 슬롯 자동 전환 후 유지">▶ 선택 구간 실행</button>
-        <button type="button" class="act ghost" id="btnLogoStop" title="플레이리스트를 멈추고 체크된 로고를 동시에 표시합니다">■ 정지</button>
-        <button type="button" class="act ghost" id="btnLogoNext" title="다음 로고로 바로 넘어갑니다">⏭ 다음</button>
-        <label class="chk"><input type="checkbox" id="lgLoop" checked> 반복</label>
-      </div>
-      <div class="logo-preset-save">
-        <label>프로그램별 로고 세트 이름</label>
-        <div class="row"><input type="text" id="logoPresetName" placeholder="예: 프라임뉴스 · 행사 · 화면해설">
-        <button type="button" class="act fix" id="btnLogoSavePreset">💾 세트 저장</button></div>
-      </div>
-      <div class="logo-preset-list-box">
-        <label>저장한 로고 세트 (누르면 원클릭 전환)</label>
-        <div class="logo-preset-list" id="logoPresetList"></div>
-      </div>
+    <div class="logo-bottom-grid">
+      <section class="logo-out-panel" id="logoOutPanel">
+        <h3>📡 로고 전용 DeckLink 송출 <span class="datachip" id="logoOutChip" data-state="off">로고송출: 꺼짐</span></h3>
+        <div class="logo-out-fields">
+          <label>로고 Fill 포트 (Video)<input type="text" id="logoOutFill" list="logoOutDeviceList" placeholder="예: DeckLink Duo (3)" autocomplete="off"></label>
+          <label>로고 Key 포트 (Key)<input type="text" id="logoOutKey" list="logoOutDeviceList" placeholder="예: DeckLink Duo (4)" autocomplete="off"></label>
+          <label>방송 포맷<select id="logoOutFormat">
+            <option value="1080i59.94">1080i59.94 (방송 표준)</option>
+            <option value="1080p29.97">1080p29.97</option>
+            <option value="1080p59.94">1080p59.94</option>
+            <option value="720p59.94">720p59.94</option>
+          </select></label>
+          <label>Fill 방식<select id="logoOutShaped">
+            <option value="shaped">Shaped (프리멀티플라이 · 기본)</option>
+            <option value="straight">Straight (원본 색 그대로)</option>
+          </select></label>
+          <label class="chk"><input type="checkbox" id="logoOutInvert"> Key 반전</label>
+          <button type="button" class="act ghost" id="btnLogoOutDevices" title="덱링크 장치 목록을 찾아 Fill/Key 포트 입력에 채웁니다">덱링크 장치 찾기</button>
+          <datalist id="logoOutDeviceList"></datalist>
+        </div>
+        <div class="row logo-out-actions">
+          <button type="button" class="act" id="btnLogoOutStart" title="로고 전용 DeckLink Fill/Key로 별도 송출을 켭니다">▶ 로고 송출 켜기</button>
+          <button type="button" class="act ghost" id="btnLogoOutStop" title="로고 전용 송출을 끕니다">■ 로고 송출 끄기</button>
+          <button type="button" class="act ghost" id="btnLogoOutClear" title="로고 송출 화면을 투명으로 비웁니다 (송출은 유지)">⏹ 로고 화면 비우기</button>
+        </div>
+        <p class="hint" id="logoOutStatus">로고송출: 꺼짐 · 방송송출과 별도 장치(DeckLink 4출력 기준 3·4번 포트)로 내보냅니다.</p>
+      </section>
+      <section class="logo-monitors-panel" id="logoMonitors">
+        <div class="logo-mon-row">
+          <div class="logo-mon-box logo-pvwmon">
+            <div class="bar"><span>● 로고 PVW</span><span class="hint" id="logoPvwName">선택 슬롯</span></div>
+            <canvas class="view logo-mon" id="cvLogoPvw" width="1920" height="1080"></canvas>
+            <button type="button" class="act" id="btnLogoTake" title="선택한 로고(PVW)를 로고 PGM으로 내보냅니다">▶ 로고 TAKE (PVW → PGM)</button>
+          </div>
+          <div class="logo-mon-box logo-pgmon">
+            <div class="bar"><span>● 로고 PGM <span class="onair-lamp" id="logoPgmLamp">OFF</span></span><span class="hint" id="logoPgmName">송출 없음</span></div>
+            <canvas class="view logo-mon" id="cvLogoPgm" width="1920" height="1080"></canvas>
+          </div>
+        </div>
+      </section>
+      <section class="logo-play-panel">
+        <h3>▶ 로고 플레이리스트 · 프로그램별 로고 세트</h3>
+        <div class="logo-play-btns">
+          <button type="button" class="act" id="btnLogoPlay" title="목록 순서대로 표시 시간만큼 자동 체인지합니다">▶ 플레이리스트 시작</button>
+          <button type="button" class="act ghost" id="btnLogoSectionRun2" title="시작 슬롯 → 다음 슬롯 자동 전환 후 유지">▶ 선택 구간 실행</button>
+          <button type="button" class="act ghost" id="btnLogoStop" title="플레이리스트를 멈추고 체크된 로고를 동시에 표시합니다">■ 정지</button>
+          <button type="button" class="act ghost" id="btnLogoNext" title="다음 로고로 바로 넘어갑니다">⏭ 다음</button>
+          <label class="chk"><input type="checkbox" id="lgLoop" checked> 반복</label>
+        </div>
+        <div class="logo-preset-save">
+          <label>프로그램별 로고 세트 이름</label>
+          <div class="row"><input type="text" id="logoPresetName" placeholder="예: 프라임뉴스 · 행사 · 화면해설">
+          <button type="button" class="act fix" id="btnLogoSavePreset">💾 세트 저장</button></div>
+        </div>
+        <div class="logo-preset-list-box">
+          <label>저장한 로고 세트 (누르면 원클릭 전환)</label>
+          <div class="logo-preset-list" id="logoPresetList"></div>
+        </div>
+      </section>
     </div>
   </div>
  </div>
@@ -3105,14 +3221,13 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
     <div class="tb-group tb-layers">
       <button class="tbtn layer bigfn" id="btnLayerClock" type="button" aria-pressed="false" title="방송사 시계 상시 레이어 (페이지가 바뀌어도 유지)"><kbd id="kbdClock">F7</kbd> 시계 <span class="airchip">ON AIR</span></button>
       <button class="tbtn layer bigfn" id="btnLayerWeather" type="button" aria-pressed="false" title="전국 현재 날씨 상시 레이어 (Open-Meteo · 10분 갱신)"><kbd id="kbdWeather">F8</kbd> 날씨 <span class="airchip">ON AIR</span></button>
-      <button class="tbtn layer bigfn" id="btnLayerLogo" type="button" aria-pressed="false" title="PNG/GIF/영상(WebM·MOV·MP4) 로고 상시 레이어 (페이지가 바뀌어도 유지)"><kbd id="kbdLogo">F9</kbd> 로고 <span class="airchip">ON AIR</span></button>
     </div>
     <div class="tb-group tb-take">
       <button class="tbtn standby" id="btnCgStandby" type="button" title="선택한 장면을 PVW 스탠바이로 올립니다">스탠바이</button>
       <button class="tbtn take" id="btnCgTake" type="button" title="스탠바이 장면을 PGM으로 송출">TAKE</button>
       <button class="tbtn" id="btnCgNext" type="button" title="다음 장면을 바로 TAKE">다음 TAKE</button>
       <button class="tbtn" id="btnCgClear" type="button" title="화면 비우기 (투명)">화면 비우기</button>
-      <button class="tbtn clearall" id="btnCgClearAll" type="button" title="자막 · 시계 · 날씨 · 로고 · 스크롤을 한 번에 모두 끄고 검은 화면(투명)으로 (Alt+Esc 또는 Ctrl+Shift+X)">⏹ 전체 비우기</button>
+      <button class="tbtn clearall" id="btnCgClearAll" type="button" title="자막 · 시계 · 날씨 · 스크롤을 한 번에 모두 끄고 검은 화면(투명)으로 (Alt+Esc 또는 Ctrl+Shift+X)">⏹ 전체 비우기</button>
       <button class="tbtn scrollplay" id="btnScrollPlay" type="button" title="대기 중인 스크롤 자막을 재생합니다 — PGM 스크롤 대기 상태에서 Space 두 번째 누름과 같음">▶ 스크롤 재생 (Space)</button>
       <select id="autoTakeSec" title="송출 중 일정 시간마다 다음 페이지로 자동 TAKE합니다">
         <option value="0">자동 넘김 끔</option><option value="3">3초마다 자동 TAKE</option>
@@ -3199,7 +3314,7 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
   </section>
 
 
-  <div class="bottombar t-bottom" id="bottomBroadcast" title="급한 수정 · 속성 · 시계/로고">
+  <div class="bottombar t-bottom" id="bottomBroadcast" title="급한 수정 · 속성 · 시계/날씨">
     <div class="tb-block quick" id="quickEdit">
       <div class="qhead">급한 수정 <span class="qname" id="quickName">선택 장면 없음</span><span class="qhint" id="quickHint">엔터 = 스탠바이 · 스페이스 = TAKE</span></div>
       <div class="qfields" id="quickFields"></div>
@@ -3247,7 +3362,7 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
       <input type="hidden" id="ovTickerText">
     </div>
     <div class="tb-block settings" id="bcastSettings">
-      <div class="tb-head">시계 · 로고 <button type="button" class="mini" id="btnOpenSettings" style="margin-left:auto" title="DeckLink · 폰트 · 단축키 · 내보내기 설정으로 이동">⚙ 설정 열기</button></div>
+      <div class="tb-head">시계 · 날씨 <button type="button" class="mini" id="btnOpenSettings" style="margin-left:auto" title="DeckLink · 폰트 · 단축키 · 내보내기 설정으로 이동">⚙ 설정 열기</button></div>
       <div class="stab on" id="stab-layers">
         <div class="stab-grid2">
           <div class="lay-col">
@@ -3300,26 +3415,6 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
             <p class="hint" id="clockStatus">네이버 서버 시간과 맞춰 표시합니다.</p>
             <span class="datachip" id="clockDataChip" data-state="off">시계: 꺼짐</span>
           </div>
-          <div class="lay-col">
-            <label class="chk"><input type="checkbox" id="ovLogoOn"> 로고 표시 (PNG·GIF·영상 WebM/MOV/MP4 무한 루프) <span class="keytag" id="tagLogo">F9</span></label>
-            <div class="row lay-row">
-              <label class="insel">위치 <select id="ovLogoPos"><option value="tl" selected>왼쪽 위</option><option value="tr">오른쪽 위</option><option value="br">오른쪽 아래</option><option value="bl">왼쪽 아래</option><option value="custom">직접 위치</option></select></label>
-              <label class="insel">크기 <span class="val" id="ovLogoSizeVal">180</span><input type="range" id="ovLogoSize" min="60" max="420" value="180"></label>
-            </div>
-            <div class="row lay-row"><input type="file" id="ovLogoFile" accept="image/gif,image/png,image/webp,image/jpeg,.webm,video/webm,.mp4,video/mp4,.mov,video/quicktime"></div>
-            <div class="broadcast-logo-quick" id="bcastLogoQuick">
-              <label class="hint" style="display:block;margin:0 0 2px" for="ovLogoQuickSlot">로고 슬롯 · 구간 빠른 전환</label>
-              <select id="ovLogoQuickSlot" title="저장된 로고 슬롯을 골라 바로 전환하거나 선택 구간(이 슬롯 → 다음 슬롯 유지)을 실행합니다"></select>
-              <div class="row lay-row" style="margin-top:0">
-                <button type="button" class="act" id="btnOvLogoQuickShow" title="선택한 슬롯을 바로 표시하고 유지합니다">▶ 슬롯 전환</button>
-                <button type="button" class="act ghost" id="btnOvLogoQuickSection" title="선택한 슬롯을 표시 시간만큼 보낸 뒤 다음 슬롯으로 자동 전환해 계속 유지합니다">▶ 구간 실행 (→ 다음 유지)</button>
-                <button type="button" class="act ghost" id="btnOvLogoQuickPlaylist" title="체크된 로고 전체를 순서대로 자동 순환합니다">↻ 전체 순환</button>
-              </div>
-            </div>
-            <p class="hint" id="ovLogoStatus">PNG·GIF·영상(WebM/MOV/MP4)을 넣으면 로고가 무한 반복 재생되며 PVW·PGM·송출 프레임에 매 프레임 합성됩니다. (투명 알파 WebM/MOV 지원)</p>
-            <span class="datachip" id="logoDataChip" data-state="off">로고: 꺼짐</span>
-            <p class="hint">여러 로고·LIVE 배지·공지 배너를 동시에 켜거나 순서대로 자동 체인지하려면 <b>🏷 로고</b> 탭을 쓰세요.</p>
-          </div>
           <div class="lay-col lay-col-weather">
             <div class="weather-box" id="weatherSettings">
               <label class="chk"><input type="checkbox" id="ovWeatherOn"> 전국 현재 날씨 상시 레이어 <span class="keytag" id="tagWeather">F8</span></label>
@@ -3348,6 +3443,31 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
               <p class="hint" id="ovWeatherStatus">10분마다 자동 갱신 · PVW에서 끌어 위치·크기 조절</p>
               <span class="datachip" id="weatherDataChip" data-state="off">날씨: 꺼짐</span>
             </div>
+          </div>
+          <div class="lay-col lay-col-remote" id="bcastLogoRemote">
+            <div class="logo-remote-head"><span class="logo-remote-title">🏷️ 로고송출 리모컨</span><span class="datachip" id="logoDataChip" data-state="off">로고송출: 꺼짐</span></div>
+            <div class="row lay-row logo-remote-now-row">
+              <span class="logo-remote-now" id="logoRemoteNow">현재 슬롯: 없음</span>
+              <span class="hint" id="logoRemoteStatus">별도 DeckLink Fill/Key</span>
+            </div>
+            <div class="row lay-row logo-remote-out-row">
+              <button type="button" class="act" id="btnRemoteLogoOutStart" title="로고 전용 DeckLink Fill/Key로 별도 송출을 켭니다">▶ 로고송출 ON</button>
+              <button type="button" class="act ghost" id="btnRemoteLogoOutStop" title="로고 전용 송출을 끕니다">■ 로고송출 OFF</button>
+              <button type="button" class="act ghost" id="btnRemoteOpenLogo" title="🏷️ 로고송출 탭으로 이동 (로고 파일·플레이리스트·장치 설정)">🏷️ 로고송출 탭</button>
+            </div>
+            <div class="row lay-row logo-remote-step-row">
+              <button type="button" class="act ghost fix" id="btnRemoteLogoPrev" title="이전 로고 슬롯으로 전환">◀ 이전</button>
+              <button type="button" class="act ghost fix" id="btnRemoteLogoNext" title="다음 로고 슬롯으로 전환">다음 ▶</button>
+            </div>
+            <div class="row lay-row logo-remote-slot-row">
+              <label class="insel">슬롯 <select id="ovLogoQuickSlot" title="저장된 로고 슬롯을 골라 바로 전환합니다"></select></label>
+            </div>
+            <div class="row lay-row logo-remote-quickbtns">
+              <button type="button" class="act" id="btnOvLogoQuickShow" title="선택한 슬롯을 바로 표시하고 유지합니다">▶ 슬롯 전환</button>
+              <button type="button" class="act ghost" id="btnOvLogoQuickSection" title="선택한 슬롯을 표시 시간만큼 보낸 뒤 다음 슬롯으로 자동 전환해 계속 유지합니다">▶ 구간 실행</button>
+              <button type="button" class="act ghost" id="btnOvLogoQuickPlaylist" title="체크된 로고 전체를 순서대로 자동 순환합니다">↻ 전체 순환</button>
+            </div>
+            <p class="hint">자막·시계·날씨 송출과 별개 채널입니다 — 로고 파일·크기·플레이리스트는 <b>🏷️ 로고송출</b> 탭에서 관리합니다.</p>
           </div>
         </div>
       </div>
@@ -3431,7 +3551,7 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
         <h4>⌨ 단축키 설정 <span class="settings-sub">버튼을 누른 뒤 원하는 키를 누르세요</span></h4>
         <div class="shortcut-list" id="shortcutList"></div>
         <p class="hint shortcut-warn" id="shortcutWarn"></p>
-        <button type="button" class="act ghost" id="btnShortcutReset">기본값 복원 (F7 시계 · F8 날씨 · F9 로고 · Enter · Space · Esc)</button>
+        <button type="button" class="act ghost" id="btnShortcutReset">기본값 복원 (F7 시계 · F8 날씨 · Enter · Space · Esc)</button>
       </section>
 
       <section class="settings-card" id="setAI">
@@ -3486,7 +3606,7 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
         <label class="chk"><input type="checkbox" id="autoShortcutKeepChk"> 실행 시 바탕화면 바로가기 자동 유지 <span style="font-size:11px;color:var(--muted)">(최초 1회 생성 후에는 바탕화면에서 지워도 다시 만들지 않습니다)</span></label>
         <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 LiveCG Studio 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.6.10</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.6.11</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>
@@ -3514,8 +3634,8 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
       <li><b id="kgTake">Space</b> TAKE — PVW 스탠바이 장면을 PGM으로 송출</li>
       <li><b id="kgClock">F7</b> 방송사 시계 상시 레이어 ON/OFF (배치·요일 설정)</li>
       <li><b id="kgWeather">F8</b> 전국 현재 날씨 상시 레이어 ON/OFF (자동 순환·고정 도시)</li>
-      <li><b id="kgLogo">F9</b> 로고(PNG/GIF/영상 WebM·MOV·MP4 무한 루프) 상시 레이어 ON/OFF</li>
       <li><b id="kgClear">Esc</b> 화면 비우기 (투명)</li>
+      <li>로고는 <b>🏷️ 로고송출</b> 탭에서 전용 DeckLink Fill/Key로 따로 송출합니다</li>
       <li>목록 행 <b>스탠바이</b> = PVW로 올리기 · <b>▶ TAKE</b> = 바로 송출 · <b>✎</b>/두 번 누르면 제작 탭에서 편집</li>
     </ul>
   </div>
@@ -4275,7 +4395,7 @@ function findShortcutConflicts(map){
   return out;
 }
 function sanitizeShortcuts(saved,defaults){
-  const order=["standby","take","clear","clock","weather","logo"];
+  const order=["standby","take","clear","clock","weather"];
   const out=Object.assign({},defaults);
   if(saved&&typeof saved==="object"){
     for(const k of order)if(typeof saved[k]==="string"&&saved[k])out[k]=saved[k];

@@ -134,8 +134,8 @@ class TestStatic(unittest.TestCase):
             self.assertIn(f'value="{shape}"', html)
         for shape_name in ["하단 제목바", "싱크자막", "속보 바", "이름자막", "정보 박스", "기본 하단바"]:
             self.assertIn(shape_name, js)
-        # 방송사별 템플릿(KBS/MBC 등)은 더 이상 없다
-        for gone in ["KBS", "MBC", "SBS", "JTBC", "YTN", "채널A", "TV조선", "MBN"]:
+        # 방송사별 템플릿(KBS/MBC 등)은 더 이상 없다 — v1.6.11 로고송출 탭의 UBC·SBS 사전 테스트 로고만 예외
+        for gone in ["KBS", "MBC", "JTBC", "YTN", "채널A", "TV조선", "MBN"]:
             self.assertNotIn(gone, js)
         for show in ["런닝맨", "1박 2일", "나 혼자 산다", "유 퀴즈", "놀면 뭐하니?",
                      "전지적 참견 시점", "미운 우리 새끼", "나는 SOLO", "지구오락실", "흑백요리사"]:
@@ -275,7 +275,7 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
         self.assertIn("v1.6.7", html)
-        self.assertEqual(server.VERSION, "1.6.10")
+        self.assertEqual(server.VERSION, "1.6.11")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -610,7 +610,7 @@ console.log(JSON.stringify({keep,erase:[d2[3],d2[7]]}));
         for word in ["GIF", "네이버 시계 연동", "스크롤 문구", "방송사 시계"]:
             self.assertIn(word, html)
         for token in ["drawBroadcastOverlay", "composeBroadcast", "/api/clock",
-                      "ovLogoFile", "ovTickerText"]:
+                      "logoOutFill", "ovTickerText"]:
             self.assertIn(token, js)
         # PNG/TGA 선택 내보내기
         self.assertIn("파일 형식 (PNG / TGA 선택)", html)
@@ -824,12 +824,15 @@ class TestV160TornadoUI(unittest.TestCase):
     def test_tornado_layout_and_f7_f8_layers(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
-        for token in ['id="btnLayerClock"', 'id="btnLayerLogo"', 'id="tornadoLayout"',
+        for token in ['id="btnLayerClock"', 'id="btnLayerWeather"', 'id="tornadoLayout"',
                       'id="attrBlock"', 'id="attrFont"', 'id="attrSize"', 'id="scSpeed"',
                       'id="scDir"', 'id="scBg"', 'id="ovTickerText"', 'id="cvCgPvw"',
                       'id="cvCgPgm"', 'id="quickEdit"', 'id="quickFields"',
                       'id="btnViewThumb"', "F7", "F8", "스크롤 띠자막 템플릿", "하단 띠자막"]:
             self.assertIn(token, html)
+        # v1.6.11: 로고는 방송송출 탭에서 완전히 분리 — F9 로고 레이어 버튼 없음
+        self.assertNotIn('id="btnLayerLogo"', html)
+        self.assertNotIn('id="kbdLogo"', html)
         # v1.6.1: Templates 사이드바는 방송송출에서 빠지고 제작(뉴스자막·예능자막) 탭으로 이동
         self.assertNotIn('id="bcastRight"', html)
         self.assertNotIn("renderBcastRight", js)
@@ -864,7 +867,7 @@ class TestV160TornadoUI(unittest.TestCase):
         self.assertNotIn("btnLayerScroll", js)
         self.assertNotIn('e.key==="F9"', js)
         for token in ["SCROLL_TEMPLATES", "scroll_lower", "scroll_breaking", "drawScrollScene",
-                      "toggleLayer", 'matchShortcut(e,"clock")', 'matchShortcut(e,"logo")', "preventDefault",
+                      "toggleLayer", 'matchShortcut(e,"clock")', 'matchShortcut(e,"weather")', "preventDefault",
                       "updateAttrPanel", "updateSceneField", "renderProdTemplates",
                       "renderProdLists", "loadSceneIntoProd", "updateProdScene", "addProdScrollScene",
                       "drawScrollPreview", "selectScrollTemplate", "markScrollTplButtons",
@@ -939,7 +942,7 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.10")
+        self.assertEqual(server.VERSION, "1.6.11")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
@@ -1098,7 +1101,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.10")
+            self.assertEqual(h["version"], "1.6.11")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -1359,7 +1362,7 @@ class TestV162UhdAndLayout(unittest.TestCase):
     def test_gif_animation_helpers(self):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         for token in ["ImageDecoder", "GIF_STATES", "function gifState", "function drawBitmapOrImage",
-                      "state.overlay.logoSrc", "function isGifSrc", "gifHold"]:
+                      "state.logoItems", "function isGifSrc", "gifHold"]:
             if token == "gifHold":
                 self.assertIn('id="gifHold"', (ROOT / "static" / "index.html").read_text(encoding="utf-8"))
             else:
@@ -1373,9 +1376,11 @@ class TestV162UhdAndLayout(unittest.TestCase):
                       'id="setFonts"', 'id="setGeneral"', 'id="btnOpenSettings"', "⚙ 설정"]:
             self.assertIn(token, html)
         for token in ["SHORTCUT_DEFAULTS", 'standby:"Enter"', 'take:"Space"', 'clear:"Escape"',
-                      'clock:"F7"', 'weather:"F8"', 'logo:"F9"', "function matchShortcut", "function renderShortcutList",
+                      'clock:"F7"', 'weather:"F8"', "function matchShortcut", "function renderShortcutList",
                       "function assignShortcut", "photoshop-shortcuts"]:
             self.assertIn(token, js)
+        # v1.6.11: F9 로고 단축키 제거 (로고는 로고송출 탭에서 따로 송출)
+        self.assertNotIn('logo:"F9"', js)
         # 방송송출 하단에서는 DeckLink·내보내기 설정을 뺐다 (⚙ 설정으로 이동)
         b0 = html.index('<section class="page on" id="page-broadcast">')
         b1 = html.index('<section class="page" id="page-settings">', b0)
@@ -2535,7 +2540,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, backupVersion: p.backupVersion, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.10")
+            self.assertEqual(r["version"], "1.6.11")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["backupVersion"], 1)
             self.assertEqual(r["n"], 3)
@@ -2838,7 +2843,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.10")
+        self.assertEqual(server.VERSION, "1.6.11")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
@@ -3245,27 +3250,33 @@ class TestV164Browser(unittest.TestCase):
             self.assertEqual(after["w"], pos["before"]["w"])
             saved = page.evaluate("() => JSON.parse(localStorage.getItem('photoshop-overlay-rects')||'{}').clock")
             self.assertEqual(saved["x"], after["x"])
-            # 3) 로고(F8) 데이터 URL을 넣고 PVW 에서 드래그 이동
-            lr = page.evaluate("""() => {
+            # 3) v1.6.11: 로고는 🏷️ 로고송출 탭의 작업창(cvLogo)에서 끌어 이동한다.
+            #    (방송송출 PGM에는 로고가 합성되지 않는다 — 완전 분리)
+            lr = page.evaluate("""async () => {
+              openPage('logo');
+              await new Promise(r => setTimeout(r, 180));   // fitProdStageCanvases 후 캔버스 크기 반영
               const c = document.createElement('canvas'); c.width = 160; c.height = 80;
               const x = c.getContext('2d'); x.fillStyle = '#00cc66'; x.fillRect(0, 0, 160, 80);
               const url = c.toDataURL('image/png');
-              document.getElementById('ovLogoOn').checked = true;
-              setLogoImage(url, false);
-              return new Promise(res => setTimeout(() => {
-                document.getElementById('ovLogoPos').value = 'tl';
-                clearOverlayRect('logo'); drawCgPvw(true);
-                const r = getOverlayRect('logo', 1920, 1080);
-                const cv = document.getElementById('cvCgPvw'); const b = cv.getBoundingClientRect();
-                res({x: b.x + (r.x + r.w/2)/1920*b.width, y: b.y + (r.y + r.h/2)/1080*b.height, before: r});
-              }, 400));
+              const it = addLogoItem(url, '테스트 로고', {x: 100, y: 100, w: 320, h: 160, duration: 0});
+              drawLogoStage();
+              const cv = document.getElementById('cvLogo'); const b = cv.getBoundingClientRect();
+              return {x: b.x + (it.x + 40)/1920*b.width, y: b.y + (it.y + 40)/1080*b.height, before: {x: it.x, y: it.y}};
             }""")
             page.mouse.move(lr["x"], lr["y"]); page.mouse.down()
             page.mouse.move(lr["x"] + 220, lr["y"] + 120, steps=6); page.mouse.up()
             page.wait_for_timeout(200)
-            lafter = page.evaluate("() => getOverlayRect('logo', 1920, 1080)")
+            lafter = page.evaluate("() => { const it = logoSelected(); return {x: it.x, y: it.y}; }")
             self.assertGreater(lafter["x"], lr["before"]["x"] + 100)
             self.assertGreater(lafter["y"], lr["before"]["y"] + 60)
+            # 로고가 방송송출 PGM(composeBroadcast)에는 합성되지 않음을 확인 (이중 합성 없음)
+            sep = page.evaluate("""() => {
+              const fr = composeBroadcast(null, Date.now());
+              const d = fr.getContext('2d').getImageData(100, 100, 320, 160).data;
+              let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k+1] > 150 && d[k] < 80 && d[k+3] > 0) n++;
+              return n;
+            }""")
+            self.assertEqual(sep, 0)
             # 4) 누끼 → 뉴스자막으로 보내기: 현재 편집 장면에 이미지 레이어로 추가
             s = page.evaluate("""async () => {
               const c = mkCanvas(200, 120); const x = c.getContext('2d');
@@ -3463,7 +3474,7 @@ class TestV165Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.10")
+        self.assertEqual(server.VERSION, "1.6.11")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
@@ -3471,10 +3482,10 @@ class TestV165Static(unittest.TestCase):
                       'id="inlineEditor"', 'id="inlineInput"', 'id="inlineFormatBar"', 'id="inlineBold"',
                       'id="inlineItalic"', 'id="inlineColor"', 'id="inlineSize"', 'id="inlineClear"',
                       'id="ovClockLayout"', 'id="ovClockWeekday"', 'value="clockDate"', 'value="dateClock"', 'value="inline"',
-                      'id="btnLayerWeather"', 'id="kbdWeather">F8<', 'id="kbdLogo">F9<', 'id="ovWeatherOn"',
+                      'id="btnLayerWeather"', 'id="kbdWeather">F8<', 'id="ovWeatherOn"',
                       'id="ovWeatherMode"', 'id="ovWeatherCity"', 'id="btnWeatherRefresh"', 'id="ovWeatherFont"',
                       'id="ovWeatherSize"', 'id="ovWeatherColor"', 'id="ovWeatherBg"', 'id="ovWeatherBgAlpha"',
-                      'id="ovWeatherRadius"', 'id="tagWeather"', 'id="kgWeather"', 'id="tagLogo">F9<',
+                      'id="ovWeatherRadius"', 'id="tagWeather"', 'id="kgWeather"',
                       'id="btnSaveNewsShape"', 'id="btnCopyNewsShape"', 'id="btnRenameNewsShape"',
                       'id="btnOverwriteNewsShape"', 'id="btnDelNewsShape"', 'id="newsCustomShapes"',
                       'id="btnSaveFunShape"', 'id="funCustomShapes"', 'id="btnNewsSpanClear"', 'id="btnFunSpanClear"',
@@ -3487,13 +3498,14 @@ class TestV165Static(unittest.TestCase):
                       'id="thumbElInspector"', 'id="thumbElList"', 'data-text="속보"', 'data-sticker="arrow"',
                       'id="tSpanColor"', 'id="btnThumbSpanClear"', "유튜브 피드 미리보기", "쇼츠·릴스 세로 9:16"]:
             self.assertIn(token, html)
-        for token in ["SHORTCUT_DEFAULTS", 'clock:"F7"', 'weather:"F8"', 'logo:"F9"', "photoshop-shortcuts",
+        for token in ["SHORTCUT_DEFAULTS", 'clock:"F7"', 'weather:"F8"', "photoshop-shortcuts",
                       "function scrollSeqPlay", "function scrollSeqTick", "function scrollSeqBeginLead",
                       "function drawScrollScene", "function openInlineFromCanvas", "function applyInlinePatch",
                       "function inlineApplyText", "function closeInlineEditor", "function paintRichLine",
                       "function applySpanToSelection", "function drawClockBox",
                       "function fetchWeather", "function drawWeatherBox", "function currentWeatherCity",
-                      "function videoState", "function isVideoSrc", "function isVideoFile", "function setLogoImage",
+                      "function videoState", "function isVideoSrc", "function isVideoFile",
+                      "function composeLogoOutput", "function logoOutStart", "function logoOutStatusText",
                       "function drawBroadcastOverlay", "function customShapesList", "function saveCustomShape",
                       "function overwriteCustomShape", "function renameCustomShape", "function deleteCustomShape",
                       "function importCustomShapes", "function drawThumb", "function applyThumbTemplate",
@@ -3510,8 +3522,9 @@ class TestV165Static(unittest.TestCase):
         for token in ["def get_weather", "def fetch_open_meteo_weather", "WEATHER_CITIES", "api.open-meteo.com",
                       "/api/weather", '".webm": "video/webm"', "LOGO_VIDEO_EXTS", "open-meteo"]:
             self.assertIn(token, src)
-        # F8 은 이제 날씨, 로고는 F9 — 예전 로고 F8 표기 제거
+        # F8 은 날씨 — v1.6.11: 로고 F9 버튼/표시는 방송송출에서 제거
         self.assertNotIn('<kbd id="kbdLogo">F8</kbd>', html)
+        self.assertNotIn('<kbd id="kbdLogo">F9</kbd>', html)
         self.assertIn("예전 기본값은 clock:F7 · logo:F8", js)   # 단축키 마이그레이션
 
     def test_v165_dark_theme_css(self):
@@ -3774,13 +3787,16 @@ class TestV165Browser(unittest.TestCase):
 
     def test_video_logo_f9_loop_and_shortcut_migration(self):
         with _pw_page(viewport=(1920, 1080)) as (page, errs):
-            # 1) 예전 저장 단축키(clock:F7 · logo:F8) → 자동 마이그레이션
+            # 1) 예전 저장 단축키(clock:F7 · logo:F8) → 마이그레이션. v1.6.11: F9 로고 단축키는 제거
             page.evaluate("""() => localStorage.setItem('photoshop-shortcuts', JSON.stringify({standby:'Enter',take:'Space',clear:'Escape',clock:'F7',logo:'F8'}))""")
             page.reload(wait_until="load"); page.wait_for_timeout(700)
-            sc = page.evaluate("() => ({s:SHORTCUTS, kbdLogo:document.getElementById('kbdLogo').textContent, kbdClk:document.getElementById('kbdClock').textContent, kbdW:document.getElementById('kbdWeather').textContent})")
-            self.assertEqual(sc["s"], {"standby": "Enter", "take": "Space", "clear": "Escape", "clock": "F7", "weather": "F8", "logo": "F9"})
-            self.assertEqual((sc["kbdClk"], sc["kbdW"], sc["kbdLogo"]), ("F7", "F8", "F9"))
-            # 2) 로고 영상(WebM) 업로드 → muted · loop · autoplay 로 첫 프레임부터 계속 재생 + 송출 합성
+            sc = page.evaluate("() => ({s:SHORTCUTS, kbdLogo:!!document.getElementById('kbdLogo'), kbdClk:document.getElementById('kbdClock').textContent, kbdW:document.getElementById('kbdWeather').textContent})")
+            self.assertEqual(sc["s"], {"standby": "Enter", "take": "Space", "clear": "Escape", "clock": "F7", "weather": "F8"})
+            self.assertNotIn("logo", sc["s"])
+            self.assertFalse(sc["kbdLogo"])
+            self.assertEqual((sc["kbdClk"], sc["kbdW"]), ("F7", "F8"))
+            # 2) 로고 영상(WebM) 업로드 → 🏷️ 로고송출 탭 아이템으로 추가 → muted · loop · autoplay 로 계속 재생
+            #    + 로고 전용 출력 프레임(composeLogoOutput)에 매 프레임 반영, 방송송출 PGM에는 미합성
             r = page.evaluate("""async () => {
               state.cgRunning = false;
               const c = mkCanvas(96, 48); const x = c.getContext('2d'); let n = 0;
@@ -3797,24 +3813,26 @@ class TestV165Browser(unittest.TestCase):
               const res = await fetch('/api/logo/upload?name=무한루프.webm', {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:buf});
               const d = await res.json();
               if (!d.ok) return {upload:d};
-              setLogoImage(d.url, false);
+              openPage('logo');
+              addLogoItem(d.url, '무한루프', {x:100, y:100, w:400, h:200, duration:0});
               await new Promise(r => setTimeout(r, 1100));
               const v = videoState(d.url);
-              document.getElementById('ovLogoOn').checked = true;   // 레이어 ON
-              drawCgPvw(true);
-              const rect = getOverlayRect('logo', 1920, 1080);
-              const frame = composeBroadcast(state.scenes[0], Date.now());
-              const px = frame.getContext('2d').getImageData(rect.x+12, rect.y+12, 1, 1).data;
+              const frame = composeLogoOutput(Date.now());
+              const px = frame.getContext('2d').getImageData(112, 112, 1, 1).data;
               const paused = v.el.paused;
-              const first = frame.toDataURL();
-              await new Promise(r => setTimeout(r, 170));
-              const frame2 = composeBroadcast(state.scenes[0], Date.now());
-              // F9 로 레이어 토글
-              document.getElementById('ovLogoOn').checked = false;
-              window.dispatchEvent(new KeyboardEvent('keydown',{key:'F9',code:'F9',bubbles:true}));
-              const onByF9 = document.getElementById('ovLogoOn').checked;
-              return {upload:d, w:v.w, h:v.h, loop:v.el.loop, muted:v.el.muted, autoplay:v.el.autoplay, paused, px:[px[0],px[1],px[2],px[3]],
-                      changedBetweenFrames: first !== frame2.toDataURL(), onByF9, isVid:isVideoSrc(d.url)};
+              const seen = new Set([frame.toDataURL()]);
+              for (let k = 0; k < 6; k++) { await new Promise(r => setTimeout(r, 60)); seen.add(composeLogoOutput(Date.now()).toDataURL()); }
+              // 로고 표시 ON/OFF 는 로고송출 탭의 마스터 스위치(logoMasterOn)로 — 끄면 출력 프레임이 투명
+              const mo = document.getElementById('logoMasterOn');
+              mo.checked = false; mo.dispatchEvent(new Event('change'));
+              const off = composeLogoOutput(Date.now()).getContext('2d').getImageData(112, 112, 1, 1).data;
+              mo.checked = true; mo.dispatchEvent(new Event('change'));
+              const restored = state.logoMaster;
+              // 방송송출 PGM(composeBroadcast)에는 로고가 합성되지 않는다 (이중 합성 없음)
+              const mainF = composeBroadcast(null, Date.now()).getContext('2d').getImageData(112, 112, 1, 1).data;
+              return {upload:d, w:v.w, h:v.h, loop:v.el.loop, muted:v.el.muted, autoplay:v.el.autoplay, paused,
+                      px:[px[0],px[1],px[2],px[3]], changedBetweenFrames: seen.size > 1,
+                      offAlpha: off[3], restored, mainAlpha: mainF[3], isVid:isVideoSrc(d.url)};
             }""")
             self.assertTrue(r["upload"]["ok"]); self.assertTrue(r["upload"]["video"])
             self.assertTrue(r["upload"]["url"].endswith(".webm"))
@@ -3822,10 +3840,12 @@ class TestV165Browser(unittest.TestCase):
             self.assertTrue(r["loop"]); self.assertTrue(r["muted"]); self.assertTrue(r["autoplay"])
             self.assertFalse(r["paused"])                       # 계속 재생 중
             self.assertTrue(r["isVid"])
-            self.assertEqual(r["px"][3], 255)                   # 송출 프레임에 합성
+            self.assertEqual(r["px"][3], 255)                   # 로고 전용 출력 프레임에 합성
             self.assertGreater(max(r["px"][0], r["px"][1], r["px"][2]), 150)
             self.assertTrue(r["changedBetweenFrames"])          # 매 프레임 갱신
-            self.assertTrue(r["onByF9"])
+            self.assertEqual(r["offAlpha"], 0)                  # 마스터 OFF → 투명
+            self.assertTrue(r["restored"])
+            self.assertEqual(r["mainAlpha"], 0)                 # 방송송출 PGM에는 로고 미합성
             self.assertEqual(errs, [])
 
     def test_partial_spans_render_and_panel_apply(self):
@@ -4813,7 +4833,7 @@ class TestV166Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.10")
+        self.assertEqual(server.VERSION, "1.6.11")
         self.assertIn("### v1.6.6", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="appModal"', 'id="appModalInput"', 'id="btnScrollStop"', 'id="scrollSeqStatus"',
@@ -4849,7 +4869,8 @@ class TestV166Static(unittest.TestCase):
         self.assertEqual(js.count("function drawScrollScene("), 1)
         self.assertEqual(js.count("function drawClockBox("), 1)
         self.assertEqual(js.count("function drawBroadcastOverlay("), 1)
-        self.assertEqual(js.count("function setLogoImage("), 1)
+        self.assertEqual(js.count("function composeLogoOutput("), 1)
+        self.assertEqual(js.count("function setLogoImage("), 0)   # v1.6.11: 방송송출 단일 로고 오버레이 제거
         # B3: 스크롤 미리보기는 Date.now 기반 (performance.now 와 섞지 않음)
         self.assertNotIn("drawScrollScene(cv,performance.now()", js)
         self.assertIn("drawScrollScene(cv,Date.now()", js)
@@ -5100,9 +5121,10 @@ class TestV166Browser(unittest.TestCase):
             page.evaluate("""() => localStorage.setItem('photoshop-shortcuts', JSON.stringify({standby:'Enter',take:'Enter',clear:'Escape',clock:'F7',weather:'F7',logo:'F8'}))""")
             page.reload(wait_until="load"); page.wait_for_timeout(1700)
             sc = page.evaluate("""() => ({s:SHORTCUTS, stored:JSON.parse(localStorage.getItem('photoshop-shortcuts')||'{}'), warn:document.getElementById('shortcutWarn').textContent, toast:document.getElementById('toast').textContent, conflicts:findShortcutConflicts(SHORTCUTS).length})""")
-            self.assertEqual(len(set(sc["s"].values())), 6)
+            self.assertEqual(len(set(sc["s"].values())), 5)
             self.assertEqual(sc["conflicts"], 0)
-            self.assertEqual(sc["s"]["weather"], "F8"); self.assertEqual(sc["s"]["logo"], "F9"); self.assertEqual(sc["s"]["take"], "Space")
+            self.assertEqual(sc["s"]["weather"], "F8"); self.assertEqual(sc["s"]["take"], "Space")
+            self.assertNotIn("logo", sc["s"])          # v1.6.11: F9 로고 단축키 제거
             self.assertEqual(sc["stored"], sc["s"])
             self.assertIn("자동으로 정리", sc["warn"])
             self.assertIn("겹침", sc["toast"])
@@ -5110,7 +5132,7 @@ class TestV166Browser(unittest.TestCase):
             swap = page.evaluate("""() => { assignShortcut('take','Escape'); return {s:SHORTCUTS, toast:document.getElementById('toast').textContent}; }""")
             self.assertEqual(swap["s"]["take"], "Escape"); self.assertEqual(swap["s"]["clear"], "Space")
             self.assertIn("자리를 바꿨", swap["toast"])
-            self.assertEqual(len(set(swap["s"].values())), 6)
+            self.assertEqual(len(set(swap["s"].values())), 5)
             self.assertEqual(errs, [])
 
     def test_thumb_estimate_matches_save_debounce_transparent(self):
@@ -5613,8 +5635,8 @@ class TestV166Browser(unittest.TestCase):
               await wait(600);
               $('logoMasterOn').checked=true; $('logoMasterOn').dispatchEvent(new Event('change'));
               const px=(cv,x,y)=>Array.from(cv.getContext('2d').getImageData(x,y,1,1).data);
-              const fr1=composeBroadcast(null,Date.now());
-              const both={red:px(fr1,150,150),blue:px(fr1,550,150),master:$('ovLogoOn').checked};
+              const fr1=composeLogoOutput(Date.now());   // v1.6.11: 로고 전용 출력 프레임
+              const both={red:px(fr1,150,150),blue:px(fr1,550,150),master:state.logoMaster && $('logoMasterOn').checked};
               const cv=$('cvLogo'); const b=cv.getBoundingClientRect();
               const pt=(x,y)=>({x:b.left+x*b.width/1920,y:b.top+y*b.height/1080,sx:b.width/1920,sy:b.height/1080});
               return {both,cvPt:pt(600,200),resizePt:pt(700,300)};
@@ -5653,12 +5675,12 @@ class TestV166Browser(unittest.TestCase):
               const st0=logoPlaylistState(t0+100),st1=logoPlaylistState(t0+1200),stStay=logoPlaylistState(t0+9000);
               state.logoPlay.startedAt=t0-1200; logoPlaylistTick(Date.now()); await wait(60);
               const idxAfter=state.logoPlay.idx;
-              const fr2=composeBroadcast(null,Date.now());
+              const fr2=composeLogoOutput(Date.now());
               const after={red:px(fr2,150,150),blue:px(fr2,550,150)};
               // 다음 버튼 → 다시 첫 항목, 정지 → 동시 표시
               $('btnLogoNext').click(); const idxNext=state.logoPlay.idx;
               logoPlayStop();
-              const fr3=composeBroadcast(null,Date.now());
+              const fr3=composeLogoOutput(Date.now());
               const stopped={red:px(fr3,150,150),blue:px(fr3,550,150)};
               // 빠른 LIVE 배지 + 공지 배너
               addQuickLiveBadge(); addQuickNoticeBanner();
@@ -5675,9 +5697,9 @@ class TestV166Browser(unittest.TestCase):
               state.logoSelected=state.logoItems[0].id; loadLogoEditor();
               $('lgAlpha').value='50'; $('lgAlpha').dispatchEvent(new Event('input',{bubbles:true}));
               const savedItems=JSON.parse(localStorage.getItem('photoshop-logo-items'));
-              // F9 끄면 송출 프레임에서 로고 사라짐
+              // 로고 표시 마스터 스위치를 끄면 로고 전용 출력 프레임에서 로고가 사라짐
               $('logoMasterOn').checked=false; $('logoMasterOn').dispatchEvent(new Event('change'));
-              const frOff=composeBroadcast(null,Date.now());
+              const frOff=composeLogoOutput(Date.now());
               const offPix=px(frOff,150,150);
               $('logoMasterOn').checked=true; $('logoMasterOn').dispatchEvent(new Event('change'));
               return {resized,st0:{idx:st0&&st0.idx,pos:st0&&st0.pos},st1:{idx:st1&&st1.idx,pos:st1&&st1.pos,dur:st1&&st1.dur},stStay:{idx:stStay&&stStay.idx,dur:stStay&&stStay.dur},
@@ -5899,7 +5921,7 @@ class TestV167Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.10")
+        self.assertEqual(server.VERSION, "1.6.11")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="btnShortcutTop"', 'id="btnUpdateCheckTop"', 'id="btnCgClearAll"', "⏹ 전체 비우기",
@@ -6133,25 +6155,24 @@ class TestV167Browser(unittest.TestCase):
                 stopArmed:document.getElementById('btnScrollStopBig').classList.contains('armed')};
               document.getElementById('btnScrollStopBig').click(); await wait(100);
               const afterStop={phase:state.scrollSeq.phase,pgm:state.cgPgmId};
-              // 전체 비우기 버튼
+              // 전체 비우기 버튼 — v1.6.11: 방송송출(자막·시계·날씨·스크롤)만 비우고 로고송출은 별도 파이프라인이라 건드리지 않는다
               document.getElementById('ovClockOn').checked=true;
               document.getElementById('ovWeatherOn').checked=true;
-              document.getElementById('ovLogoOn').checked=true;
-              state.logoPlay.playing=true;
               state.cgPgm=state.scenes.indexOf(sc); state.cgPgmId=sc.id;
+              let logoOutCalls=0; const realFetch=window.fetch.bind(window);
+              window.fetch=(u,o)=>{ if(String(u).includes('/api/logo-out/')) logoOutCalls++; return realFetch(u,o); };
               document.getElementById('btnCgClearAll').click(); await wait(300);
               const afterClear={clock:document.getElementById('ovClockOn').checked,weather:document.getElementById('ovWeatherOn').checked,
-                logo:document.getElementById('ovLogoOn').checked,pgm:state.cgPgmId,scroll:state.scrollSeq.phase,
-                logoPlaying:state.logoPlay.playing,btnClock:document.getElementById('btnLayerClock').classList.contains('on'),
-                btnWeather:document.getElementById('btnLayerWeather').classList.contains('on'),btnLogo:document.getElementById('btnLayerLogo').classList.contains('on'),
+                pgm:state.cgPgmId,scroll:state.scrollSeq.phase,
+                logoOutCalls,logoMaster:state.logoMaster,btnClock:document.getElementById('btnLayerClock').classList.contains('on'),
+                btnWeather:document.getElementById('btnLayerWeather').classList.contains('on'),
                 toast:document.getElementById('toast').textContent};
               // Alt+Esc 단축키로도 전체 비우기 (v1.6.8: Shift+Esc 충돌 회피)
               document.getElementById('ovClockOn').checked=true;
               document.getElementById('ovWeatherOn').checked=true;
-              document.getElementById('ovLogoOn').checked=true;
               window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',altKey:true,bubbles:true,cancelable:true}));
               await wait(300);
-              const afterShift={clock:document.getElementById('ovClockOn').checked,weather:document.getElementById('ovWeatherOn').checked,logo:document.getElementById('ovLogoOn').checked};
+              const afterShift={clock:document.getElementById('ovClockOn').checked,weather:document.getElementById('ovWeatherOn').checked,logoMaster:state.logoMaster};
               return {big0,afterTake,afterSecond,afterStop,afterClear,afterShift};
             }""")
             self.assertEqual(r["big0"], {"text": "▶ 스크롤 재생 (Space)", "stopDisabled": True, "visible": True})
@@ -6165,13 +6186,14 @@ class TestV167Browser(unittest.TestCase):
             self.assertEqual(r["afterStop"]["phase"], "out")
             self.assertIsNone(r["afterStop"]["pgm"])
             ac = r["afterClear"]
-            self.assertEqual((ac["clock"], ac["weather"], ac["logo"]), (False, False, False))
+            self.assertEqual((ac["clock"], ac["weather"]), (False, False))
             self.assertIsNone(ac["pgm"])
             self.assertEqual(ac["scroll"], "idle")
-            self.assertFalse(ac["logoPlaying"])
-            self.assertEqual((ac["btnClock"], ac["btnWeather"], ac["btnLogo"]), (False, False, False))
+            self.assertEqual(ac["logoOutCalls"], 0)  # 로고송출 파이프라인은 별개 — 건드리지 않는다
+            self.assertTrue(ac["logoMaster"])
+            self.assertEqual((ac["btnClock"], ac["btnWeather"]), (False, False))
             self.assertIn("전체 비우기", ac["toast"])
-            self.assertEqual(r["afterShift"], {"clock": False, "weather": False, "logo": False})
+            self.assertEqual(r["afterShift"], {"clock": False, "weather": False, "logoMaster": True})
             self.assertEqual(errs, [])
 
     def test_weather_border_layouts_pixels_and_compose(self):
@@ -6180,7 +6202,6 @@ class TestV167Browser(unittest.TestCase):
               openPage('broadcast');
               const now=Date.now();
               document.getElementById('ovClockOn').checked=false;
-              document.getElementById('ovLogoOn').checked=false;
               document.getElementById('ovWeatherOn').checked=true;
               state.weather.cities=[{id:'ulsan',name:'울산',temp:4.1,label:'구름 조금',icon:'⛅'}];
               state.weather.updated=now; state.weather.ok=true; state.weather.source='open-meteo'; state.weather.offline=false;
@@ -6346,7 +6367,7 @@ class TestV167Browser(unittest.TestCase):
               drawLogoStage();
               const status=document.getElementById('logoPlayStatus').textContent;
               const stAfter=logoPlaylistState(base+90000);
-              // 방송송출 빠른 선택기
+              // 방송송출 탭의 로고송출 미니 리모컨 빠른 선택기 (v1.6.11)
               openPage('broadcast');
               const qs=document.getElementById('ovLogoQuickSlot');
               const qOpts=[...qs.options].map(o=>o.textContent);
@@ -6358,9 +6379,12 @@ class TestV167Browser(unittest.TestCase):
               const c=mkCanvas(1920,1080); const x=c.getContext('2d'); x.clearRect(0,0,1920,1080);
               drawBroadcastOverlay(x,1920,1080,Date.now());
               const dd=x.getImageData(0,0,1920,1080).data; let alpha=0; for(let k=3;k<dd.length;k+=4)alpha+=dd[k];
+              const lc=composeLogoOutput(Date.now()); const ld=lc.getContext('2d').getImageData(0,0,1920,1080).data; let logoAlpha=0; for(let k=3;k<ld.length;k+=4)logoAlpha+=ld[k];
               const quickBlank={mode:state.logoPlay.mode,ids:state.logoPlay.sectionIds.slice(),idx:state.logoPlay.idx,
-                ovLogoOn:document.getElementById('ovLogoOn').checked,active:logoActiveList(Date.now()).map(i=>i.name),
-                hold:logoPlaylistState(Date.now()).hold,alpha};
+                master:state.logoMaster,remoteOn:!!document.getElementById('bcastLogoRemote'),
+                remoteNow:document.getElementById('logoRemoteNow').textContent,
+                active:logoActiveList(Date.now()).map(i=>i.name),
+                hold:logoPlaylistState(Date.now()).hold,alpha,logoAlpha};
               qs.value=state.logoItems[0].id;
               document.getElementById('btnOvLogoQuickSection').click();
               const quickSec={mode:state.logoPlay.mode,ids:state.logoPlay.sectionIds.slice(),idx:state.logoPlay.idx};
@@ -6391,10 +6415,13 @@ class TestV167Browser(unittest.TestCase):
             self.assertEqual(r["quickBlank"]["mode"], "section")
             self.assertEqual(r["quickBlank"]["ids"], [r["quickBlank"]["ids"][0]])
             self.assertEqual(r["quickBlank"]["idx"], 2)
-            self.assertTrue(r["quickBlank"]["ovLogoOn"])
+            self.assertTrue(r["quickBlank"]["master"])
+            self.assertTrue(r["quickBlank"]["remoteOn"])       # 미니 리모컨이 방송송출 탭에 있음
+            self.assertIn("빈 페이지", r["quickBlank"]["remoteNow"])
             self.assertEqual(r["quickBlank"]["active"], ["빈 페이지"])
             self.assertTrue(r["quickBlank"]["hold"])
-            self.assertEqual(r["quickBlank"]["alpha"], 0)      # 빈 페이지는 아무것도 그리지 않는다
+            self.assertEqual(r["quickBlank"]["alpha"], 0)      # 방송송출 오버레이에는 로고가 없다
+            self.assertEqual(r["quickBlank"]["logoAlpha"], 0)  # 빈 페이지는 로고 전용 출력에도 아무것도 그리지 않는다
             self.assertEqual(r["quickSec"]["ids"][:2], [r["quickSec"]["ids"][0], r["quickSec"]["ids"][1]])
             self.assertEqual(r["quickSec"]["mode"], "section")
             self.assertEqual(r["full"]["mode"], "all")
@@ -6454,7 +6481,7 @@ class TestV168StaticAndServer(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.10")
+        self.assertEqual(server.VERSION, "1.6.11")
         self.assertIn("### v1.6.8", readme)
         self.assertIn('v1.6.8', html)
         self.assertTrue((ROOT / "static" / "stickers.js").exists())
@@ -7230,7 +7257,7 @@ class TestV168Browser(unittest.TestCase):
               sel.value='10';
               document.getElementById('btnCgClear').click(); await wait(200);
               const a2=sel.value;
-              document.getElementById('ovClockOn').checked=false; document.getElementById('ovWeatherOn').checked=false; document.getElementById('ovLogoOn').checked=false;
+              document.getElementById('ovClockOn').checked=false; document.getElementById('ovWeatherOn').checked=false;
               document.getElementById('ovClockOn').checked=true;
               window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',altKey:true,bubbles:true,cancelable:true}));
               await wait(250);
@@ -7289,12 +7316,12 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.10")
+        self.assertEqual(server.VERSION, "1.6.11")
         self.assertIn("### v1.6.9", readme)
         self.assertIn("8795", readme)
-        self.assertIn('id="verNow">v1.6.10', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.10', html)
-        self.assertEqual(js.count('version:"1.6.10"'), 2)
+        self.assertIn('id="verNow">v1.6.11', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.11', html)
+        self.assertEqual(js.count('version:"1.6.11"'), 2)
         # server.py: 8795 기본 · CI 8791 호환 · PHOTOSHOP_PORT
         for token in ["DEFAULT_PORT = 8795", "CI_COMPAT_PORT = 8791", "PHOTOSHOP_PORT",
                       'os.environ.get("GITHUB_ACTIONS") == "true"', "PORT = _resolve_port()"]:
@@ -7315,7 +7342,7 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
-            self.assertEqual(h["version"], "1.6.10")
+            self.assertEqual(h["version"], "1.6.11")
         finally:
             srv.shutdown()
             srv.server_close()
@@ -7332,11 +7359,11 @@ class TestV1610CompactUI(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.10")
+        self.assertEqual(server.VERSION, "1.6.11")
         self.assertIn("### v1.6.10", readme)
-        self.assertIn('id="verNow">v1.6.10', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.10', html)
-        self.assertEqual(js.count('version:"1.6.10"'), 2)
+        self.assertIn('id="verNow">v1.6.11', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.11', html)
+        self.assertEqual(js.count('version:"1.6.11"'), 2)
         # 헤더·탭·툴바·본문 기본 크기 슬림화
         for token in [
             ".logo{font-size:22px",
@@ -7431,4 +7458,413 @@ class TestV1610CompactUI(unittest.TestCase):
             self.assertEqual(m["saPos"], "static")
             self.assertFalse(m["overlap"], m)
             self.assertGreaterEqual(m["saTop"], m["pgmBottom"] - 1, m)
+            self.assertEqual(errs, [])
+
+
+# =====================================================================
+# v1.6.11 테스트 — 🏷️ 로고송출 탭(로고 전용 DeckLink Fill/Key 별도 송출) ·
+#   사전 테스트 로고 4종 + 화면해설방송 제작 고지 · 로고 파일 임포트 · 방송송출 미니 리모컨
+# =====================================================================
+
+class TestV1611LogoBroadcast(unittest.TestCase):
+    """v1.6.11 로고 전용 별도 Fill/Key 송출 파이프라인 · 로고송출 탭 · 방송송출 미니 리모컨."""
+
+    def test_static_tokens_tab_order_and_logo_output_ui(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.11")
+        self.assertIn("### v1.6.11", readme)
+        self.assertIn('id="verNow">v1.6.11', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.11', html)
+        self.assertEqual(js.count('version:"1.6.11"'), 2)
+        # 1) 탭 이름·위치: 🏷️ 로고송출 은 📡 방송송출 바로 오른쪽(2번째)
+        tabs = re.findall(r'<button data-page="(\w+)"', html)
+        self.assertEqual(tabs[:3], ["broadcast", "logo", "cut"])
+        self.assertIn('<button data-page="logo">🏷️ 로고송출</button>', html)
+        self.assertNotIn('>🏷 로고</button>', html)
+        # 2) 방송송출 탭에서 로고 리모컨 외의 로고 표시·합성·F9 제어는 완전히 제거
+        b0 = html.index('<section class="page on" id="page-broadcast">')
+        b1 = html.index('<section class="page" id="page-settings">', b0)
+        bcast = html[b0:b1]
+        for gone in ['id="btnLayerLogo"', 'id="kbdLogo"', 'id="ovLogoOn"', 'id="ovLogoFile"',
+                     'id="ovLogoPos"', 'id="ovLogoSize"', 'id="logoMasterOn"', 'id="cvLogo"',
+                     'id="logoAddFile"', 'id="logoOutPanel"']:
+            self.assertNotIn(gone, bcast, gone)
+        # 남은 것은 로고송출 미니 리모컨(상태·ON/OFF·슬롯 전환·탭 열기)뿐
+        for tok in ['id="bcastLogoRemote"', 'id="btnRemoteLogoOutStart"', 'id="btnRemoteLogoOutStop"',
+                    'id="btnRemoteOpenLogo"', 'id="btnRemoteLogoPrev"', 'id="btnRemoteLogoNext"',
+                    'id="ovLogoQuickSlot"', 'id="btnOvLogoQuickShow"', 'id="logoRemoteNow"', 'id="logoDataChip"']:
+            self.assertIn(tok, bcast, tok)
+        # 방송송출 JS에서 로고 오버레이·F9 로고 제어 제거 (로고는 전용 파이프라인만)
+        for gone_js in ["ovLogoOn", "ovLogoFile", "ovLogoPos", "ovLogoSize", "btnLayerLogo",
+                        "setLogoImage", 'logo:"F9"', 'matchShortcut(e,"logo")', "state.overlay.logoSrc"]:
+            self.assertNotIn(gone_js, js)
+        self.assertNotIn('id="btnLayerLogo"', html)
+        # 3) 로고송출 탭: 전용 DeckLink Fill/Key · 로고 PVW/PGM · 기본 로고 4종+고지 · 파일 임포트
+        l0 = html.index('<section class="page" id="page-logo">')
+        l1 = html.index('<section class="page" id="page-thumb">', l0)
+        logo = html[l0:l1]
+        for tok in ['id="logoOutFill"', 'id="logoOutKey"', 'id="logoOutFormat"', 'id="logoOutShaped"',
+                    'id="logoOutInvert"', 'id="btnLogoOutStart"', 'id="btnLogoOutStop"', 'id="btnLogoOutClear"',
+                    'id="btnLogoOutDevices"', 'id="logoOutDeviceList"', 'id="logoOutStatus"', 'id="logoOutChip"',
+                    'id="cvLogoPvw"', 'id="cvLogoPgm"', 'id="btnLogoTake"', 'id="logoPgmLamp"',
+                    'id="btnLogoPresetUbc"', 'id="btnLogoPresetUbcSbs"', 'id="btnLogoPresetUbcLive"',
+                    'id="btnLogoPresetUbcSbsLive"', 'id="btnLogoPresetHdNotice"', 'id="btnLogoPresetAll"',
+                    'id="logoMasterOn"', 'id="logoItemList"', 'id="cvLogo"', 'id="logoAddFile"']:
+            self.assertIn(tok, logo, tok)
+        self.assertIn('accept="image/gif,image/png,image/svg+xml,.svg,image/webp,image/jpeg,.webm,video/webm,.mp4,video/mp4,.mov,video/quicktime"', logo)
+        self.assertIn("multiple", logo[logo.index('id="logoAddFile"') - 200:logo.index('id="logoAddFile"') + 200])
+        # 4) server.py — 완전히 독립된 두 번째 CgOutput 파이프라인 + SVG 업로드
+        for tok in ["LOGO_OUT = CgOutput()", "def logo_out_status", "logo_fill_device", "logo_key_device",
+                    "/api/logo-out/status", "/api/logo-out/devices", "/api/logo-out/start",
+                    "/api/logo-out/stop", "/api/logo-out/clear", "/api/logo-out/frame",
+                    '".svg": "image/svg+xml"', 'label="로고송출"']:
+            self.assertIn(tok, src, tok)
+        self.assertIn('".svg"', src)
+        # 5) app.js — 로고 전용 출력·기본 로고 4종+고지·미니 리모컨
+        for tok in ["function logoOutStart", "function logoOutStop", "function logoOutClear",
+                    "function logoOutDevices", "function logoOutStatusText", "function composeLogoOutput",
+                    "function sendLogoFrame", "function logoOutPush", "function drawLogoOutputPreviews",
+                    "function updateLogoRemoteUI",
+                    "function addDefaultLogoPreset", "function addAllDefaultLogos", "function logoPresetHdNotice",
+                    "function logoPresetUbc", "function logoPresetUbcSbs", "function logoPresetUbcLive",
+                    "function logoPresetUbcSbsLive", "function logoRemoteStep", "function logoTakePvw",
+                    "UBC SBS + LIVE", "화면해설방송 제작 고지", "photoshop-logo-out"]:
+            self.assertIn(tok, js, tok)
+
+    def test_logo_out_pipeline_independent_from_cg(self):
+        # 모의 프로세스로 CG·LOGO_OUT 두 파이프라인이 서로 독립 상태임을 확인
+        self.assertIsNot(server.LOGO_OUT, server.CG)
+        self.assertIsInstance(server.LOGO_OUT, server.CgOutput)
+
+        def factory(cmd, **kw):
+            return _FakeProc()
+
+        a = server.CgOutput(popen=factory); a.start_settle = 0.01
+        b = server.CgOutput(popen=factory); b.start_settle = 0.01
+        try:
+            ok, msg = a.start("/no/ffmpeg", "DeckLink Duo (1)", "DeckLink Duo (2)", "1080i59.94")
+            self.assertTrue(ok, msg); self.assertIn("방송송출 시작", msg)
+            ok2, msg2 = b.start("/no/ffmpeg", "DeckLink Duo (3)", "DeckLink Duo (4)", "1080i59.94", label="로고송출")
+            self.assertTrue(ok2, msg2); self.assertIn("로고송출 시작", msg2)
+            self.assertNotEqual(msg, msg2)
+            st_a, st_b = a.status(), b.status()
+            self.assertTrue(st_a["running"]); self.assertTrue(st_b["running"])
+            self.assertEqual((st_a["fill"], st_a["key"]), ("DeckLink Duo (1)", "DeckLink Duo (2)"))
+            self.assertEqual((st_b["fill"], st_b["key"]), ("DeckLink Duo (3)", "DeckLink Duo (4)"))
+            # 한쪽 프레임/중지가 다른 쪽에 영향을 주지 않는다
+            self.assertTrue(a.set_frame(_byte_frame((255, 0, 0, 255)))[0])
+            self.assertTrue(b.set_frame(_byte_frame((0, 255, 0, 255)))[0])
+            time.sleep(0.15)
+            a.stop()
+            self.assertFalse(a.status()["running"])
+            self.assertTrue(b.status()["running"])
+            self.assertGreaterEqual(b.status()["frames"], 1)
+            b.clear()
+            self.assertTrue(b.status()["running"])
+            b.stop()
+            self.assertFalse(b.status()["running"])
+        finally:
+            a.stop(); b.stop()
+        # logo_out_status 는 logo_fill_device / logo_key_device 별칭을 돌려준다
+        old = server.LOGO_OUT
+        try:
+            server.LOGO_OUT = server.CgOutput(popen=factory); server.LOGO_OUT.start_settle = 0.01
+            self.assertTrue(server.LOGO_OUT.start("/no/ffmpeg", "DeckLink Duo (3)", "DeckLink Duo (4)", "1080i59.94", label="로고송출")[0])
+            st = server.logo_out_status()
+            self.assertEqual(st["logo_fill_device"], "DeckLink Duo (3)")
+            self.assertEqual(st["logo_key_device"], "DeckLink Duo (4)")
+            self.assertEqual(st["kind"], "logo")
+        finally:
+            try:
+                server.LOGO_OUT.stop()
+            except Exception:
+                pass
+            server.LOGO_OUT = old
+
+    def test_logo_out_api_flow_and_svg_upload(self):
+        old_data = os.environ.get("PHOTOSHOP_DATA")
+        old_logo = server.LOGO_OUT
+        old_cg = server.CG
+        td = tempfile.mkdtemp(prefix="ps1611_")
+        os.environ["PHOTOSHOP_DATA"] = td
+        try:
+            def factory(cmd, **kw):
+                return _FakeProc()
+            logo = server.CgOutput(popen=factory); logo.start_settle = 0.01
+            cg = server.CgOutput(popen=factory); cg.start_settle = 0.01
+            server.LOGO_OUT = logo
+            server.CG = cg
+            srv = server.make_server(0)
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                # 초기 상태: 둘 다 꺼짐
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/logo-out/status") as r:
+                    st0 = json.loads(r.read())
+                self.assertTrue(st0["ok"]); self.assertFalse(st0["running"])
+                self.assertIn("logo_fill_device", st0); self.assertIn("logo_key_device", st0)
+                # 로고 전용 시작 — logo_fill_device / logo_key_device 로도 받는다
+                d = post_json(port, "/api/logo-out/start", {
+                    "logo_fill_device": "DeckLink Duo (3)", "logo_key_device": "DeckLink Duo (4)",
+                    "format": "1080i59.94", "shaped": True, "invert": False})
+                self.assertTrue(d["ok"], d)
+                self.assertEqual(d["message"], "로고송출 시작: Fill=DeckLink Duo (3) / Key=DeckLink Duo (4) / 1080i59.94")
+                self.assertTrue(d["running"])
+                self.assertEqual((d["logo_fill_device"], d["logo_key_device"]), ("DeckLink Duo (3)", "DeckLink Duo (4)"))
+                # 방송송출(CG) 상태는 그대로 꺼짐 — 완전 독립
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/cg/status") as r:
+                    cgst = json.loads(r.read())
+                self.assertFalse(cgst["running"])
+                # 로고 프레임 push → 로고 파이프라인에만 반영
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/logo-out/frame?fade=0", data=_byte_frame((0, 200, 0, 255)),
+                    headers=auth_headers({"Content-Type": "application/octet-stream"}), method="POST")
+                with urllib.request.urlopen(req) as r:
+                    fr = json.loads(r.read())
+                self.assertTrue(fr["ok"]); self.assertTrue(fr["running"])
+                time.sleep(0.12)
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/logo-out/status") as r:
+                    st1 = json.loads(r.read())
+                self.assertGreaterEqual(st1["frames"], 1)
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/cg/status") as r:
+                    cgst = json.loads(r.read())
+                self.assertEqual(cgst["frames"], 0)
+                # 방송송출도 따로 켜고 끈다 — 서로 간섭 없음
+                d2 = post_json(port, "/api/cg/start", {"fill": "DeckLink Duo (1)", "key": "DeckLink Duo (2)", "format": "1080i59.94"})
+                self.assertTrue(d2["ok"], d2)
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/logo-out/status") as r:
+                    st2 = json.loads(r.read())
+                self.assertTrue(st2["running"])
+                self.assertEqual((st2["fill"], st2["key"]), ("DeckLink Duo (3)", "DeckLink Duo (4)"))
+                post_json(port, "/api/cg/stop", {})
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/logo-out/status") as r:
+                    st3 = json.loads(r.read())
+                self.assertTrue(st3["running"])          # 방송송출 중지는 로고송출에 영향 없음
+                # 로고 화면 비우기 → 송출 유지
+                cl = post_json(port, "/api/logo-out/clear", {"fade": 0})
+                self.assertTrue(cl["ok"]); self.assertTrue(cl["running"])
+                sp = post_json(port, "/api/logo-out/stop", {})
+                self.assertTrue(sp["ok"]); self.assertFalse(sp["running"])
+                self.assertEqual(sp["message"], "로고송출을 껐습니다")
+                # SVG 로고 업로드 + 서빙(content-type image/svg+xml)
+                svg = (b'<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" '
+                       b'width="120" height="60"><rect width="120" height="60" fill="#0a66ff"/></svg>')
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/logo/upload?name=" + urllib.parse.quote("테스트 로고.svg"),
+                    data=svg, headers=auth_headers({"Content-Type": "application/octet-stream"}), method="POST")
+                with urllib.request.urlopen(req) as r:
+                    up = json.loads(r.read())
+                self.assertTrue(up["ok"]); self.assertTrue(up["file"].endswith(".svg"))
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}" + up["url"]) as r:
+                    self.assertEqual(r.headers.get("Content-Type"), "image/svg+xml")
+                    self.assertEqual(r.read(), svg)
+                # SVG 가 아닌 가짜 .svg 는 거부
+                bad = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/logo/upload?name=fake.svg", data=b"not-an-svg",
+                    headers=auth_headers({"Content-Type": "application/octet-stream"}), method="POST")
+                with self.assertRaises(urllib.error.HTTPError) as cm:
+                    urllib.request.urlopen(bad)
+                self.assertEqual(cm.exception.code, 400)
+            finally:
+                try:
+                    logo.stop(); cg.stop()
+                except Exception:
+                    pass
+                srv.shutdown(); srv.server_close()
+        finally:
+            server.LOGO_OUT = old_logo
+            server.CG = old_cg
+            if old_data is None:
+                os.environ.pop("PHOTOSHOP_DATA", None)
+            else:
+                os.environ["PHOTOSHOP_DATA"] = old_data
+            shutil.rmtree(td, ignore_errors=True)
+
+    def test_logo_tab_presets_notice_import_and_pvw_pgm(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(260);
+              const tabs=[...document.querySelectorAll('#tabs button')].map(b=>b.textContent.trim());
+              // 1) 기본 제공 로고 4종 + 화면해설방송 제작 고지 버튼
+              $('btnLogoPresetUbc').click();
+              $('btnLogoPresetUbcSbs').click();
+              $('btnLogoPresetUbcLive').click();
+              $('btnLogoPresetUbcSbsLive').click();
+              $('btnLogoPresetHdNotice').click();
+              await wait(500);
+              const names=state.logoItems.map(i=>i.name);
+              const srcs=state.logoItems.map(i=>String(i.src).slice(0,22));
+              const dims=state.logoItems.map(i=>({w:i.w,h:i.h,dur:i.duration}));
+              // 투명 PNG 확인 (모서리 알파 0, 가운데 알파 > 0)
+              const alphaChecks=await Promise.all(state.logoItems.map(it=>new Promise(res=>{
+                const img=new Image();
+                img.onload=()=>{ const c=mkCanvas(img.width,img.height); const x=c.getContext('2d'); x.drawImage(img,0,0);
+                  const corner=x.getImageData(1,1,1,1).data[3];
+                  const all=x.getImageData(0,0,img.width,img.height).data; let solid=0;
+                  for(let k=3;k<all.length;k+=4) if(all[k]>0) solid++;
+                  res({w:img.width,h:img.height,corner,solid}); };
+                img.onerror=()=>res(null);
+                img.src=it.src;
+              })));
+              // 버튼을 다시 누르면 한 번 더 추가된다 (사용자가 원할 때 여러 개 배치 가능)
+              $('btnLogoPresetUbc').click();
+              const dup=state.logoItems.filter(i=>i.name==='UBC').length;
+              // [＋ 기본 5종 한 번에] 는 이름이 같은 항목을 건너뛰고, 빈 목록에서는 5종을 한 번에 넣는다
+              state.logoItems=[]; state.logoSelected=null;
+              const addedAgain=addAllDefaultLogos();
+              const totalAfterAll=state.logoItems.length;
+              // 2) 로고 PVW(선택 슬롯) / 로고 PGM(활성 로고) 미리보기
+              state.logoItems=[]; state.logoSelected=null; state.logoPlay.playing=false;
+              state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoPlay.idx=-1;
+              addDefaultLogoPreset('ubc', true); drawLogoStage(); await wait(120);
+              const pv=$('cvLogoPvw'), pg=$('cvLogoPgm');
+              const at=(cv,x,y)=>Array.from(cv.getContext('2d').getImageData(x,y,1,1).data);
+              const pvPix=at(pv,48+130,40+55), pgPix=at(pg,48+130,40+55);
+              const sizes={pv:[pv.width,pv.height],pg:[pg.width,pg.height],pvShown:pv.getBoundingClientRect().width>120};
+              // 로고 표시 마스터 OFF → PGM이 투명으로 비워진다
+              $('logoMasterOn').checked=false; $('logoMasterOn').dispatchEvent(new Event('change'));
+              drawLogoStage(); await wait(60);
+              const pgOff=at(pg,48+130,40+55);
+              $('logoMasterOn').checked=true; $('logoMasterOn').dispatchEvent(new Event('change'));
+              drawLogoStage(); await wait(60);
+              // 3) 여러 파일 한 번에 임포트 (PNG + SVG)
+              const mkFile=async(name,type)=>{
+                if(type==='image/svg+xml') return new File(['<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40" fill="#ff8800"/></svg>'], name, {type});
+                const c=document.createElement('canvas'); c.width=64; c.height=32; const x=c.getContext('2d'); x.fillStyle='#00aa44'; x.fillRect(0,0,64,32);
+                const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+                return new File([blob], name, {type:'image/png'});
+              };
+              const before=state.logoItems.length;
+              await logoUploadFiles([await mkFile('로고A.png','image/png'), await mkFile('로고B.svg','image/svg+xml')]);
+              await wait(200);
+              const afterFiles=state.logoItems.length;
+              const addedNames=state.logoItems.slice(before).map(i=>i.name);
+              const addedUrls=state.logoItems.slice(before).map(i=>i.src);
+              let svgCtype=''; try{ svgCtype=(await fetch(addedUrls[1])).headers.get('content-type'); }catch(e){}
+              // 방송송출 PGM에는 로고가 합성되지 않는다
+              const mainF=composeBroadcast(null, Date.now()).getContext('2d').getImageData(48+130, 40+55, 1, 1).data;
+              return {tabs,names,srcs,dims,alphaChecks,dup,addedAgain,totalAfterAll,
+                pvPix,pgPix,pgOff,sizes,afterFiles,addedNames,addedUrls,svgCtype,mainAlpha:mainF[3]};
+            }""")
+            self.assertEqual(r["tabs"][:2], ["📡 방송송출", "🏷️ 로고송출"])
+            self.assertEqual(r["names"], ["UBC", "UBC SBS", "UBC + LIVE", "UBC SBS + LIVE", "화면해설방송 제작 고지"])
+            for s in r["srcs"]:
+                self.assertTrue(s.startswith("data:image/png;base64,"), s)
+            for c in r["alphaChecks"]:
+                self.assertIsNotNone(c)
+                self.assertEqual(c["corner"], 0)          # 투명 배경
+                self.assertGreater(c["solid"], 1000)      # 내용은 불투명 픽셀로 채워짐
+            self.assertEqual(r["dims"][4]["dur"], 5)      # 화면해설 제작 고지 기본 5초
+            self.assertEqual(r["dup"], 2)
+            self.assertEqual(r["addedAgain"], 5)
+            self.assertEqual(r["totalAfterAll"], 5)
+            self.assertEqual(r["sizes"]["pv"], [1920, 1080]); self.assertEqual(r["sizes"]["pg"], [1920, 1080])
+            self.assertTrue(r["sizes"]["pvShown"])
+            self.assertEqual(r["pvPix"][3], 255); self.assertGreater(r["pvPix"][2], 100)   # 파란 UBC 배지
+            self.assertEqual(r["pgPix"][3], 255)
+            self.assertEqual(r["pgOff"][:3], [0, 0, 0])   # 마스터 OFF → 로고 PGM 미리보기가 검정(비어 있음)
+            self.assertEqual(r["afterFiles"], 1 + 2)      # 여러 파일 한 번에 2개 추가
+            self.assertEqual(r["addedNames"], ["로고A", "로고B"])
+            self.assertTrue(r["addedUrls"][0].endswith(".png")); self.assertTrue(r["addedUrls"][1].endswith(".svg"))
+            self.assertIn("image/svg+xml", r["svgCtype"])
+            self.assertEqual(r["mainAlpha"], 0)           # 방송송출 PGM 이중 합성 없음
+            self.assertEqual(errs, [])
+
+    def test_mini_remote_and_logo_output_controls(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              const calls=[]; let running=false; let frames=0;
+              const realFetch=window.fetch.bind(window);
+              window.fetch=(u,o)=>{
+                const s=String(u);
+                if(s.startsWith('/api/logo-out/')){
+                  calls.push(s.split('?')[0]);
+                  const js=(obj)=>Promise.resolve({ok:true,json:async()=>obj});
+                  if(s.startsWith('/api/logo-out/start')){ running=true; return js({ok:true,message:'로고송출 시작: Fill=DeckLink Duo (3) / Key=DeckLink Duo (4) / 1080i59.94',
+                    running:true,alive:true,fill:'DeckLink Duo (3)',key:'DeckLink Duo (4)',format:'1080i59.94',frames:0,
+                    logo_fill_device:'DeckLink Duo (3)',logo_key_device:'DeckLink Duo (4)',error:'',last_error:''}); }
+                  if(s.startsWith('/api/logo-out/frame')){ frames++; return js({ok:true,running,frames,fill:'DeckLink Duo (3)',key:'DeckLink Duo (4)',format:'1080i59.94',error:'',last_error:''}); }
+                  if(s.startsWith('/api/logo-out/stop')){ running=false; return js({ok:true,message:'로고송출을 껐습니다',running:false,frames,fill:'DeckLink Duo (3)',key:'DeckLink Duo (4)',format:'1080i59.94',error:'',last_error:''}); }
+                  if(s.startsWith('/api/logo-out/clear')){ return js({ok:true,message:'로고 화면을 비웠습니다 (투명)',running,frames,fill:'DeckLink Duo (3)',key:'DeckLink Duo (4)',format:'1080i59.94',error:'',last_error:''}); }
+                  if(s.startsWith('/api/logo-out/status')){ return js({ok:true,running,frames,fill:'DeckLink Duo (3)',key:'DeckLink Duo (4)',format:'1080i59.94',error:'',last_error:''}); }
+                  if(s.startsWith('/api/logo-out/devices')){ return js({ok:true,output:true,devices:['DeckLink Duo (1)','DeckLink Duo (2)','DeckLink Duo (3)','DeckLink Duo (4)'],note:'',logo_fill_device:'',logo_key_device:''}); }
+                }
+                return realFetch(u,o);
+              };
+              // 방송송출 탭 미니 리모컨에서 로고송출 제어
+              openPage('broadcast'); await wait(120);
+              state.cgRunning=false;
+              $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)';
+              logoOutSaveSettings();
+              // 로고 항목 3개 준비
+              state.logoItems=[]; state.logoSelected=null; state.logoPlay.playing=false;
+              state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoPlay.idx=-1;
+              const mk=(c)=>makeLogoDataUrl(100,60,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              addLogoItem(mk('#ff0000'),'로고1',{x:100,y:100,w:200,h:120});
+              addLogoItem(mk('#00ff00'),'로고2',{x:100,y:100,w:200,h:120});
+              addLogoItem(mk('#0000ff'),'로고3',{x:100,y:100,w:200,h:120});
+              await wait(120);
+              const before={chip:$('logoDataChip').textContent, remoteOn:!!$('bcastLogoRemote')};
+              // 미니 리모컨 ▶ 로고송출 ON
+              $('btnRemoteLogoOutStart').click(); await wait(250);
+              const afterStart={running:state.logoOut.running,chip:$('logoDataChip').textContent,onair:$('logoDataChip').dataset.state,
+                cgRunning:state.cgRunning, frames, remoteStatus:$('logoRemoteStatus').textContent,
+                startDisabled:$('btnRemoteLogoOutStart').disabled, fill:$('logoOutFill').value, key:$('logoOutKey').value};
+              // 슬롯 전환 (select + ▶ 슬롯 전환) → 현재 슬롯 확인
+              const qs=$('ovLogoQuickSlot'); qs.value=state.logoItems[2].id;
+              $('btnOvLogoQuickShow').click(); await wait(120);
+              const now2={idx:state.logoPlay.idx,now:$('logoRemoteNow').textContent};
+              // 다음 ▶ / ◀ 이전
+              $('btnRemoteLogoNext').click(); await wait(100);
+              const nowNext={idx:state.logoPlay.idx,now:$('logoRemoteNow').textContent};
+              $('btnRemoteLogoPrev').click(); await wait(100);
+              const nowPrev={idx:state.logoPlay.idx,now:$('logoRemoteNow').textContent};
+              // 미니 리모컨 ■ 로고송출 OFF
+              $('btnRemoteLogoOutStop').click(); await wait(150);
+              const afterStop={running:state.logoOut.running,chip:$('logoDataChip').textContent,onair:$('logoDataChip').dataset.state};
+              // 🏷️ 로고송출 탭 열기 버튼
+              $('btnRemoteOpenLogo').click(); await wait(120);
+              const openedLogo=document.getElementById('page-logo').classList.contains('on');
+              // 로고송출 탭의 장치 찾기 → devices 4개 중 3·4번 포트 자동 채움
+              $('logoOutFill').value=''; $('logoOutKey').value='';
+              $('btnLogoOutDevices').click(); await wait(150);
+              const devFill=$('logoOutFill').value, devKey=$('logoOutKey').value;
+              // 로고송출 탭 ▶ 로고 송출 켜기 → 로고 전용 프레임 push (/api/logo-out/frame)
+              $('btnLogoOutStart').click(); await wait(300);
+              const tabStart={running:state.logoOut.running, frames, chip:$('logoOutChip').textContent};
+              $('btnLogoOutStop').click(); await wait(120);
+              return {tabsTitles:[...document.querySelectorAll('#tabs button')].map(b=>b.textContent.trim()),
+                before, afterStart, now2, nowNext, nowPrev, afterStop, openedLogo, devFill, devKey, tabStart,
+                calls, cgRunningAfter:state.cgRunning, fillStored:JSON.parse(localStorage.getItem('photoshop-logo-out')||'{}')};
+            }""")
+            self.assertEqual(r["tabsTitles"][:2], ["📡 방송송출", "🏷️ 로고송출"])
+            self.assertTrue(r["before"]["remoteOn"])
+            self.assertIn("꺼짐", r["before"]["chip"])
+            self.assertTrue(r["afterStart"]["running"])
+            self.assertIn("ON AIR", r["afterStart"]["chip"]); self.assertEqual(r["afterStart"]["onair"], "on")
+            self.assertFalse(r["afterStart"]["cgRunning"])                # 방송송출 상태는 그대로
+            self.assertGreaterEqual(r["afterStart"]["frames"], 1)         # 로고 전용 프레임 전송
+            self.assertIn("ON AIR", r["afterStart"]["remoteStatus"])
+            self.assertTrue(r["afterStart"]["startDisabled"])
+            self.assertEqual((r["afterStart"]["fill"], r["afterStart"]["key"]), ("DeckLink Duo (3)", "DeckLink Duo (4)"))
+            self.assertEqual(r["now2"]["idx"], 2); self.assertIn("로고3", r["now2"]["now"])
+            self.assertEqual(r["nowNext"]["idx"], 0); self.assertIn("로고1", r["nowNext"]["now"])
+            self.assertEqual(r["nowPrev"]["idx"], 2)
+            self.assertFalse(r["afterStop"]["running"]); self.assertIn("꺼짐", r["afterStop"]["chip"])
+            self.assertTrue(r["openedLogo"])
+            self.assertEqual((r["devFill"], r["devKey"]), ("DeckLink Duo (3)", "DeckLink Duo (4)"))
+            self.assertTrue(r["tabStart"]["running"]); self.assertIn("ON AIR", r["tabStart"]["chip"])
+            self.assertFalse(r["cgRunningAfter"])
+            self.assertTrue(any("/api/logo-out/start" in c for c in r["calls"]))
+            self.assertTrue(any("/api/logo-out/frame" in c for c in r["calls"]))
+            self.assertTrue(any("/api/logo-out/stop" in c for c in r["calls"]))
+            self.assertTrue(any("/api/logo-out/devices" in c for c in r["calls"]))
+            self.assertEqual(r["fillStored"]["fill"], "DeckLink Duo (3)")
             self.assertEqual(errs, [])
