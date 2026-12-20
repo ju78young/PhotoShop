@@ -338,7 +338,7 @@ function openPage(name){
   if(name==="news"&&typeof updateNewsLogoPreview==="function"){updateNewsLogoPreview();}
   if(name==="news"||name==="fun"||name==="scroll"){if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();}
   if(name==="settings"&&typeof renderShortcutList==="function"){renderShortcutList();updateFontInfo();}
-  if(name==="logo"&&typeof drawLogoStage==="function"){renderLogoList();loadLogoEditor();renderLogoPresets();drawLogoStage();if(typeof refreshLogoOutStatus==="function")refreshLogoOutStatus();if(typeof updateLogoRemoteUI==="function")updateLogoRemoteUI();}
+  if(name==="logo"&&typeof drawLogoStage==="function"){renderLogoList();loadLogoEditor();renderLogoPresets();drawLogoStage();if(typeof refreshLogoOutStatus==="function")refreshLogoOutStatus();if(typeof updateLogoRemoteUI==="function")updateLogoRemoteUI();setTimeout(()=>{try{fitCgMonitors($("logoCenter"));drawLogoStage();}catch(e){}},0);}
   setTimeout(()=>{if(typeof window.repositionSplitters==="function")window.repositionSplitters();
     if(typeof fitProdStageCanvases==="function")fitProdStageCanvases();},0);
 }
@@ -390,9 +390,9 @@ function monitorModeForWidth(w){
 
 /* v1.6.3 PVW/PGM 캔버스를 가운데 영역에 꼭 맞게 줄인다 — 어떤 해상도·DPI에서도 잘림 0,
    16:9 비율 유지. (CSS만으로는 매우 낮은 창에서 캔버스가 영역 밖으로 넘쳤다.) */
-function fitCgMonitors(){
-  const center=$("bcastCenter");if(!center||!center.offsetParent)return;
-  const box=center.querySelector(".monitors"),pv=$("cvCgPvw"),pg=$("cvCgPgm"),strip=center.querySelector(".center-strip");
+function fitCgMonitors(center){
+  center=center||$("bcastCenter");if(!center||!center.offsetParent)return;
+  const box=center.querySelector(".monitors"),pv=center.querySelector(".monitor.pvw canvas.view")||$("cvCgPvw"),pg=center.querySelector(".monitor.pgm canvas.view")||$("cvCgPgm"),strip=center.querySelector(".center-strip");
   if(!box||!pv||!pg)return;
   const cs=getComputedStyle(center);
   const padX=(parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0);
@@ -3106,6 +3106,10 @@ state.logoSelected=state.logoItems.length?state.logoItems[0].id:null;
 state.logoPresets=(function(){const a=loadStore("photoshop-logo-presets",[]);return Array.isArray(a)?a:[];})();
 state.logoPlay={playing:false,idx:-1,startedAt:0,loop:loadStore("photoshop-logo-loop",true)!==false,mode:"all",sectionIds:null};
 state.logoMaster=loadStore("photoshop-logo-master",true)!==false;
+/* v1.6.12: 기본은 단일 슬롯 PVW→PGM 절체 — 선택 슬롯(PVW)과 송출 슬롯(PGM)을 분리하고,
+   겹침 표시(logoOverlap)는 명시적으로 켤 때만 사용한다. */
+state.logoPgmId=null;
+state.logoOverlap=loadStore("photoshop-logo-overlap",false)===true;
 state.logoOut={running:false,busy:false,sending:false,dirty:true,lastError:"",fill:"",key:"",format:"1080i59.94",nextAt:0};
 function overlaySettings(){
   return {clockOn:$("ovClockOn").checked,clockPos:$("ovClockPos").value,
@@ -4519,7 +4523,7 @@ function sceneListFileName(){
 }
 function saveSceneListFile(){
   const shapes=(typeof customShapesList==="function"?customShapesList():[]);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.11",savedAt:new Date().toISOString(),
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.12",savedAt:new Date().toISOString(),
     scenes:state.scenes,customShapes:shapes,customShapesVersion:(typeof CUSTOM_SHAPES_BACKUP_VERSION==="number"?CUSTOM_SHAPES_BACKUP_VERSION:1)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),sceneListFileName());
   toast("💾 페이지 목록 "+state.scenes.length+"장을 저장했습니다 (뉴스·예능·스크롤·변환 · 프리셋 "+shapes.length+"개 · backupVersion 1)");
@@ -6007,12 +6011,14 @@ function weatherBoxModel(now){
 function drawWeatherBox(x,r,now){
   const m=weatherBoxModel(now),c=weatherDesign();
   const layout=weatherLayoutMode(c.weatherLayout);
+  const ubcStyle=layout==="ubc2col";
   const base=(typeof weatherLayoutBase==="function")?weatherLayoutBase(layout):{w:420,h:120};
   const bw=base.w,bh=base.h,rad=Math.max(0,Math.min(60,+c.weatherRadius||0));
   const fam=fontFamily(c.weatherFont);
   x.save();x.translate(r.x,r.y);x.scale(r.w/bw,r.h/bh);
-  if(c.weatherBgAlpha>0){x.fillStyle=hexToRgba(c.weatherBg,c.weatherBgAlpha);rr(x,0,0,bw,bh,rad);x.fill();}
-  if(c.weatherBorder!==false){
+  /* v1.6.12: UBC 2열 스타일은 파란 배경 박스·테두리 없이 투명 배경 위 깔끔한 흰 글자 + | 구분선 */
+  if(!ubcStyle&&c.weatherBgAlpha>0){x.fillStyle=hexToRgba(c.weatherBg,c.weatherBgAlpha);rr(x,0,0,bw,bh,rad);x.fill();}
+  if(!ubcStyle&&c.weatherBorder!==false){
     x.strokeStyle=m.freshness.fresh?"rgba(143,208,255,.55)":"rgba(255,180,90,.75)";x.lineWidth=2;
     rr(x,1,1,bw-2,bh-2,Math.max(0,rad-1));x.stroke();
   }
@@ -6024,11 +6030,15 @@ function drawWeatherBox(x,r,now){
     :null;
   x.textBaseline="middle";try{x.letterSpacing="0px";}catch(e){}
   if(plan){
-    for(const row of plan.rows){
-      x.font=`${row.weight} ${row.fontSize}px ${fam}`;
-      x.textAlign=row.align;x.globalAlpha=row.alpha;
-      x.fillStyle=c.weatherColor;
-      x.fillText(row.text,row.x,row.y);
+    if(ubcStyle){
+      drawUbcPlan(x,plan,c.weatherColor,fam,{});
+    }else{
+      for(const row of plan.rows){
+        x.font=`${row.weight} ${row.fontSize}px ${fam}`;
+        x.textAlign=row.align;x.globalAlpha=row.alpha;
+        x.fillStyle=c.weatherColor;
+        x.fillText(row.text,row.x,row.y);
+      }
     }
   }else{
     x.textAlign="center";
@@ -6115,32 +6125,108 @@ function logoPlaylistTick(now){
   if(st.ended){state.logoPlay.playing=false;return true;}
   return changed;
 }
+function logoPgmItem(){return logoItemById(state.logoPgmId);}
+function logoIsUbc(it){return !!(it&&(it.kind==="ubc"||it.kind==="ubcweather"));}
+function logoItemDynamic(it){return !!(it&&(it.kind==="ubc"||it.kind==="ubcweather"));}
+/* v1.6.12: 기본 단일 슬롯 절체 — PGM에 올라간 슬롯 하나만 그린다.
+   플레이리스트/선택 구간 실행 중에는 그 진행 순서를 따르고, 겹침 표시(logoOverlap)를 켠 경우에만 체크한 항목을 모두 그린다. */
 function logoActiveList(now){
   const items=state.logoItems||[];
   if(!items.length)return [];
   if(state.logoMaster===false)return [];
+  if(state.logoOverlap)return items.filter(it=>it&&it.on);
   if(state.logoPlay.playing){
     if(+state.logoPlay.startedAt<=0)state.logoPlay.startedAt=now==null?Date.now():now;
     const st=logoPlaylistState(now);
     if(st)return [items[st.idx]].filter(Boolean);
   }
-  return items.filter(it=>it&&it.on);
+  const pg=logoItemById(state.logoPgmId);
+  return pg?[pg]:[];
 }
-function drawLogoItemAt(x,it){
-  if(!it||!it.src)return;
+/* v1.6.12: 투명 배경 위 UBC식 깔끔한 방송 글자 — 얇은 어두운 외곽선 + 그림자로 밝은 영상 위에서도 읽히게. */
+function drawUbcPlan(x,plan,col,fam,opt){
+  opt=opt||{};
+  x.save();
+  x.textBaseline="middle";x.textAlign="center";x.lineJoin="round";
+  try{x.letterSpacing="0px";}catch(e){}
+  for(const r of plan.rows||[]){
+    x.font=`${r.weight} ${r.fontSize}px ${fam}`;
+    x.textAlign=r.align||"center";
+    const a=r.alpha==null?1:r.alpha;
+    x.save();
+    x.globalAlpha*=a;
+    x.shadowColor="rgba(0,0,0,.72)";x.shadowBlur=Math.max(2,r.fontSize*0.085);x.shadowOffsetY=Math.max(1,r.fontSize*0.035);
+    x.strokeStyle="rgba(8,10,14,.72)";x.lineWidth=Math.max(1.1,r.fontSize*0.042);
+    x.strokeText(r.text,r.x,r.y);
+    x.restore();
+    x.save();
+    x.globalAlpha*=a;
+    if(opt.gradient&&r.role!=="live"&&r.role!=="sep"){
+      const g=x.createLinearGradient(0,r.y-r.fontSize*0.44,0,r.y+r.fontSize*0.44);
+      g.addColorStop(0,"#ffffff");g.addColorStop(0.52,col);g.addColorStop(1,"#cfd2d6");
+      x.fillStyle=g;
+    }else x.fillStyle=col;
+    x.fillText(r.text,r.x,r.y);
+    x.restore();
+  }
+  for(const b of plan.bars||[]){
+    x.save();
+    x.shadowColor="rgba(0,0,0,.7)";x.shadowBlur=3;x.shadowOffsetY=1;
+    x.fillStyle="rgba(10,12,16,.55)";x.fillRect(b.x-1,b.y-1,b.w+2,b.h+2);
+    x.restore();
+    x.fillStyle=col;x.fillRect(b.x,b.y,b.w,b.h);
+  }
+  x.restore();
+}
+/* v1.6.12: UBC 로고(투명 PNG 대신 매 프레임 캔버스로 그려 실시간 시계를 반영) */
+function drawUbcLogoItem(x,it,now){
+  const bx=+it.x||0,by=+it.y||0,w=Math.max(4,+it.w||300),h=Math.max(4,+it.h||100);
+  const fam=fontFamily("Pretendard"),col=it.color||"#f3f4f6";
+  const plan=ubcLogoPlan({w,h,topMode:it.topMode,clock:!!it.clock,live:!!it.live,now,
+    measure:(t,wt,fs)=>{x.font=`${wt} ${fs}px ${fam}`;return x.measureText(String(t)).width;}});
+  x.save();x.translate(bx,by);
+  drawUbcPlan(x,plan,col,fam,{gradient:true});
+  x.restore();
+}
+/* v1.6.12: UBC 2열 날씨 로고 — 울산 | 맑음 / 3°C (원하면 위에 21(월) | 07:02 시계·LIVE 줄 추가) */
+function drawUbcWeatherItem(x,it,now){
+  const bx=+it.x||0,by=+it.y||0,w=Math.max(4,+it.w||360),h=Math.max(4,+it.h||170);
+  const fam=fontFamily("Pretendard"),col=it.color||"#f3f4f6";
+  const m=weatherBoxModel(now),v=m.view;
+  const measure=(t,wt,fs)=>{x.font=`${wt} ${fs}px ${fam}`;return x.measureText(String(t)).width;};
+  x.save();x.translate(bx,by);
+  let wy=0,wh=h;
+  if(it.clock){
+    const ch=Math.round(h*0.30);
+    const cl=ubcClockLineLayout({w,h:ch,now,live:!!it.live,measure});
+    drawUbcPlan(x,cl,col,fam,{gradient:true});
+    wy=ch;wh=h-ch;
+  }
+  const size=Math.max(16,Math.round(wh*0.42));
+  const plan=weatherLayoutPlan({w,h:wh,size,layout:"ubc2col",name:v.name,tempText:v.tempText,label:v.label,icon:v.icon,measure});
+  x.save();x.translate(0,wy);
+  drawUbcPlan(x,plan,col,fam,{});
+  x.restore();
+  x.restore();
+}
+function drawLogoItemAt(x,it,now){
+  if(!it)return;
   const alpha=Math.max(0,Math.min(1,it.alpha==null?1:+it.alpha));
   if(alpha<=0)return;
   const prev=x.globalAlpha;
   x.save();x.globalAlpha=prev*alpha;
-  drawBitmapOrImage(x,it.src,+it.x||0,+it.y||0,Math.max(4,+it.w||200),Math.max(4,+it.h||100));
+  if(it.kind==="ubc")drawUbcLogoItem(x,it,now);
+  else if(it.kind==="ubcweather")drawUbcWeatherItem(x,it,now);
+  else if(it.src)drawBitmapOrImage(x,it.src,+it.x||0,+it.y||0,Math.max(4,+it.w||200),Math.max(4,+it.h||100));
   x.restore();x.globalAlpha=prev;
 }
 function drawLogoItems(x,W,H,now){
   const items=state.logoItems||[];
   if(!items.length||state.logoMaster===false)return false;
   const t=now==null?Date.now():now;
-  for(const it of logoActiveList(t))drawLogoItemAt(x,it);
-  return true;
+  const list=logoActiveList(t);
+  for(const it of list)drawLogoItemAt(x,it,t);
+  return list.length>0;
 }
 function syncLogoMasterUI(){const mo=$("logoMasterOn");if(mo)mo.checked=state.logoMaster!==false;}
 function ensureLogoMasterOn(){
@@ -6162,11 +6248,14 @@ function addLogoItem(src,name,opt){
   opt=opt||{};
   const n=(state.logoItems||[]).length;
   const w=Math.max(20,+opt.w||220);
-  const it={id:newLogoId(),name:String(name||"로고").replace(/\.[^.]+$/,""),on:opt.on!==false,src:src||"",
+  const kind=opt.kind||"";
+  const it={id:newLogoId(),name:String(name||"로고").replace(/\.[^.]+$/,""),on:opt.on!==false,src:src||"",kind,
     x:Math.round(opt.x!=null?opt.x:48+(n%4)*56),y:Math.round(opt.y!=null?opt.y:40+(n%4)*72),
-    w,h:Math.round(opt.h||120),alpha:1,duration:Math.max(0,+opt.duration||0)};
+    w,h:Math.round(+opt.h||120),alpha:1,duration:Math.max(0,+opt.duration||0)};
+  if(kind==="ubc"){it.topMode=opt.topMode==="ubcsbs"?"ubcsbs":"ubc";it.clock=!!opt.clock;it.live=!!opt.live;if(opt.color)it.color=opt.color;}
+  if(kind==="ubcweather"){it.clock=!!opt.clock;it.live=!!opt.live;if(opt.color)it.color=opt.color;}
   state.logoItems.push(it);state.logoSelected=it.id;logoItemsSave();
-  logoAspectFromSrc(src,a=>{
+  if(!kind)logoAspectFromSrc(src,a=>{
     if(!(state.logoItems||[]).some(v=>v&&v.id===it.id))return;
     if(!opt.w&&!opt.h&&a){it.h=Math.max(10,Math.round(w/a));logoItemsSave();}
     renderLogoList();loadLogoEditor();logoRedrawAll();
@@ -6175,77 +6264,63 @@ function addLogoItem(src,name,opt){
   return it;
 }
 function makeLogoDataUrl(w,h,draw){const c=mkCanvas(w,h),x=c.getContext("2d");draw(x,w,h);return c.toDataURL("image/png");}
+/* v1.6.12: 투명 배경 + 굵은 흰/연회색 글자 + 얇은 외곽선·그림자 — 방송용 깔끔한 고지·LIVE 글자 */
+function drawCleanBroadcastNotice(x,w,h,title,sub){
+  const px=Math.round(h*0.20);
+  const fs1=Math.round(h*0.34),fs2=Math.round(h*0.20);
+  const y1=Math.round(h*0.34),y2=Math.round(h*0.76),ruleY=Math.round(h*0.555);
+  x.save();x.textAlign="left";x.textBaseline="middle";x.lineJoin="round";
+  x.shadowColor="rgba(0,0,0,.72)";x.shadowBlur=Math.max(4,h*0.045);x.shadowOffsetY=Math.max(2,h*0.02);
+  x.font=`900 ${fs1}px ${fontFamily("Pretendard")}`;
+  x.strokeStyle="rgba(8,10,14,.70)";x.lineWidth=Math.max(1.4,fs1*0.045);
+  x.strokeText(title,px,y1);
+  const g=x.createLinearGradient(0,y1-fs1*0.45,0,y1+fs1*0.45);
+  g.addColorStop(0,"#ffffff");g.addColorStop(0.55,"#f3f4f6");g.addColorStop(1,"#cfd2d6");
+  x.fillStyle=g;x.fillText(title,px,y1);
+  x.font=`800 ${fs2}px ${fontFamily("Pretendard")}`;
+  x.strokeStyle="rgba(8,10,14,.66)";x.lineWidth=Math.max(1.1,fs2*0.04);
+  x.strokeText(sub,px,y2);
+  x.fillStyle="#f3f4f6";x.fillText(sub,px,y2);
+  x.restore();
+  x.save();x.shadowColor="rgba(0,0,0,.65)";x.shadowBlur=4;x.shadowOffsetY=1;
+  x.fillStyle="rgba(243,244,246,.9)";x.fillRect(px,ruleY,w-px*2,Math.max(2,Math.round(h*0.015)));x.restore();
+}
 function addQuickLiveBadge(){
-  const data=makeLogoDataUrl(300,108,(x,w,h)=>{
-    x.fillStyle="#d81e2c";rr(x,2,2,w-4,h-4,16);x.fill();
-    x.fillStyle="#ffffff";x.beginPath();x.arc(48,h/2,13,0,Math.PI*2);x.fill();
-    x.font=`900 52px ${fontFamily("Pretendard")}`;x.textAlign="left";x.textBaseline="middle";x.fillText("LIVE",80,h/2+3);
+  const data=makeLogoDataUrl(260,96,(x,w,h)=>{
+    x.save();x.font=`900 ${Math.round(h*0.78)}px ${fontFamily("Pretendard")}`;x.textAlign="center";x.textBaseline="middle";
+    x.shadowColor="rgba(0,0,0,.72)";x.shadowBlur=6;x.shadowOffsetY=2;
+    x.strokeStyle="rgba(8,10,14,.7)";x.lineWidth=3;x.lineJoin="round";
+    x.strokeText("LIVE",w/2,h/2+4);
+    x.fillStyle="#f3f4f6";x.fillText("LIVE",w/2,h/2+4);
+    x.restore();
   });
-  addLogoItem(data,"LIVE 배지",{x:48,y:40,w:220,h:79,duration:0});
-  toast("LIVE 배지를 추가했습니다 — 필요할 때만 체크하세요");
+  addLogoItem(data,"LIVE 배지",{x:48,y:40,w:200,h:74,duration:0});
+  toast("LIVE 글자를 추가했습니다 — 필요할 때만 PGM에 올리세요");
 }
 function addQuickNoticeBanner(){
-  const data=makeLogoDataUrl(760,150,(x,w,h)=>{
-    x.fillStyle="rgba(9,22,44,.92)";rr(x,2,2,w-4,h-4,14);x.fill();
-    x.strokeStyle="#8fd0ff";x.lineWidth=4;rr(x,3,3,w-6,h-6,13);x.stroke();
-    x.fillStyle="#ffe27a";x.font=`900 44px ${fontFamily("Pretendard")}`;x.textAlign="left";x.textBaseline="middle";
-    x.fillText("화면해설방송 안내",36,h/2-14);
-    x.fillStyle="#ffffff";x.font=`800 30px ${fontFamily("Pretendard")}`;
-    x.fillText("오늘 방송은 화면해설로 함께합니다",36,h/2+32);
-  });
+  const data=makeLogoDataUrl(760,150,(x,w,h)=>drawCleanBroadcastNotice(x,w,h,"화면해설방송 안내","오늘 방송은 화면해설로 함께합니다"));
   addLogoItem(data,"화면해설방송 공지",{x:48,y:840,w:620,h:122,duration:5});
   toast("화면해설방송 공지 배너를 추가했습니다 — 기본 표시 시간 5초");
 }
-/* ---------- v1.6.11: 사전 테스트용 기본 로고 4종 + 화면해설방송 제작 고지 (투명 PNG) ---------- */
-function drawUbcBadge(x,bx,by,bw,bh){
-  const r=Math.min(Math.max(8,bh*0.22),42);
-  const g=x.createLinearGradient(bx,by,bx,by+bh);g.addColorStop(0,"#1f7ae0");g.addColorStop(1,"#0a3f91");
-  x.fillStyle=g;rr(x,bx,by,bw,bh,r);x.fill();
-  x.strokeStyle="rgba(255,255,255,.92)";x.lineWidth=Math.max(2,bh*0.035);rr(x,bx+3,by+3,bw-6,bh-6,Math.max(4,r-3));x.stroke();
-  x.fillStyle="#ffffff";x.font=`900 ${Math.round(bh*0.56)}px ${fontFamily("Pretendard")}`;x.textAlign="center";x.textBaseline="middle";
-  x.fillText("UBC",bx+bw/2,by+bh/2+bh*0.03);
-}
-function drawSbsWordmark(x,bx,by,bw,bh){
-  const fs=Math.round(bh*0.82);
-  x.font=`900 ${fs}px ${fontFamily("Pretendard")}`;x.textBaseline="middle";x.textAlign="left";
-  const tw=x.measureText("SBS").width,sc=Math.min(1,(bw-bh*0.42)/Math.max(1,tw));
-  x.save();x.translate(bx,by+bh/2+bh*0.03);x.scale(sc,sc);
-  x.fillStyle="#143c8c";x.fillText("SBS",0,0);
-  x.fillStyle="#e11d2e";x.beginPath();x.arc(tw+bh*0.16,0,Math.max(6,bh*0.11),0,Math.PI*2);x.fill();
-  x.restore();
-}
-function drawLivePill(x,bx,by,bw,bh){
-  x.fillStyle="#d81e2c";rr(x,bx,by,bw,bh,Math.min(20,bh*0.3));x.fill();
-  x.fillStyle="#ffffff";x.beginPath();x.arc(bx+bh*0.46,by+bh/2,bh*0.12,0,Math.PI*2);x.fill();
-  x.font=`900 ${Math.round(bh*0.5)}px ${fontFamily("Pretendard")}`;x.textAlign="left";x.textBaseline="middle";
-  x.fillText("LIVE",bx+bh*0.76,by+bh/2+bh*0.03);
-}
-function logoPresetUbc(){return makeLogoDataUrl(520,220,(x,w,h)=>drawUbcBadge(x,6,6,w-12,h-12));}
-function logoPresetUbcSbs(){return makeLogoDataUrl(520,420,(x,w,h)=>{drawUbcBadge(x,6,6,w-12,194);drawSbsWordmark(x,70,232,w-140,164);});}
-function logoPresetUbcLive(){return makeLogoDataUrl(520,400,(x,w,h)=>{drawUbcBadge(x,6,6,w-12,210);drawLivePill(x,110,254,300,104);});}
-function logoPresetUbcSbsLive(){return makeLogoDataUrl(760,380,(x,w,h)=>{drawUbcBadge(x,6,6,352,166);drawSbsWordmark(x,386,26,360,150);drawLivePill(x,150,228,460,120);});}
+/* ---------- v1.6.12: UBC 실제 방송 스타일 기본 로고 세트 (투명 · 실시간 시계·LIVE·2열 날씨·화면해설 고지) ---------- */
 function logoPresetHdNotice(){
-  return makeLogoDataUrl(900,210,(x,w,h)=>{
-    x.fillStyle="rgba(9,22,44,.92)";rr(x,2,2,w-4,h-4,16);x.fill();
-    x.strokeStyle="#8fd0ff";x.lineWidth=5;rr(x,4,4,w-8,h-8,15);x.stroke();
-    x.fillStyle="#ffe27a";x.font=`900 56px ${fontFamily("Pretendard")}`;x.textAlign="left";x.textBaseline="middle";
-    x.fillText("화면해설방송 제작 고지",40,72);
-    x.fillStyle="#ffffff";x.font=`800 36px ${fontFamily("Pretendard")}`;
-    x.fillText("이 프로그램은 화면해설방송으로 제작되었습니다",40,146);
-  });
+  return makeLogoDataUrl(900,170,(x,w,h)=>drawCleanBroadcastNotice(x,w,h,"화면해설방송 제작 고지","이 프로그램은 화면해설방송으로 제작되었습니다"));
 }
 const DEFAULT_LOGO_PRESETS=[
-  {key:"ubc",name:"UBC",w:260,h:110,x:48,y:40,duration:0,make:logoPresetUbc},
-  {key:"ubcsbs",name:"UBC SBS",w:230,h:186,x:48,y:165,duration:0,make:logoPresetUbcSbs},
-  {key:"ubclive",name:"UBC + LIVE",w:230,h:177,x:48,y:366,duration:0,make:logoPresetUbcLive},
-  {key:"ubcsbslive",name:"UBC SBS + LIVE",w:320,h:160,x:48,y:558,duration:0,make:logoPresetUbcSbsLive},
-  {key:"hdnotice",name:"화면해설방송 제작 고지",w:760,h:178,x:48,y:745,duration:5,make:logoPresetHdNotice},
+  {key:"ubc",name:"UBC",w:250,h:100,x:48,y:40,duration:0,opt:{kind:"ubc",topMode:"ubc",clock:false,live:false}},
+  {key:"ubcsbs",name:"UBC | SBS",w:360,h:105,x:48,y:40,duration:0,opt:{kind:"ubc",topMode:"ubcsbs",clock:false,live:false}},
+  {key:"ubcclock",name:"UBC + 시계",w:290,h:185,x:48,y:40,duration:0,opt:{kind:"ubc",topMode:"ubc",clock:true,live:false}},
+  {key:"ubcsbsclocklive",name:"UBC | SBS + 시계 LIVE",w:480,h:190,x:48,y:40,duration:0,opt:{kind:"ubc",topMode:"ubcsbs",clock:true,live:true}},
+  {key:"ubcweather",name:"UBC 2열 날씨",w:360,h:170,x:48,y:40,duration:0,opt:{kind:"ubcweather",clock:false,live:false}},
+  {key:"hdnotice",name:"화면해설방송 제작 고지",w:860,h:170,x:48,y:40,duration:5,make:logoPresetHdNotice},
 ];
 function addDefaultLogoPreset(key,quiet){
   const p=DEFAULT_LOGO_PRESETS.find(v=>v.key===key);
   if(!p)return null;
-  const it=addLogoItem(p.make(),p.name,{x:p.x,y:p.y,w:p.w,h:p.h,duration:p.duration});
-  if(!quiet)toast("⭐ 기본 로고 '"+p.name+"'을(를) 추가했습니다 — 로고송출 탭에서 크기·위치를 조절하세요");
+  const it=p.make
+    ? addLogoItem(p.make(),p.name,{x:p.x,y:p.y,w:p.w,h:p.h,duration:p.duration})
+    : addLogoItem("",p.name,Object.assign({x:p.x,y:p.y,w:p.w,h:p.h,duration:p.duration},p.opt));
+  if(!quiet)toast("⭐ 기본 로고 '"+p.name+"'을(를) 추가했습니다 — PVW에서 크기·위치를 조절하고 [TAKE]로 PGM에 올리세요");
   return it;
 }
 function addAllDefaultLogos(){
@@ -6255,7 +6330,7 @@ function addAllDefaultLogos(){
     addDefaultLogoPreset(p.key,true);n++;
   }
   ensureLogoMasterOn();
-  toast(n?("⭐ 기본 로고 "+n+"종을 한 번에 추가했습니다"):"기본 로고 5종이 이미 모두 있습니다");
+  toast(n?("⭐ 기본 로고 "+n+"종을 한 번에 추가했습니다"):("기본 로고 "+DEFAULT_LOGO_PRESETS.length+"종이 이미 모두 있습니다"));
   return n;
 }
 /* ---------- v1.6.11: 로고 전용 DeckLink Fill/Key 별도 송출 파이프라인 (방송송출 CG와 완전 독립) ---------- */
@@ -6319,12 +6394,17 @@ function updateLogoRemoteUI(){
   for(const [id,dis] of [["btnRemoteLogoOutStart",running],["btnRemoteLogoOutStop",!running],["btnLogoOutStart",running],["btnLogoOutStop",!running]]){
     const b=$(id);if(b)b.disabled=dis;
   }
+  const pill=$("logoOutPill");if(pill){pill.innerHTML="로고 DeckLink <b>"+(running?"ON":"OFF")+"</b>";pill.classList.toggle("live",running);}
   const lamp=$("logoPgmLamp");if(lamp){lamp.textContent=running?"ON AIR":"OFF";lamp.classList.toggle("live",running);}
 }
 function composeLogoOutput(now){
   const c=mkCanvas(1920,1080),x=c.getContext("2d");
   const t=now==null?Date.now():now;
-  if(state.logoMaster!==false)drawLogoItems(x,1920,1080,t);
+  /* v1.6.12: 매 프레임 완전히 clearRect 한 뒤 현재 PGM 로고 하나만 그린다 — 이전 로고 잔상·겹침 없음 */
+  x.clearRect(0,0,1920,1080);
+  if(state.logoMaster!==false){
+    for(const it of logoActiveList(t))drawLogoItemAt(x,it,t);
+  }
   return c;
 }
 async function sendLogoFrame(canvas,fade){
@@ -6346,15 +6426,25 @@ async function logoOutPush(fade){
   }catch(err){state.logoOut.lastError=String(err&&err.message||err);return null;}
   finally{state.logoOut.sending=false;}
 }
+function logoItemFastAnimated(it){return !!(it&&it.src&&(isGifSrc(it.src)||(typeof isVideoSrc==="function"&&isVideoSrc(it.src))));}
+function logoItemLiveAnimated(it){return !!(it&&((it.kind==="ubc"&&it.clock)||it.kind==="ubcweather"));}
 function logoOutAnimated(){
   if(state.logoPlay.playing)return true;
-  const items=logoActiveList(Date.now());
-  return items.some(it=>it&&it.src&&(isGifSrc(it.src)||(typeof isVideoSrc==="function"&&isVideoSrc(it.src))));
+  return logoActiveList(Date.now()).some(it=>logoItemFastAnimated(it)||logoItemLiveAnimated(it));
+}
+function logoPreviewAnimated(){
+  const sel=logoSelected();
+  return logoOutAnimated()||logoItemFastAnimated(sel)||logoItemLiveAnimated(sel);
 }
 function logoOutTick(){
   if(!state.logoOut.running||state.logoOut.sending)return;
-  if(!state.logoOut.dirty&&!logoOutAnimated())return;
-  logoOutPush(0);
+  if(state.logoOut.dirty){logoOutPush(0);return;}
+  const active=logoActiveList(Date.now());
+  if(active.some(logoItemFastAnimated)){logoOutPush(0);return;}
+  if(active.some(logoItemLiveAnimated)){
+    const now=Date.now();
+    if(now>=(state.logoOut.nextAt||0)){state.logoOut.nextAt=now+1000;logoOutPush(0);}
+  }
 }
 function logoOutSync(){
   state.logoOut.dirty=true;
@@ -6364,12 +6454,30 @@ function logoOutSync(){
 function drawLogoOutputPreviews(now){
   const t=now==null?Date.now():now;
   const items=state.logoItems||[];
+  const sel=logoSelected();
   const pv=$("cvLogoPvw");
   if(pv){
     if(pv.width!==1920)pv.width=1920;if(pv.height!==1080)pv.height=1080;
-    const x=pv.getContext("2d");drawStudioBg(x);
-    const sel=logoSelected();
-    if(sel&&sel.src&&state.logoMaster!==false)drawLogoItemAt(x,sel);
+    const x=pv.getContext("2d");
+    x.clearRect(0,0,1920,1080);drawStudioBg(x);
+    if(sel&&state.logoMaster!==false){
+      drawLogoItemAt(x,sel,t);
+      const bx=+sel.x||0,by=+sel.y||0,bw=Math.max(4,+sel.w||200),bh=Math.max(4,+sel.h||100);
+      x.save();
+      x.strokeStyle="rgba(0,0,0,.55)";x.lineWidth=10;x.strokeRect(bx,by,bw,bh);
+      x.strokeStyle="#3ec6ff";x.lineWidth=5;x.setLineDash([18,10]);x.strokeRect(bx,by,bw,bh);x.setLineDash([]);
+      x.fillStyle="#3ec6ff";x.fillRect(bx+bw-17,by+bh-17,34,34);
+      x.strokeStyle="#06121f";x.lineWidth=3;x.strokeRect(bx+bw-17,by+bh-17,34,34);
+      x.font=`900 24px ${fontFamily("Pretendard")}`;
+      const lab=(sel.name||"로고")+" · 끌어 이동 / 모서리 크기 / 휠 투명도"+((+sel.duration||0)>0?" · "+sel.duration+"초":"");
+      const tw=x.measureText(lab).width+24,lx=Math.max(6,Math.min(1920-tw-6,bx)),ly=Math.max(6,by-40);
+      x.fillStyle="rgba(7,16,28,.88)";rr(x,lx,ly,tw,32,7);x.fill();
+      x.fillStyle="#7fd0ff";x.textAlign="left";x.textBaseline="middle";x.fillText(lab,lx+12,ly+17);
+      x.restore();
+    }else if(!sel){
+      x.fillStyle="#6d7f95";x.font=`700 44px ${fontFamily("Pretendard")}`;x.textAlign="center";x.textBaseline="middle";
+      x.fillText("왼쪽 로고송출 목록에서 슬롯을 선택하세요",960,540);
+    }
     drawSafeAreaGuide(x,1920,1080);
     const nm=$("logoPvwName");
     if(nm)nm.textContent=sel?((items.indexOf(sel)+1)+"번 "+(sel.name||"로고")+(state.logoMaster===false?" · 표시 OFF":"")):"선택 슬롯 없음";
@@ -6377,17 +6485,24 @@ function drawLogoOutputPreviews(now){
   const pg=$("cvLogoPgm");
   if(pg){
     if(pg.width!==1920)pg.width=1920;if(pg.height!==1080)pg.height=1080;
-    const x=pg.getContext("2d");drawStudioBg(x);
+    const x=pg.getContext("2d");
+    /* v1.6.12: TAKE 절체 때 이전 로고를 clearRect로 깨끗이 지운 뒤 새 로고만 그린다 */
+    x.clearRect(0,0,1920,1080);drawStudioBg(x);
     const list=(state.logoMaster!==false)?logoActiveList(t):[];
-    for(const it of list)drawLogoItemAt(x,it);
+    for(const it of list)drawLogoItemAt(x,it,t);
+    if(!list.length){
+      x.fillStyle="#6d7f95";x.font=`700 40px ${fontFamily("Pretendard")}`;x.textAlign="center";x.textBaseline="middle";
+      x.fillText(state.logoMaster===false?"로고 표시 OFF":"PGM 없음 — [TAKE]를 누르면 여기로 나갑니다",960,540);
+    }
     drawSafeAreaGuide(x,1920,1080);
     const nm=$("logoPgmName");
     if(nm){
-      if(!list.length)nm.textContent=state.logoMaster===false?"로고 표시 OFF":"송출 로고 없음";
+      if(state.logoMaster===false)nm.textContent="로고 표시 OFF";
+      else if(!list.length)nm.textContent="송출 로고 없음";
       else nm.textContent=list.map(it=>{const i=items.indexOf(it);return (i>=0?(i+1)+"번 ":"")+(it.name||"로고");}).join(" · ");
     }
   }
-  const lamp=$("logoPgmLamp");if(lamp){lamp.textContent=state.logoOut.running?"ON AIR":"OFF";lamp.classList.toggle("live",!!state.logoOut.running);}
+  const lamp=$("logoPgmLamp");if(lamp){const on=!!state.logoOut.running;lamp.textContent=on?"ON AIR":"OFF";lamp.classList.toggle("live",on);}
 }
 async function logoOutStart(){
   if(state.logoOut.busy)return false;
@@ -6412,6 +6527,10 @@ async function logoOutStop(){
   catch(err){toast("로고송출 끄기 실패: "+err.message);return false;}
 }
 async function logoOutClear(){
+  state.logoPgmId=null;
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
+  state.logoOut.dirty=true;
+  try{renderLogoList();drawLogoStage();}catch(e){}
   try{const d=await cgPost("/api/logo-out/clear",{fade:0});logoOutStatusText(d);toast("로고 화면을 비웠습니다 (투명)");return true;}
   catch(err){toast("로고 화면 비우기 실패: "+err.message);return false;}
 }
@@ -6429,10 +6548,69 @@ async function logoOutDevices(){
     }else if(st)st.textContent=d.note||"장치를 찾지 못했습니다";
   }catch(err){if(st)st.textContent="장치 찾기 실패: "+err.message;}
 }
+/* v1.6.12: 로고송출 PVW→PGM 절체 (기존 로고를 지우고 선택 슬롯 하나만 PGM으로) */
+function logoTakeSlot(id,quiet){
+  const items=state.logoItems||[];
+  const i=items.findIndex(x=>x&&x.id===id);
+  if(i<0){if(!quiet)toast("먼저 로고 목록에서 송출할 슬롯(PVW)을 고르세요");return false;}
+  ensureLogoMasterOn();
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
+  state.logoPgmId=id;state.logoSelected=id;
+  const pg=$("cvLogoPgm");
+  if(pg){try{pg.getContext("2d").clearRect(0,0,1920,1080);}catch(e){}}
+  logoOutSync();
+  renderLogoList();loadLogoEditor();drawLogoStage();
+  if(!quiet)toast("TAKE — PGM 절체: "+(i+1)+"번 "+(items[i].name||"로고"));
+  return true;
+}
 function logoTakePvw(){
   const it=logoSelected();
   if(!it){toast("먼저 로고 목록에서 송출할 슬롯(PVW)을 고르세요");return false;}
-  return logoShowSlot(it.id);
+  return logoTakeSlot(it.id,false);
+}
+function logoNextTake(){
+  const items=state.logoItems||[];
+  if(!items.length){toast("로고송출 목록이 비어 있습니다");return false;}
+  let i=items.findIndex(x=>x&&x.id===state.logoSelected);
+  i=(i+1+items.length)%items.length;
+  return logoTakeSlot(items[i].id,false);
+}
+function logoStandbyPvw(){
+  const it=logoSelected();
+  const items=state.logoItems||[];
+  if(!it){toast("먼저 로고 목록에서 스탠바이할 슬롯을 고르세요");return false;}
+  ensureLogoMasterOn();
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
+  logoRedrawAll();renderLogoList();loadLogoEditor();
+  toast("PVW 스탠바이 — "+(items.indexOf(it)+1)+"번 "+(it.name||"로고"));
+  return true;
+}
+function logoClearPgm(quiet){
+  state.logoPgmId=null;
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
+  state.logoOut.dirty=true;
+  if(state.logoOut.running&&!state.logoOut.sending){try{logoOutPush(0);}catch(e){}}
+  updateLogoRemoteUI();renderLogoList();drawLogoStage();
+  if(!quiet)toast("PGM 로고 화면을 비웠습니다 (투명)");
+  return true;
+}
+function toggleLogoClock(){
+  const it=logoSelected();
+  if(!it||!logoIsUbc(it)){toast("UBC 로고 슬롯을 선택하세요 (UBC + 시계 프리셋)");return false;}
+  it.clock=!it.clock;if(!it.clock)it.live=false;
+  if(it.clock&&it.h<Math.round(it.w*0.45))it.h=Math.round(it.w*0.50);
+  logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();
+  toast(it.clock?"🕒 2줄 시계 ON — "+ubcClockTexts(Date.now()).dayText+" | "+ubcClockTexts(Date.now()).timeText:"🕒 2줄 시계 OFF");
+  return true;
+}
+function toggleLogoLiv(){
+  const it=logoSelected();
+  if(!it||!logoIsUbc(it)){toast("UBC 로고 슬롯을 선택하세요 (UBC | SBS + 시계 LIVE 프리셋)");return false;}
+  it.live=!it.live;if(it.live)it.clock=true;
+  if(it.clock&&it.h<Math.round(it.w*0.45))it.h=Math.round(it.w*0.50);
+  logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();
+  toast(it.live?"LIVE ON — 시계 줄 오른쪽에 LIVE 표시":"LIVE OFF");
+  return true;
 }
 function logoRemoteStep(dir){
   const items=state.logoItems||[];
@@ -6464,61 +6642,58 @@ function logoRedrawAll(){
   try{drawCgPvw(true);}catch(e){}
 }
 function drawLogoStage(){
-  const cv=$("cvLogo");if(!cv)return;
-  const x=cv.getContext("2d");if(cv.width!==1920)cv.width=1920;if(cv.height!==1080)cv.height=1080;
-  drawStudioBg(x);
-  const items=state.logoItems||[],t=Date.now();
-  const seen=new Set();
-  const list=state.logoPlay.playing?logoActiveList(t):items.filter(it=>it&&it.on);
-  for(const it of list){if(it&&!seen.has(it.id)){seen.add(it.id);drawLogoItemAt(x,it);}}
-  const sel=logoSelected();
-  if(sel&&!seen.has(sel.id))drawLogoItemAt(x,sel);
-  if(sel){
-    const it=sel,bx=+it.x||0,by=+it.y||0,bw=Math.max(4,+it.w||200),bh=Math.max(4,+it.h||100);
-    x.save();
-    x.strokeStyle="rgba(0,0,0,.55)";x.lineWidth=10;x.strokeRect(bx,by,bw,bh);
-    x.strokeStyle="#3ec6ff";x.lineWidth=5;x.setLineDash([18,10]);x.strokeRect(bx,by,bw,bh);x.setLineDash([]);
-    x.fillStyle="#3ec6ff";x.fillRect(bx+bw-17,by+bh-17,34,34);
-    x.strokeStyle="#06121f";x.lineWidth=3;x.strokeRect(bx+bw-17,by+bh-17,34,34);
-    x.font=`900 24px ${fontFamily("Pretendard")}`;
-    const lab=(it.name||"로고")+" · 끌어 이동 / 모서리 크기 / 휠 투명도"+((+it.duration||0)>0?" · "+it.duration+"초":"");
-    const tw=x.measureText(lab).width+24,lx=Math.max(6,Math.min(1920-tw-6,bx)),ly=Math.max(6,by-40);
-    x.fillStyle="rgba(7,16,28,.88)";rr(x,lx,ly,tw,32,7);x.fill();
-    x.fillStyle="#7fd0ff";x.textAlign="left";x.textBaseline="middle";x.fillText(lab,lx+12,ly+17);
-    x.restore();
-  }
-  drawSafeAreaGuide(x,1920,1080);
+  if(!$("page-logo"))return;
+  const t=Date.now();
+  const items=state.logoItems||[];
+  try{drawLogoOutputPreviews(t);}catch(e){}
   const st=$("logoPlayStatus");
   if(st){
-    if(state.logoPlay.playing){const p=logoPlaylistState(t),cur=p&&items[p.idx];
+    if(state.logoPlay.playing){
+      const p=logoPlaylistState(t),cur=p&&items[p.idx];
       const modeTag=state.logoPlay.mode==="section"?"구간 실행 ":"플레이리스트 재생 ";
       st.textContent=modeTag+(p?((p.pos+1)+"/"+p.total):"")+(cur?" · "+(cur.name||"로고"):"")+" ("+((p&&p.dur>0)?Math.max(0,Math.ceil(p.dur-p.elapsed/1000))+"초 남음":(state.logoPlay.mode==="section"&&p&&p.hold?"유지":"계속"))+")";
-    }else st.textContent="플레이리스트: 정지 · 체크 "+items.filter(i=>i&&i.on).length+"개 동시 표시";
+    }else{
+      const sel=logoSelected(),pg=logoItemById(state.logoPgmId);
+      const selNo=sel?items.indexOf(sel)+1:0,pgNo=pg?items.indexOf(pg)+1:0;
+      st.textContent="정지 · PVW "+(sel?selNo+"번 "+(sel.name||"로고"):"없음")+" · PGM "+(pg?pgNo+"번 "+(pg.name||"로고"):"없음")+(state.logoOverlap?" · 겹침 표시 ON":"");
+    }
   }
-  try{drawLogoOutputPreviews(t);}catch(e){}
+  const csel=$("logoCenterSel");
+  if(csel){
+    const sel=logoSelected();
+    csel.textContent=sel?("PVW: "+(items.indexOf(sel)+1)+"번 "+(sel.name||"로고")):"PVW: 선택 슬롯 없음";
+  }
 }
 function renderLogoList(){
   const box=$("logoItemList");if(!box)return;
   box.innerHTML="";
   const items=state.logoItems||[];
   if($("logoCount"))$("logoCount").textContent=items.length+"개";
+  if($("logoOverlapOn"))$("logoOverlapOn").checked=!!state.logoOverlap;
   if(!items.length){
-    const e=document.createElement("div");e.className="logo-empty";e.textContent="위 기본 로고·파일 임포트로 추가하거나 [＋ LIVE 배지]·[＋ 공지 배너]·[＋ 빈 페이지]를 눌러 보세요.";box.appendChild(e);
+    const e=document.createElement("div");e.className="logo-empty";e.textContent="위 UBC 기본 로고·파일 임포트로 추가하거나 [＋ LIVE 글자]·[＋ 공지 배너]·[＋ 빈 페이지]를 눌러 보세요.";box.appendChild(e);
   }else{
     const ps=logoPlaylistState(Date.now());
+    let pgmId=null;
+    if(state.logoMaster!==false&&!state.logoOverlap){
+      if(state.logoPlay.playing){if(ps&&items[ps.idx])pgmId=items[ps.idx].id;}
+      else pgmId=state.logoPgmId;
+    }
     items.forEach((it,i)=>{
-      const isBlank=!it.src;
+      const isBlank=!it.src&&!it.kind;
+      const onPgm=!!(pgmId&&pgmId===it.id);
       const row=document.createElement("div");
-      row.className="logo-item draggable"+((it.id===state.logoSelected)?" on-sel":"")+((state.logoPlay.playing&&ps&&ps.idx===i)?" playing":"")+(isBlank?" blank":"");
+      row.className="logo-item draggable"+((it.id===state.logoSelected)?" on-sel":"")+((state.logoPlay.playing&&ps&&ps.idx===i)?" playing":"")+(onPgm?" pgmrow":"")+(isBlank?" blank":"");
       row.dataset.id=it.id;row.draggable=true;
-      row.title=(i+1)+"번 슬롯 — 끌어 순서 변경 · 누르면 편집";
+      row.title=(i+1)+"번 슬롯 — 끌어 순서 변경 · 누르면 PVW로 선택 · [TAKE]로 PGM 절체";
       const no=document.createElement("span");no.className="lg-no";no.textContent=String(i+1).padStart(2,"0");
-      const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!it.on;cb.title="동시 표시 ON/OFF · 플레이리스트 대상";
+      const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!it.on;cb.title="겹침 표시·플레이리스트 대상 ON/OFF";
       cb.addEventListener("click",e=>e.stopPropagation());
       cb.addEventListener("change",()=>{it.on=cb.checked;if(state.logoPlay.playing&&!it.on)state.logoPlay.playing=false;logoItemsSave();renderLogoList();logoRedrawAll();updateOverlayDataStatusUI();loadLogoEditor();});
       const nm=document.createElement("span");nm.className="lg-nm";nm.textContent=(i+1)+". "+(it.name||"로고");
-      const du=document.createElement("span");du.className="lg-du";du.textContent=isBlank?"빈 페이지·"+((+it.duration>0)?it.duration+"초":"계속"):((+it.duration>0)?it.duration+"초":"계속");
+      const du=document.createElement("span");du.className="lg-du";du.textContent=(onPgm?"PGM · ":"")+(isBlank?"빈 페이지·"+((+it.duration>0)?it.duration+"초":"계속"):((+it.duration>0)?it.duration+"초":"계속"));
       row.append(no,cb,nm,du);
+      if(onPgm){const tag=document.createElement("span");tag.className="lg-pgm";tag.textContent="ON";row.insertBefore(tag,du);}
       row.addEventListener("click",()=>{state.logoSelected=it.id;renderLogoList();loadLogoEditor();drawLogoStage();});
       box.appendChild(row);
     });
@@ -6599,20 +6774,33 @@ function logoShowSlot(slotId){
   const items=state.logoItems||[];
   const i=items.findIndex(x=>x&&x.id===slotId);
   if(i<0){toast("먼저 로고·공지·빈 페이지 슬롯을 추가하세요");return false;}
+  state.logoPgmId=slotId;
   state.logoPlay.playing=true;state.logoPlay.mode="section";state.logoPlay.sectionIds=[slotId];
   state.logoPlay.idx=i;state.logoPlay.startedAt=Date.now();
   ensureLogoMasterOn();
-  logoRedrawAll();renderLogoList();
+  const pg=$("cvLogoPgm");if(pg){try{pg.getContext("2d").clearRect(0,0,1920,1080);}catch(e){}}
+  logoOutSync();logoRedrawAll();renderLogoList();
   try{if($("ovLogoQuickSlot")&&state.logoItems.some(x=>x&&x.id===slotId)){renderLogoQuickSelects();$("ovLogoQuickSlot").value=slotId;}}catch(e){}
   toast("로고 슬롯 전환 — "+(i+1)+"번 "+(items[i].name||"슬롯")+" 유지");
   return true;
+}
+function syncLogoToolButtons(){
+  const it=logoSelected();
+  const ubc=logoIsUbc(it);
+  const ck=$("btnLogoToolClock"),lv=$("btnLogoToolLive");
+  if(ck){const on=!!(ubc&&it.clock);ck.classList.toggle("on",on);ck.setAttribute("aria-pressed",on?"true":"false");}
+  if(lv){const on=!!(ubc&&it.live);lv.classList.toggle("on",on);lv.setAttribute("aria-pressed",on?"true":"false");}
 }
 function loadLogoEditor(){
   const it=logoSelected(),ttl=$("logoEditorTitle");
   if(ttl)ttl.textContent=it?(it.name||"로고"):"선택 없음";
   const dis=!it;
   ["lgName","lgOn","lgDuration","lgAlpha","lgX","lgY","lgW","lgH","btnLogoDelete","btnLogoUp","btnLogoDown","btnLogoResetPos"].forEach(id=>{const el=$(id);if(el)el.disabled=dis;});
-  if(!it)return;
+  const isUbc=!!(it&&it.kind==="ubc"), isWx=!!(it&&it.kind==="ubcweather"), dyn=isUbc||isWx;
+  ["lgUbcTop","lgUbcClock","lgUbcLive","lgUbcColor"].forEach(id=>{const el=$(id);if(el)el.disabled=dis||!dyn;});
+  if($("lgUbcTopWrap"))$("lgUbcTopWrap").style.display=isUbc?"inline-flex":"none";
+  if($("lgUbcOpts"))$("lgUbcOpts").style.display=dyn?"flex":"none";
+  if(!it){syncLogoToolButtons();return;}
   const set=(id,v)=>{const el=$(id);if(el&&document.activeElement!==el)el.value=v;};
   set("lgName",it.name||"");
   if($("lgOn"))$("lgOn").checked=!!it.on;
@@ -6621,6 +6809,13 @@ function loadLogoEditor(){
   if($("lgAlpha"))$("lgAlpha").value=a;if($("lgAlphaVal"))$("lgAlphaVal").textContent=a+"%";
   set("lgX",Math.round(+it.x||0));set("lgY",Math.round(+it.y||0));
   set("lgW",Math.round(+it.w||200));set("lgH",Math.round(+it.h||100));
+  if($("lgUbcTop"))$("lgUbcTop").value=it.topMode==="ubcsbs"?"ubcsbs":"ubc";
+  if($("lgUbcClock"))$("lgUbcClock").checked=!!it.clock;
+  if($("lgUbcLive"))$("lgUbcLive").checked=!!it.live;
+  if($("lgUbcColor"))$("lgUbcColor").value=it.color||"#f3f4f6";
+  const hint=$("lgEditHint");
+  if(hint)hint.textContent=dyn?"UBC 로고는 실시간 시계·LIVE·글자색을 바로 바꿉니다. PVW에서 끌어 위치, 모서리로 크기 조절.":"PNG·SVG·GIF·영상 로고입니다. PVW에서 끌어 위치, 모서리로 크기 조절.";
+  syncLogoToolButtons();
 }
 function moveLogoItem(dir){
   const items=state.logoItems||[],i=items.findIndex(x=>x&&x.id===state.logoSelected);
@@ -6667,6 +6862,7 @@ function applyLogoPreset(t){
   if(!t||!Array.isArray(t.items))return;
   state.logoItems=JSON.parse(JSON.stringify(t.items));
   state.logoSelected=state.logoItems.length?state.logoItems[0].id:null;
+  state.logoPgmId=null;
   state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
   logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();
   toast("로고 세트 '"+t.name+"' 적용 — "+t.items.length+"개");
@@ -6679,7 +6875,13 @@ function logoPlayStart(){
   ensureLogoMasterOn();
   logoRedrawAll();renderLogoList();toast("▶ 로고 플레이리스트 시작 — "+seq.length+"개 항목 자동 순환");
 }
-function logoPlayStop(){state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;logoRedrawAll();renderLogoList();toast("■ 로고 플레이리스트 정지");}
+function logoPlayStop(){
+  const now=Date.now();let lastId=null;
+  if(state.logoPlay.playing){const st=logoPlaylistState(now);if(st){const it=(state.logoItems||[])[st.idx];if(it)lastId=it.id;}}
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
+  if(lastId)state.logoPgmId=lastId;
+  logoRedrawAll();renderLogoList();toast("■ 로고 플레이리스트 정지");
+}
 function logoPlayNext(){
   const seq=logoPlaySeq();if(!seq.length)return;
   let pos=seq.findIndex(x=>x.i===state.logoPlay.idx);
@@ -6690,26 +6892,23 @@ function logoPlayNext(){
   logoRedrawAll();renderLogoList();toast("⏭ 다음: "+(seq[pos].it.name||"로고"));
 }
 function attachLogoCanvas(){
-  const cv=$("cvLogo");if(!cv||cv.dataset.lgWired)return;cv.dataset.lgWired="1";
+  const cv=$("cvLogoPvw");if(!cv||cv.dataset.lgWired)return;cv.dataset.lgWired="1";
   cv.style.cursor="grab";
   let drag=null;
   const pt=e=>{const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*1920/Math.max(1,r.width),y:(e.clientY-r.top)*1080/Math.max(1,r.height)};};
-  const hitItem=p=>{const items=state.logoItems||[];for(let i=items.length-1;i>=0;i--){const it=items[i];if(!it||!it.src)continue;const x=+it.x||0,y=+it.y||0,w=Math.max(4,+it.w||200),h=Math.max(4,+it.h||100);if(p.x>=x&&p.x<=x+w&&p.y>=y&&p.y<=y+h)return it;}return null;};
+  const rectOf=it=>({x:+it.x||0,y:+it.y||0,w:Math.max(4,+it.w||200),h:Math.max(4,+it.h||100)});
+  const hitSel=p=>{const sel=logoSelected();if(!sel)return null;const r=rectOf(sel);return (p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h)?sel:null;};
   cv.addEventListener("pointerdown",e=>{
     if(e.button!==undefined&&e.button!==0)return;
-    const p=pt(e),sel=logoSelected();
-    if(sel){
-      const bx=+sel.x||0,by=+sel.y||0,bw=Math.max(4,+sel.w||200),bh=Math.max(4,+sel.h||100);
-      if(Math.abs(p.x-(bx+bw))<52&&Math.abs(p.y-(by+bh))<52){
-        drag={mode:"resize",it:sel,start:p,orig:{w:bw,h:bh}};
-        try{cv.setPointerCapture(e.pointerId);}catch(err){}
-        cv.style.cursor="nwse-resize";e.preventDefault();return;
-      }
+    const sel=logoSelected();if(!sel||state.logoMaster===false)return;
+    const p=pt(e),r=rectOf(sel);
+    if(Math.abs(p.x-(r.x+r.w))<52&&Math.abs(p.y-(r.y+r.h))<52){
+      drag={mode:"resize",it:sel,start:p,orig:{w:r.w,h:r.h}};
+      try{cv.setPointerCapture(e.pointerId);}catch(err){}
+      cv.style.cursor="nwse-resize";e.preventDefault();return;
     }
-    const hit=hitItem(p);
-    if(hit){
-      state.logoSelected=hit.id;renderLogoList();loadLogoEditor();drawLogoStage();
-      drag={mode:"move",it:hit,start:p,orig:{x:+hit.x||0,y:+hit.y||0}};
+    if(hitSel(p)){
+      drag={mode:"move",it:sel,start:p,orig:{x:r.x,y:r.y}};
       try{cv.setPointerCapture(e.pointerId);}catch(err){}
       cv.style.cursor="grabbing";e.preventDefault();return;
     }
@@ -6737,12 +6936,13 @@ function attachLogoCanvas(){
   window.addEventListener("pointermove",logoMove);
   window.addEventListener("pointerup",logoUp);window.addEventListener("pointercancel",logoUp);
   cv.addEventListener("wheel",e=>{
-    const p=pt(e),hit=hitItem(p);if(!hit)return;
+    const sel=logoSelected();if(!sel||state.logoMaster===false)return;
+    const p=pt(e);if(!hitSel(p))return;
     e.preventDefault();
     const dir=e.deltaY<0?1:-1;
-    hit.alpha=Math.max(0,Math.min(1,(hit.alpha==null?1:+hit.alpha)+dir*0.05));
-    state.logoSelected=hit.id;logoItemsSave();state.logoOut.dirty=true;renderLogoList();loadLogoEditor();drawLogoStage();try{drawCgPvw(true);}catch(err){}
-    toast("투명도 "+Math.round(hit.alpha*100)+"% — "+(hit.name||"로고"));
+    sel.alpha=Math.max(0,Math.min(1,(sel.alpha==null?1:+sel.alpha)+dir*0.05));
+    logoItemsSave();state.logoOut.dirty=true;renderLogoList();loadLogoEditor();drawLogoStage();try{drawCgPvw(true);}catch(err){}
+    toast("투명도 "+Math.round(sel.alpha*100)+"% — "+(sel.name||"로고"));
   },{passive:false});
 }
 function wireLogoUI(){
@@ -6756,11 +6956,12 @@ function wireLogoUI(){
   if($("btnLogoAddLive"))$("btnLogoAddLive").addEventListener("click",addQuickLiveBadge);
   if($("btnLogoAddNotice"))$("btnLogoAddNotice").addEventListener("click",addQuickNoticeBanner);
   if($("btnLogoAddBlank"))$("btnLogoAddBlank").addEventListener("click",addBlankLogoPage);
-  /* v1.6.11: 사전 테스트 기본 로고 4종 + 화면해설방송 제작 고지 */
+  /* v1.6.12: UBC 방송 스타일 기본 로고 6종 (UBC · UBC | SBS · 시계 · LIVE · 2열 날씨 · 화면해설 고지) */
   if($("btnLogoPresetUbc"))$("btnLogoPresetUbc").addEventListener("click",()=>addDefaultLogoPreset("ubc"));
   if($("btnLogoPresetUbcSbs"))$("btnLogoPresetUbcSbs").addEventListener("click",()=>addDefaultLogoPreset("ubcsbs"));
-  if($("btnLogoPresetUbcLive"))$("btnLogoPresetUbcLive").addEventListener("click",()=>addDefaultLogoPreset("ubclive"));
-  if($("btnLogoPresetUbcSbsLive"))$("btnLogoPresetUbcSbsLive").addEventListener("click",()=>addDefaultLogoPreset("ubcsbslive"));
+  if($("btnLogoPresetUbcClock"))$("btnLogoPresetUbcClock").addEventListener("click",()=>addDefaultLogoPreset("ubcclock"));
+  if($("btnLogoPresetUbcSbsClockLive"))$("btnLogoPresetUbcSbsClockLive").addEventListener("click",()=>addDefaultLogoPreset("ubcsbsclocklive"));
+  if($("btnLogoPresetUbcWeather"))$("btnLogoPresetUbcWeather").addEventListener("click",()=>addDefaultLogoPreset("ubcweather"));
   if($("btnLogoPresetHdNotice"))$("btnLogoPresetHdNotice").addEventListener("click",()=>addDefaultLogoPreset("hdnotice"));
   if($("btnLogoPresetAll"))$("btnLogoPresetAll").addEventListener("click",addAllDefaultLogos);
   /* v1.6.11: 로고 전용 DeckLink Fill/Key 별도 송출 제어 */
@@ -6768,7 +6969,17 @@ function wireLogoUI(){
   if($("btnLogoOutStop"))$("btnLogoOutStop").addEventListener("click",()=>logoOutStop());
   if($("btnLogoOutClear"))$("btnLogoOutClear").addEventListener("click",()=>logoOutClear());
   if($("btnLogoOutDevices"))$("btnLogoOutDevices").addEventListener("click",logoOutDevices);
+  /* v1.6.12: 방송송출식 PVW→PGM 절체 · 시계/LIVE 토글 · 겹침 옵션 */
+  if($("btnLogoStandby"))$("btnLogoStandby").addEventListener("click",logoStandbyPvw);
   if($("btnLogoTake"))$("btnLogoTake").addEventListener("click",logoTakePvw);
+  if($("btnLogoNextTake"))$("btnLogoNextTake").addEventListener("click",logoNextTake);
+  if($("btnLogoClear"))$("btnLogoClear").addEventListener("click",()=>logoClearPgm());
+  if($("btnLogoToolClock"))$("btnLogoToolClock").addEventListener("click",toggleLogoClock);
+  if($("btnLogoToolLive"))$("btnLogoToolLive").addEventListener("click",toggleLogoLiv);
+  if($("logoOverlapOn")){
+    $("logoOverlapOn").checked=!!state.logoOverlap;
+    $("logoOverlapOn").addEventListener("change",()=>{state.logoOverlap=!!$("logoOverlapOn").checked;saveStore("photoshop-logo-overlap",state.logoOverlap);logoRedrawAll();renderLogoList();toast(state.logoOverlap?"겹침 표시 ON — 체크한 로고를 동시에 표시합니다":"겹침 표시 OFF — 선택 슬롯 하나만 PVW→PGM 절체");});
+  }
   ["logoOutFill","logoOutKey","logoOutFormat","logoOutShaped","logoOutInvert"].forEach(id=>{const el=$(id);if(el)el.addEventListener("input",()=>{logoOutSaveSettings();updateLogoRemoteUI();});});
   /* 방송송출 탭 로고송출 미니 리모컨 (v1.6.11 — 제어만 여기서, 파이프라인은 별개) */
   if($("btnRemoteLogoOutStart"))$("btnRemoteLogoOutStart").addEventListener("click",()=>logoOutStart());
@@ -6787,6 +6998,10 @@ function wireLogoUI(){
   if($("logoMasterOn"))$("logoMasterOn").addEventListener("change",()=>{state.logoMaster=!!$("logoMasterOn").checked;saveStore("photoshop-logo-master",state.logoMaster);logoRedrawAll();renderLogoList();toast(state.logoMaster?"로고 표시 ON — 로고송출 출력에 포함됩니다":"로고 표시 OFF — 로고송출 출력이 투명으로 비워집니다");});
   const upd=(save)=>{const it=logoSelected();if(!it)return;logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();};
   const bind=(id,fn,evt)=>{const el=$(id);if(!el)return;el.addEventListener(evt||"input",()=>{const it=logoSelected();if(!it)return;fn(it,el);upd();});};
+  bind("lgUbcTop",(it,el)=>{it.topMode=el.value==="ubcsbs"?"ubcsbs":"ubc";},"change");
+  bind("lgUbcClock",(it,el)=>{it.clock=!!el.checked;if(!it.clock)it.live=false;},"change");
+  bind("lgUbcLive",(it,el)=>{it.live=!!el.checked;if(it.live)it.clock=true;},"change");
+  bind("lgUbcColor",(it,el)=>{it.color=el.value||"#f3f4f6";},"input");
   bind("lgName",(it,el)=>{it.name=el.value;});
   bind("lgDuration",(it,el)=>{it.duration=Math.max(0,Math.min(600,Math.round(+el.value||0)));});
   bind("lgAlpha",(it,el)=>{it.alpha=Math.max(0,Math.min(1,(+el.value||0)/100));if($("lgAlphaVal"))$("lgAlphaVal").textContent=Math.round(it.alpha*100)+"%";});
@@ -6798,14 +7013,14 @@ function wireLogoUI(){
   if($("btnLogoUp"))$("btnLogoUp").addEventListener("click",()=>moveLogoItem(-1));
   if($("btnLogoDown"))$("btnLogoDown").addEventListener("click",()=>moveLogoItem(1));
   if($("btnLogoResetPos"))$("btnLogoResetPos").addEventListener("click",()=>{const it=logoSelected();if(!it)return;it.x=48;it.y=40;logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();toast("기본 위치로 되돌렸습니다");});
-  if($("btnLogoDelete"))$("btnLogoDelete").addEventListener("click",()=>{const it=logoSelected();if(!it)return;const items=state.logoItems||[];const i=items.indexOf(it);if(i<0)return;items.splice(i,1);state.logoSelected=items.length?items[Math.min(i,items.length-1)].id:null;state.logoPlay.playing=false;logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();toast("로고 항목 삭제: "+(it.name||"로고"));});
+  if($("btnLogoDelete"))$("btnLogoDelete").addEventListener("click",()=>{const it=logoSelected();if(!it)return;const items=state.logoItems||[];const i=items.indexOf(it);if(i<0)return;items.splice(i,1);if(state.logoPgmId===it.id)state.logoPgmId=null;state.logoSelected=items.length?items[Math.min(i,items.length-1)].id:null;state.logoPlay.playing=false;logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();toast("로고 항목 삭제: "+(it.name||"로고"));});
   if($("btnLogoPlay"))$("btnLogoPlay").addEventListener("click",logoPlayStart);
   if($("btnLogoStop"))$("btnLogoStop").addEventListener("click",logoPlayStop);
   if($("btnLogoNext"))$("btnLogoNext").addEventListener("click",logoPlayNext);
   if($("lgLoop")){$("lgLoop").checked=state.logoPlay.loop!==false;$("lgLoop").addEventListener("change",()=>{state.logoPlay.loop=$("lgLoop").checked;saveStore(LOGO_LOOP_KEY,state.logoPlay.loop);});}
   if($("btnLogoSavePreset"))$("btnLogoSavePreset").addEventListener("click",saveLogoPreset);
   attachLogoCanvas();
-  syncLogoMasterUI();renderLogoList();loadLogoEditor();renderLogoPresets();drawLogoStage();
+  syncLogoMasterUI();renderLogoList();loadLogoEditor();renderLogoPresets();syncLogoToolButtons();drawLogoStage();
   updateLogoRemoteUI();
   try{refreshLogoOutStatus();}catch(e){}
   state.logoItems.forEach(it=>{if(it&&it.src)logoAspectFromSrc(it.src,()=>{if($("page-logo")&&$("page-logo").classList.contains("on"))drawLogoStage();try{drawCgPvw(true);}catch(e){}});});
@@ -6816,9 +7031,10 @@ setInterval(()=>{
     const ch=logoPlaylistTick(Date.now());
     if(ch){logoRedrawAll();renderLogoList();}
   }
-  if(logoPageOn){if(state.logoPlay.playing||logoOutAnimated())drawLogoStage();else drawLogoOutputPreviews();}
+  if(logoPageOn){if(state.logoPlay.playing||logoPreviewAnimated())drawLogoStage();else drawLogoOutputPreviews();}
 },250);
 setInterval(()=>{if($("page-logo")&&$("page-logo").classList.contains("on"))refreshLogoOutStatus();else if(typeof updateLogoRemoteUI==="function")updateLogoRemoteUI();},3000);
+window.addEventListener("resize",()=>{if($("page-logo")&&$("page-logo").classList.contains("on"))setTimeout(()=>{try{fitCgMonitors($("logoCenter"));drawLogoStage();}catch(e){}},30);});
 
 /* ---------- 8) 방송 오버레이 합성 (시계·날씨) — v1.6.11: 로고는 방송송출 PGM에서 제외
    로고는 🏷️ 로고송출 탭의 별도 DeckLink Fill/Key(LOGO_OUT)로만 나간다(이중 합성 없음). ---------- */
@@ -9656,7 +9872,7 @@ function workListFileName(kind){
 }
 function saveWorkListFile(kind){
   const list=workListOf(kind);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.11",
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.12",
     savedAt:new Date().toISOString(),scenes:deepCloneV168(list)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),workListFileName(kind));
   toast("💾 "+kindLabelV168(kind)+" 제작 목록 "+list.length+"장을 저장했습니다 — 방송송출 탭 [📂 목록 불러오기]로도 그대로 불러올 수 있습니다");

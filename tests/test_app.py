@@ -275,7 +275,7 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
         self.assertIn("v1.6.7", html)
-        self.assertEqual(server.VERSION, "1.6.11")
+        self.assertEqual(server.VERSION, "1.6.12")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -942,7 +942,7 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.11")
+        self.assertEqual(server.VERSION, "1.6.12")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
@@ -1101,7 +1101,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.11")
+            self.assertEqual(h["version"], "1.6.12")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -2540,7 +2540,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, backupVersion: p.backupVersion, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.11")
+            self.assertEqual(r["version"], "1.6.12")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["backupVersion"], 1)
             self.assertEqual(r["n"], 3)
@@ -2843,7 +2843,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.11")
+        self.assertEqual(server.VERSION, "1.6.12")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
@@ -3250,7 +3250,7 @@ class TestV164Browser(unittest.TestCase):
             self.assertEqual(after["w"], pos["before"]["w"])
             saved = page.evaluate("() => JSON.parse(localStorage.getItem('photoshop-overlay-rects')||'{}').clock")
             self.assertEqual(saved["x"], after["x"])
-            # 3) v1.6.11: 로고는 🏷️ 로고송출 탭의 작업창(cvLogo)에서 끌어 이동한다.
+            # 3) v1.6.12: 로고는 🏷️ 로고송출 탭의 PVW(cvLogoPvw)에서 끌어 이동한다.
             #    (방송송출 PGM에는 로고가 합성되지 않는다 — 완전 분리)
             lr = page.evaluate("""async () => {
               openPage('logo');
@@ -3260,7 +3260,7 @@ class TestV164Browser(unittest.TestCase):
               const url = c.toDataURL('image/png');
               const it = addLogoItem(url, '테스트 로고', {x: 100, y: 100, w: 320, h: 160, duration: 0});
               drawLogoStage();
-              const cv = document.getElementById('cvLogo'); const b = cv.getBoundingClientRect();
+              const cv = document.getElementById('cvLogoPvw'); const b = cv.getBoundingClientRect();
               return {x: b.x + (it.x + 40)/1920*b.width, y: b.y + (it.y + 40)/1080*b.height, before: {x: it.x, y: it.y}};
             }""")
             page.mouse.move(lr["x"], lr["y"]); page.mouse.down()
@@ -3474,7 +3474,7 @@ class TestV165Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.11")
+        self.assertEqual(server.VERSION, "1.6.12")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
@@ -3815,13 +3815,14 @@ class TestV165Browser(unittest.TestCase):
               if (!d.ok) return {upload:d};
               openPage('logo');
               addLogoItem(d.url, '무한루프', {x:100, y:100, w:400, h:200, duration:0});
+              logoTakePvw();   // v1.6.12: 단일 슬롯 PVW→PGM 절체 — TAKE해야 로고 전용 출력에 나간다
               await new Promise(r => setTimeout(r, 1100));
               const v = videoState(d.url);
               const frame = composeLogoOutput(Date.now());
               const px = frame.getContext('2d').getImageData(112, 112, 1, 1).data;
               const paused = v.el.paused;
               const seen = new Set([frame.toDataURL()]);
-              for (let k = 0; k < 6; k++) { await new Promise(r => setTimeout(r, 60)); seen.add(composeLogoOutput(Date.now()).toDataURL()); }
+              for (let k = 0; k < 16; k++) { await new Promise(r => setTimeout(r, 70)); seen.add(composeLogoOutput(Date.now()).toDataURL()); }
               // 로고 표시 ON/OFF 는 로고송출 탭의 마스터 스위치(logoMasterOn)로 — 끄면 출력 프레임이 투명
               const mo = document.getElementById('logoMasterOn');
               mo.checked = false; mo.dispatchEvent(new Event('change'));
@@ -4833,7 +4834,7 @@ class TestV166Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.11")
+        self.assertEqual(server.VERSION, "1.6.12")
         self.assertIn("### v1.6.6", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="appModal"', 'id="appModalInput"', 'id="btnScrollStop"', 'id="scrollSeqStatus"',
@@ -4905,7 +4906,7 @@ class TestV166Static(unittest.TestCase):
                       'id="ovClockDateDx"', 'id="ovClockDateDy"', 'id="btnClockResetPos"',
                       "시간 크기", "날짜 크기", "시간 X", "날짜 X", "위치 초기화",
                       'id="nNameDx"', 'id="nNameDy"', '이름 위치',
-                      'id="page-logo"', 'data-page="logo"', 'id="cvLogo"', 'id="logoAddFile"',
+                      'id="page-logo"', 'data-page="logo"', 'id="cvLogoPvw"', 'id="cvLogoPgm"', 'id="logoAddFile"',
                       'id="btnLogoAddLive"', 'id="btnLogoAddNotice"', 'id="btnLogoPlay"', 'id="btnLogoStop"',
                       'id="btnLogoNext"', 'id="lgLoop"', 'id="logoPresetName"', 'id="btnLogoSavePreset"',
                       'id="logoPresetList"', 'id="logoMasterOn"', 'id="logoPlayStatus"', 'id="lgDuration"',
@@ -5627,7 +5628,7 @@ class TestV166Browser(unittest.TestCase):
             r = page.evaluate("""async () => {
               const wait=ms=>new Promise(r=>setTimeout(r,ms));
               const $=id=>document.getElementById(id);
-              openPage('logo'); await wait(120);
+              openPage('logo'); await wait(160);
               const red=makeLogoDataUrl(120,120,(x,w,h)=>{x.fillStyle='#ff0000';x.fillRect(0,0,w,h);});
               const blue=makeLogoDataUrl(120,120,(x,w,h)=>{x.fillStyle='#0000ff';x.fillRect(0,0,w,h);});
               addLogoItem(red,'빨강 로고',{x:100,y:100,w:200,h:200,duration:1});
@@ -5635,15 +5636,25 @@ class TestV166Browser(unittest.TestCase):
               await wait(600);
               $('logoMasterOn').checked=true; $('logoMasterOn').dispatchEvent(new Event('change'));
               const px=(cv,x,y)=>Array.from(cv.getContext('2d').getImageData(x,y,1,1).data);
-              const fr1=composeLogoOutput(Date.now());   // v1.6.11: 로고 전용 출력 프레임
-              const both={red:px(fr1,150,150),blue:px(fr1,550,150),master:state.logoMaster && $('logoMasterOn').checked};
-              const cv=$('cvLogo'); const b=cv.getBoundingClientRect();
+              // v1.6.12: 기본은 단일 슬롯 PVW→PGM 절체 — TAKE 전에는 PGM/출력이 비어 있다 (겹침 없음)
+              const empty=composeLogoOutput(Date.now());
+              const emptyPx={red:px(empty,150,150),blue:px(empty,550,150)};
+              // red 선택 → TAKE: red만 PGM, blue는 안 보인다
+              state.logoSelected=state.logoItems[0].id; renderLogoList(); loadLogoEditor(); drawLogoStage();
+              const tookRed=logoTakePvw();
+              const frRed=composeLogoOutput(Date.now());
+              const redOn={red:px(frRed,150,150),blue:px(frRed,550,150)};
+              // blue 선택 → PVW에서 끌어 이동
+              state.logoSelected=state.logoItems[1].id; renderLogoList(); loadLogoEditor(); drawLogoStage(); await wait(40);
+              const cv=$('cvLogoPvw'); const b=cv.getBoundingClientRect();
               const pt=(x,y)=>({x:b.left+x*b.width/1920,y:b.top+y*b.height/1080,sx:b.width/1920,sy:b.height/1080});
-              return {both,cvPt:pt(600,200),resizePt:pt(700,300)};
+              return {emptyPx,tookRed,redOn,cvPt:pt(600,200),resizePt:pt(700,300)};
             }""")
-            self.assertEqual(r["both"]["red"], [255, 0, 0, 255])
-            self.assertEqual(r["both"]["blue"], [0, 0, 255, 255])
-            self.assertTrue(r["both"]["master"])
+            self.assertEqual(r["emptyPx"]["red"][3], 0)
+            self.assertEqual(r["emptyPx"]["blue"][3], 0)
+            self.assertTrue(r["tookRed"])
+            self.assertEqual(r["redOn"]["red"], [255, 0, 0, 255])
+            self.assertEqual(r["redOn"]["blue"], [0, 0, 0, 0])     # 단일 슬롯 — 다른 로고 겹침 없음
             pt = r["cvPt"]
             page.mouse.move(pt["x"], pt["y"]); page.mouse.down()
             page.mouse.move(pt["x"] + 40 * pt["sx"], pt["y"] + 20 * pt["sy"], steps=5)
@@ -5653,8 +5664,7 @@ class TestV166Browser(unittest.TestCase):
               const wait=ms=>new Promise(r=>setTimeout(r,ms));
               const items=()=>JSON.parse(localStorage.getItem('photoshop-logo-items'));
               const moved={x:+items()[1].x,y:+items()[1].y,edx:+$('lgX').value,edy:+$('lgY').value};
-              // 모서리 핸들로 비율 유지 크기 조절
-              const cv=$('cvLogo'); const b=cv.getBoundingClientRect();
+              const cv=$('cvLogoPvw'); const b=cv.getBoundingClientRect();
               const it=state.logoItems[1];
               const hx=b.left+(it.x+it.w)*b.width/1920, hy=b.top+(it.y+it.h)*b.height/1080;
               return {moved,hx,hy,sx:b.width/1920,sy:b.height/1080,w0:it.w,h0:it.h,x0:it.x,y0:it.y};
@@ -5669,20 +5679,25 @@ class TestV166Browser(unittest.TestCase):
               const px=(cv,x,y)=>Array.from(cv.getContext('2d').getImageData(x,y,1,1).data);
               const it=state.logoItems[1];
               const resized={w:it.w,h:it.h,x:it.x,y:it.y};
+              // blue TAKE → PGM 절체: 이전 red 자리는 clearRect로 깨끗이 지워진다 (출력·PGM 미리보기 모두)
+              logoTakePvw();
+              const fr2=composeLogoOutput(Date.now());
+              const after={red:px(fr2,150,150),blue:px(fr2,550,150)};
+              const afterPgmRed=px($('cvLogoPgm'),150,150);
               // 플레이리스트: 1초 뒤 다음 항목(파랑, 계속)으로 자동 체인지
               logoPlayStart();
               const t0=Date.now();
               const st0=logoPlaylistState(t0+100),st1=logoPlaylistState(t0+1200),stStay=logoPlaylistState(t0+9000);
               state.logoPlay.startedAt=t0-1200; logoPlaylistTick(Date.now()); await wait(60);
               const idxAfter=state.logoPlay.idx;
-              const fr2=composeLogoOutput(Date.now());
-              const after={red:px(fr2,150,150),blue:px(fr2,550,150)};
-              // 다음 버튼 → 다시 첫 항목, 정지 → 동시 표시
+              const fr3=composeLogoOutput(Date.now());
+              const plAfter={red:px(fr3,150,150),blue:px(fr3,550,150)};
+              // 다음 버튼 → 다시 첫 항목, 정지 → 현재 항목을 PGM에 유지 (기본 단일 슬롯)
               $('btnLogoNext').click(); const idxNext=state.logoPlay.idx;
               logoPlayStop();
-              const fr3=composeLogoOutput(Date.now());
-              const stopped={red:px(fr3,150,150),blue:px(fr3,550,150)};
-              // 빠른 LIVE 배지 + 공지 배너
+              const fr4=composeLogoOutput(Date.now());
+              const stopped={red:px(fr4,150,150),blue:px(fr4,550,150)};
+              // 빠른 LIVE 글자 + 공지 배너
               addQuickLiveBadge(); addQuickNoticeBanner();
               const names=state.logoItems.map(i=>i.name);
               const notice=state.logoItems.find(i=>i.name.includes('공지'));
@@ -5693,30 +5708,35 @@ class TestV166Browser(unittest.TestCase):
               state.logoItems=[]; state.logoSelected=null; logoItemsSave(); renderLogoList();
               applyLogoPreset(presets[0]);
               const afterPreset=state.logoItems.length;
-              // 투명도 50% → 자동 저장
+              // 투명도 50% → 자동 저장, TAKE 후 출력 알파 반영
               state.logoSelected=state.logoItems[0].id; loadLogoEditor();
               $('lgAlpha').value='50'; $('lgAlpha').dispatchEvent(new Event('input',{bubbles:true}));
               const savedItems=JSON.parse(localStorage.getItem('photoshop-logo-items'));
+              logoTakePvw();
+              const half=px(composeLogoOutput(Date.now()),150,150);
               // 로고 표시 마스터 스위치를 끄면 로고 전용 출력 프레임에서 로고가 사라짐
               $('logoMasterOn').checked=false; $('logoMasterOn').dispatchEvent(new Event('change'));
               const frOff=composeLogoOutput(Date.now());
               const offPix=px(frOff,150,150);
               $('logoMasterOn').checked=true; $('logoMasterOn').dispatchEvent(new Event('change'));
-              return {resized,st0:{idx:st0&&st0.idx,pos:st0&&st0.pos},st1:{idx:st1&&st1.idx,pos:st1&&st1.pos,dur:st1&&st1.dur},stStay:{idx:stStay&&stStay.idx,dur:stStay&&stStay.dur},
-                idxAfter,after,idxNext,stopped,names,noticeDur:notice&&notice.duration,savedN,savedBx,savedBw,afterPreset,alpha:savedItems[0].alpha,offPix,
-                stageNonBlack:(()=>{const cv=$('cvLogo');const d=cv.getContext('2d').getImageData(0,0,1920,1080).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]+d[i+1]+d[i+2]>60)n++;return n;})()};
+              return {resized,after,afterPgmRed,st0:{idx:st0&&st0.idx,pos:st0&&st0.pos},st1:{idx:st1&&st1.idx,pos:st1&&st1.pos,dur:st1&&st1.dur},stStay:{idx:stStay&&stStay.idx,dur:stStay&&stStay.dur},
+                idxAfter,plAfter,idxNext,stopped,names,noticeDur:notice&&notice.duration,savedN,savedBx,savedBw,afterPreset,alpha:savedItems[0].alpha,half,offPix,
+                stageNonBlack:(()=>{const cv=$('cvLogoPvw');const d=cv.getContext('2d').getImageData(0,0,1920,1080).data;let n=0;for(let i=0;i<d.length;i+=4)if(d[i]+d[i+1]+d[i+2]>60)n++;return n;})()};
             }""")
             rz = r3["resized"]
             self.assertEqual(rz["w"], 300); self.assertEqual(rz["h"], 300)
+            self.assertEqual(r3["after"]["blue"], [0, 0, 255, 255])
+            self.assertEqual(r3["after"]["red"], [0, 0, 0, 0])       # 이전 로고 완전 제거 (clearRect)
+            self.assertEqual(r3["afterPgmRed"], [0, 0, 0, 255])      # PGM 미리보기에서도 이전 red 자리는 검정
             self.assertEqual((r3["st0"]["idx"], r3["st0"]["pos"]), (0, 0))
             self.assertEqual((r3["st1"]["idx"], r3["st1"]["pos"]), (1, 1))
             self.assertEqual((r3["stStay"]["idx"], r3["stStay"]["dur"]), (1, 0))
             self.assertEqual(r3["idxAfter"], 1)
-            self.assertEqual(r3["after"]["red"], [0, 0, 0, 0])
-            self.assertEqual(r3["after"]["blue"], [0, 0, 255, 255])
+            self.assertEqual(r3["plAfter"]["blue"], [0, 0, 255, 255])
+            self.assertEqual(r3["plAfter"]["red"], [0, 0, 0, 0])
             self.assertEqual(r3["idxNext"], 0)
             self.assertEqual(r3["stopped"]["red"], [255, 0, 0, 255])
-            self.assertEqual(r3["stopped"]["blue"], [0, 0, 255, 255])
+            self.assertEqual(r3["stopped"]["blue"], [0, 0, 0, 0])
             for nm in ("LIVE 배지", "화면해설방송 공지"):
                 self.assertIn(nm, r3["names"])
             self.assertEqual(r3["noticeDur"], 5)
@@ -5724,6 +5744,7 @@ class TestV166Browser(unittest.TestCase):
             self.assertEqual(r3["savedBx"], 540); self.assertEqual(r3["savedBw"], 300)
             self.assertEqual(r3["afterPreset"], 4)
             self.assertEqual(r3["alpha"], 0.5)
+            self.assertEqual(r3["half"][3], 128)
             self.assertEqual(r3["offPix"], [0, 0, 0, 0])
             self.assertGreater(r3["stageNonBlack"], 500)
             self.assertEqual(errs, [])
@@ -5921,7 +5942,7 @@ class TestV167Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.11")
+        self.assertEqual(server.VERSION, "1.6.12")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="btnShortcutTop"', 'id="btnUpdateCheckTop"', 'id="btnCgClearAll"', "⏹ 전체 비우기",
@@ -6481,7 +6502,7 @@ class TestV168StaticAndServer(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.11")
+        self.assertEqual(server.VERSION, "1.6.12")
         self.assertIn("### v1.6.8", readme)
         self.assertIn('v1.6.8', html)
         self.assertTrue((ROOT / "static" / "stickers.js").exists())
@@ -7316,12 +7337,12 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.11")
+        self.assertEqual(server.VERSION, "1.6.12")
         self.assertIn("### v1.6.9", readme)
         self.assertIn("8795", readme)
-        self.assertIn('id="verNow">v1.6.11', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.11', html)
-        self.assertEqual(js.count('version:"1.6.11"'), 2)
+        self.assertIn('id="verNow">v1.6.12', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.12', html)
+        self.assertEqual(js.count('version:"1.6.12"'), 2)
         # server.py: 8795 기본 · CI 8791 호환 · PHOTOSHOP_PORT
         for token in ["DEFAULT_PORT = 8795", "CI_COMPAT_PORT = 8791", "PHOTOSHOP_PORT",
                       'os.environ.get("GITHUB_ACTIONS") == "true"', "PORT = _resolve_port()"]:
@@ -7342,7 +7363,7 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
-            self.assertEqual(h["version"], "1.6.11")
+            self.assertEqual(h["version"], "1.6.12")
         finally:
             srv.shutdown()
             srv.server_close()
@@ -7359,11 +7380,11 @@ class TestV1610CompactUI(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.11")
+        self.assertEqual(server.VERSION, "1.6.12")
         self.assertIn("### v1.6.10", readme)
-        self.assertIn('id="verNow">v1.6.11', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.11', html)
-        self.assertEqual(js.count('version:"1.6.11"'), 2)
+        self.assertIn('id="verNow">v1.6.12', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.12', html)
+        self.assertEqual(js.count('version:"1.6.12"'), 2)
         # 헤더·탭·툴바·본문 기본 크기 슬림화
         for token in [
             ".logo{font-size:22px",
@@ -7474,11 +7495,11 @@ class TestV1611LogoBroadcast(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.11")
+        self.assertEqual(server.VERSION, "1.6.12")
         self.assertIn("### v1.6.11", readme)
-        self.assertIn('id="verNow">v1.6.11', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.11', html)
-        self.assertEqual(js.count('version:"1.6.11"'), 2)
+        self.assertIn('id="verNow">v1.6.12', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.12', html)
+        self.assertEqual(js.count('version:"1.6.12"'), 2)
         # 1) 탭 이름·위치: 🏷️ 로고송출 은 📡 방송송출 바로 오른쪽(2번째)
         tabs = re.findall(r'<button data-page="(\w+)"', html)
         self.assertEqual(tabs[:3], ["broadcast", "logo", "cut"])
@@ -7510,10 +7531,14 @@ class TestV1611LogoBroadcast(unittest.TestCase):
                     'id="logoOutInvert"', 'id="btnLogoOutStart"', 'id="btnLogoOutStop"', 'id="btnLogoOutClear"',
                     'id="btnLogoOutDevices"', 'id="logoOutDeviceList"', 'id="logoOutStatus"', 'id="logoOutChip"',
                     'id="cvLogoPvw"', 'id="cvLogoPgm"', 'id="btnLogoTake"', 'id="logoPgmLamp"',
-                    'id="btnLogoPresetUbc"', 'id="btnLogoPresetUbcSbs"', 'id="btnLogoPresetUbcLive"',
-                    'id="btnLogoPresetUbcSbsLive"', 'id="btnLogoPresetHdNotice"', 'id="btnLogoPresetAll"',
-                    'id="logoMasterOn"', 'id="logoItemList"', 'id="cvLogo"', 'id="logoAddFile"']:
+                    'id="btnLogoStandby"', 'id="btnLogoNextTake"', 'id="btnLogoClear"', 'id="btnLogoToolClock"',
+                    'id="btnLogoToolLive"', 'id="btnLogoPresetUbc"', 'id="btnLogoPresetUbcSbs"',
+                    'id="btnLogoPresetUbcClock"', 'id="btnLogoPresetUbcSbsClockLive"', 'id="btnLogoPresetUbcWeather"',
+                    'id="btnLogoPresetHdNotice"', 'id="btnLogoPresetAll"', 'id="logoOverlapOn"',
+                    'id="lgUbcTop"', 'id="lgUbcClock"', 'id="lgUbcLive"',
+                    'id="logoMasterOn"', 'id="logoItemList"', 'id="logoAddFile"']:
             self.assertIn(tok, logo, tok)
+        self.assertNotIn('id="cvLogo"', logo)
         self.assertIn('accept="image/gif,image/png,image/svg+xml,.svg,image/webp,image/jpeg,.webm,video/webm,.mp4,video/mp4,.mov,video/quicktime"', logo)
         self.assertIn("multiple", logo[logo.index('id="logoAddFile"') - 200:logo.index('id="logoAddFile"') + 200])
         # 4) server.py — 완전히 독립된 두 번째 CgOutput 파이프라인 + SVG 업로드
@@ -7529,9 +7554,12 @@ class TestV1611LogoBroadcast(unittest.TestCase):
                     "function sendLogoFrame", "function logoOutPush", "function drawLogoOutputPreviews",
                     "function updateLogoRemoteUI",
                     "function addDefaultLogoPreset", "function addAllDefaultLogos", "function logoPresetHdNotice",
-                    "function logoPresetUbc", "function logoPresetUbcSbs", "function logoPresetUbcLive",
-                    "function logoPresetUbcSbsLive", "function logoRemoteStep", "function logoTakePvw",
-                    "UBC SBS + LIVE", "화면해설방송 제작 고지", "photoshop-logo-out"]:
+                    "function logoTakeSlot", "function logoNextTake", "function logoStandbyPvw",
+                    "function logoClearPgm", "function toggleLogoClock", "function toggleLogoLiv",
+                    "function drawUbcLogoItem", "function drawUbcWeatherItem", "function syncLogoToolButtons",
+                    "function logoRemoteStep", "function logoTakePvw",
+                    "UBC | SBS + 시계 LIVE", "UBC 2열 날씨", "화면해설방송 제작 고지",
+                    "photoshop-logo-out", "ubc2col"]:
             self.assertIn(tok, js, tok)
 
     def test_logo_out_pipeline_independent_from_cg(self):
@@ -7690,46 +7718,57 @@ class TestV1611LogoBroadcast(unittest.TestCase):
               const $=id=>document.getElementById(id);
               openPage('logo'); await wait(260);
               const tabs=[...document.querySelectorAll('#tabs button')].map(b=>b.textContent.trim());
-              // 1) 기본 제공 로고 4종 + 화면해설방송 제작 고지 버튼
+              // 1) v1.6.12 UBC 방송 스타일 기본 로고 6종 버튼
               $('btnLogoPresetUbc').click();
               $('btnLogoPresetUbcSbs').click();
-              $('btnLogoPresetUbcLive').click();
-              $('btnLogoPresetUbcSbsLive').click();
+              $('btnLogoPresetUbcClock').click();
+              $('btnLogoPresetUbcSbsClockLive').click();
+              $('btnLogoPresetUbcWeather').click();
               $('btnLogoPresetHdNotice').click();
               await wait(500);
               const names=state.logoItems.map(i=>i.name);
-              const srcs=state.logoItems.map(i=>String(i.src).slice(0,22));
+              const kinds=state.logoItems.map(i=>i.kind||'');
               const dims=state.logoItems.map(i=>({w:i.w,h:i.h,dur:i.duration}));
-              // 투명 PNG 확인 (모서리 알파 0, 가운데 알파 > 0)
-              const alphaChecks=await Promise.all(state.logoItems.map(it=>new Promise(res=>{
+              // 화면해설 제작 고지(투명 PNG) 확인 — 모서리 알파 0, 내용은 불투명 픽셀
+              const notice=state.logoItems[5];
+              const noticePng=await new Promise(res=>{
                 const img=new Image();
-                img.onload=()=>{ const c=mkCanvas(img.width,img.height); const x=c.getContext('2d'); x.drawImage(img,0,0);
-                  const corner=x.getImageData(1,1,1,1).data[3];
-                  const all=x.getImageData(0,0,img.width,img.height).data; let solid=0;
-                  for(let k=3;k<all.length;k+=4) if(all[k]>0) solid++;
-                  res({w:img.width,h:img.height,corner,solid}); };
-                img.onerror=()=>res(null);
-                img.src=it.src;
-              })));
+                img.onload=()=>{const c=mkCanvas(img.width,img.height);const x=c.getContext('2d');x.drawImage(img,0,0);
+                  const corner=x.getImageData(1,1,1,1).data[3];const all=x.getImageData(0,0,img.width,img.height).data;let solid=0;
+                  for(let k=3;k<all.length;k+=4)if(all[k]>0)solid++;
+                  res({isPng:String(notice.src).startsWith('data:image/png;base64,'),corner,solid,w:img.width,h:img.height});};
+                img.onerror=()=>res(null);img.src=notice.src;
+              });
+              // UBC 동적 로고는 투명 캔버스 위에 그려도 배경이 투명하다 (파란 배경 박스 없음)
+              const ubc=state.logoItems.find(i=>i.name==='UBC | SBS + 시계 LIVE');
+              const tc=mkCanvas(1920,1080),tx=tc.getContext('2d');tx.clearRect(0,0,1920,1080);
+              drawUbcLogoItem(tx,ubc,Date.now());
+              const td=tx.getImageData(0,0,1920,1080).data;
+              let opaque=0,bright=0;
+              for(let k=0;k<td.length;k+=4){if(td[k+3]>200){opaque++;if(td[k]>180&&td[k+1]>180&&td[k+2]>180)bright++;}}
+              const cornerAlpha=tx.getImageData(ubc.x+1,ubc.y+1,1,1).data[3];
               // 버튼을 다시 누르면 한 번 더 추가된다 (사용자가 원할 때 여러 개 배치 가능)
               $('btnLogoPresetUbc').click();
               const dup=state.logoItems.filter(i=>i.name==='UBC').length;
-              // [＋ 기본 5종 한 번에] 는 이름이 같은 항목을 건너뛰고, 빈 목록에서는 5종을 한 번에 넣는다
+              // [＋ 기본 6종 한 번에] 는 이름이 같은 항목을 건너뛰고, 빈 목록에서는 6종을 한 번에 넣는다
               state.logoItems=[]; state.logoSelected=null;
               const addedAgain=addAllDefaultLogos();
               const totalAfterAll=state.logoItems.length;
-              // 2) 로고 PVW(선택 슬롯) / 로고 PGM(활성 로고) 미리보기
-              state.logoItems=[]; state.logoSelected=null; state.logoPlay.playing=false;
+              // 2) 로고 PVW(선택 슬롯) / 로고 PGM(현재 송출) — TAKE 전에는 PGM이 비어 있고 TAKE 후 단일 절체
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoPlay.playing=false;
               state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoPlay.idx=-1;
               addDefaultLogoPreset('ubc', true); drawLogoStage(); await wait(120);
               const pv=$('cvLogoPvw'), pg=$('cvLogoPgm');
               const at=(cv,x,y)=>Array.from(cv.getContext('2d').getImageData(x,y,1,1).data);
-              const pvPix=at(pv,48+130,40+55), pgPix=at(pg,48+130,40+55);
-              const sizes={pv:[pv.width,pv.height],pg:[pg.width,pg.height],pvShown:pv.getBoundingClientRect().width>120};
-              // 로고 표시 마스터 OFF → PGM이 투명으로 비워진다
+              const scan=(cv)=>{const d=cv.getContext('2d').getImageData(40,30,300,120).data;let w=0;for(let k=0;k<d.length;k+=4){if(d[k]>170&&d[k+1]>170&&d[k+2]>170)w++;}return w;};
+              const before={pvWhite:scan(pv),pgWhite:scan(pg),pgName:$('logoPgmName').textContent};
+              logoTakePvw(); await wait(80);
+              const pgAfter={white:scan(pg),name:$('logoPgmName').textContent,pgmId:state.logoPgmId};
+              const sizes={pv:[pv.width,pv.height],pg:[pg.width,pg.height],pvShown:pv.getBoundingClientRect().width>120,pgShown:pg.getBoundingClientRect().width>120};
+              // 로고 표시 마스터 OFF → PGM이 비워진다 (검정 배경만)
               $('logoMasterOn').checked=false; $('logoMasterOn').dispatchEvent(new Event('change'));
               drawLogoStage(); await wait(60);
-              const pgOff=at(pg,48+130,40+55);
+              const pgOff={white:scan(pg)};
               $('logoMasterOn').checked=true; $('logoMasterOn').dispatchEvent(new Event('change'));
               drawLogoStage(); await wait(60);
               // 3) 여러 파일 한 번에 임포트 (PNG + SVG)
@@ -7739,40 +7778,43 @@ class TestV1611LogoBroadcast(unittest.TestCase):
                 const blob=await new Promise(r=>c.toBlob(r,'image/png'));
                 return new File([blob], name, {type:'image/png'});
               };
-              const before=state.logoItems.length;
+              const beforeN=state.logoItems.length;
               await logoUploadFiles([await mkFile('로고A.png','image/png'), await mkFile('로고B.svg','image/svg+xml')]);
               await wait(200);
               const afterFiles=state.logoItems.length;
-              const addedNames=state.logoItems.slice(before).map(i=>i.name);
-              const addedUrls=state.logoItems.slice(before).map(i=>i.src);
+              const addedNames=state.logoItems.slice(beforeN).map(i=>i.name);
+              const addedUrls=state.logoItems.slice(beforeN).map(i=>i.src);
               let svgCtype=''; try{ svgCtype=(await fetch(addedUrls[1])).headers.get('content-type'); }catch(e){}
               // 방송송출 PGM에는 로고가 합성되지 않는다
               const mainF=composeBroadcast(null, Date.now()).getContext('2d').getImageData(48+130, 40+55, 1, 1).data;
-              return {tabs,names,srcs,dims,alphaChecks,dup,addedAgain,totalAfterAll,
-                pvPix,pgPix,pgOff,sizes,afterFiles,addedNames,addedUrls,svgCtype,mainAlpha:mainF[3]};
+              return {tabs,names,kinds,dims,noticePng,opaque,bright,cornerAlpha,dup,addedAgain,totalAfterAll,
+                before,pgAfter,sizes,pgOff,afterFiles,addedNames,addedUrls,svgCtype,mainAlpha:mainF[3]};
             }""")
             self.assertEqual(r["tabs"][:2], ["📡 방송송출", "🏷️ 로고송출"])
-            self.assertEqual(r["names"], ["UBC", "UBC SBS", "UBC + LIVE", "UBC SBS + LIVE", "화면해설방송 제작 고지"])
-            for s in r["srcs"]:
-                self.assertTrue(s.startswith("data:image/png;base64,"), s)
-            for c in r["alphaChecks"]:
-                self.assertIsNotNone(c)
-                self.assertEqual(c["corner"], 0)          # 투명 배경
-                self.assertGreater(c["solid"], 1000)      # 내용은 불투명 픽셀로 채워짐
-            self.assertEqual(r["dims"][4]["dur"], 5)      # 화면해설 제작 고지 기본 5초
+            self.assertEqual(r["names"], ["UBC", "UBC | SBS", "UBC + 시계", "UBC | SBS + 시계 LIVE", "UBC 2열 날씨", "화면해설방송 제작 고지"])
+            self.assertEqual(r["kinds"], ["ubc", "ubc", "ubc", "ubc", "ubcweather", ""])
+            self.assertEqual(r["dims"][5]["dur"], 5)      # 화면해설 제작 고지 기본 5초
+            self.assertTrue(r["noticePng"]["isPng"])
+            self.assertEqual(r["noticePng"]["corner"], 0)          # 투명 배경
+            self.assertGreater(r["noticePng"]["solid"], 1000)      # 내용은 불투명 픽셀로 채워짐
+            self.assertEqual(r["cornerAlpha"], 0)                  # UBC 로고도 투명 배경 (박스 없음)
+            self.assertGreater(r["bright"], 1000)
+            self.assertGreater(r["opaque"], 2000)
             self.assertEqual(r["dup"], 2)
-            self.assertEqual(r["addedAgain"], 5)
-            self.assertEqual(r["totalAfterAll"], 5)
+            self.assertEqual(r["addedAgain"], 6)
+            self.assertEqual(r["totalAfterAll"], 6)
             self.assertEqual(r["sizes"]["pv"], [1920, 1080]); self.assertEqual(r["sizes"]["pg"], [1920, 1080])
-            self.assertTrue(r["sizes"]["pvShown"])
-            self.assertEqual(r["pvPix"][3], 255); self.assertGreater(r["pvPix"][2], 100)   # 파란 UBC 배지
-            self.assertEqual(r["pgPix"][3], 255)
-            self.assertEqual(r["pgOff"][:3], [0, 0, 0])   # 마스터 OFF → 로고 PGM 미리보기가 검정(비어 있음)
-            self.assertEqual(r["afterFiles"], 1 + 2)      # 여러 파일 한 번에 2개 추가
+            self.assertTrue(r["sizes"]["pvShown"]); self.assertTrue(r["sizes"]["pgShown"])
+            self.assertGreater(r["before"]["pvWhite"], 200)        # PVW에 선택 슬롯 흰 글자
+            self.assertEqual(r["before"]["pgWhite"], 0)            # TAKE 전 PGM은 비어 있음
+            self.assertGreater(r["pgAfter"]["white"], 200)         # TAKE 후 PGM에 절체
+            self.assertIn("UBC", r["pgAfter"]["name"])
+            self.assertEqual(r["pgOff"]["white"], 0)               # 마스터 OFF → PGM 비어 있음
+            self.assertEqual(r["afterFiles"], 1 + 2)               # 여러 파일 한 번에 2개 추가
             self.assertEqual(r["addedNames"], ["로고A", "로고B"])
             self.assertTrue(r["addedUrls"][0].endswith(".png")); self.assertTrue(r["addedUrls"][1].endswith(".svg"))
             self.assertIn("image/svg+xml", r["svgCtype"])
-            self.assertEqual(r["mainAlpha"], 0)           # 방송송출 PGM 이중 합성 없음
+            self.assertEqual(r["mainAlpha"], 0)                    # 방송송출 PGM 이중 합성 없음
             self.assertEqual(errs, [])
 
     def test_mini_remote_and_logo_output_controls(self):
@@ -7867,4 +7909,266 @@ class TestV1611LogoBroadcast(unittest.TestCase):
             self.assertTrue(any("/api/logo-out/stop" in c for c in r["calls"]))
             self.assertTrue(any("/api/logo-out/devices" in c for c in r["calls"]))
             self.assertEqual(r["fillStored"]["fill"], "DeckLink Duo (3)")
+            self.assertEqual(errs, [])
+
+
+# =====================================================================
+# v1.6.12 테스트 — 🏷️ 로고송출 탭 2분할 PVW/PGM 개편 · UBC 시계·LIVE·2열 날씨
+# =====================================================================
+
+class TestV1612LogoPvw(unittest.TestCase):
+    """v1.6.12 UBC 방송 로고·실시간 시계·LIVE·2열 날씨 · 로고송출 단일 슬롯 PVW→PGM 절체."""
+
+    def test_v1612_static_tokens_version_and_docs(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertIn("### v1.6.12", readme)
+        self.assertIn('id="verNow">v1.6.12', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.12', html)
+        self.assertEqual(js.count('version:"1.6.12"'), 2)
+        # 1) 로고송출 탭이 방송송출과 같은 툴바 + 목록 + 2분할 PVW/PGM 구조
+        l0 = html.index('<section class="page" id="page-logo">')
+        l1 = html.index('<section class="page" id="page-thumb">', l0)
+        logo = html[l0:l1]
+        self.assertIn('class="layout broadcast tornado logo-tornado" id="logoLayout"', logo)
+        self.assertIn('id="logoToolbar"', logo)
+        for tok in ['id="btnLogoStandby"', 'id="btnLogoTake"', 'id="btnLogoNextTake"', 'id="btnLogoClear"',
+                    'id="btnLogoOutStart"', 'id="btnLogoOutStop"', 'id="btnLogoToolClock"', 'id="btnLogoToolLive"',
+                    'id="cvLogoPvw"', 'id="cvLogoPgm"', 'id="logoPvwName"', 'id="logoPgmName"',
+                    'class="monitor pvw"', 'class="monitor pgm"', 'id="logoPgmLamp"',
+                    'id="btnLogoPresetUbc"', 'id="btnLogoPresetUbcSbs"', 'id="btnLogoPresetUbcClock"',
+                    'id="btnLogoPresetUbcSbsClockLive"', 'id="btnLogoPresetUbcWeather"',
+                    'id="btnLogoPresetHdNotice"', 'id="logoOverlapOn"',
+                    'id="lgUbcTop"', 'id="lgUbcClock"', 'id="lgUbcLive"', 'id="lgUbcColor"']:
+            self.assertIn(tok, logo, tok)
+        self.assertNotIn('id="cvLogo"', logo)          # 거대한 단일 로고 작업창 제거
+        self.assertIn('<option value="ubc2col">UBC 2열', html)
+        # 2) CORE 순수 함수 (투명 UBC 로고 · 시계 · 2열 날씨)
+        for tok in ["function ubcClockTexts", "function ubcClockLineLayout", "function ubcLogoPlan",
+                    'layout==="ubc2col"', 'ubc2col']:
+            self.assertIn(tok, html if tok in ("function ubcClockTexts","function ubcClockLineLayout","function ubcLogoPlan",'layout==="ubc2col"') else js, tok)
+        # 3) app.js — 동적 UBC 로고/날씨·PVW→PGM 절체·clearRect·겹침 옵션
+        for tok in ["function drawUbcLogoItem", "function drawUbcWeatherItem", "function drawUbcPlan",
+                    "function logoTakeSlot", "function logoNextTake", "function logoStandbyPvw",
+                    "function logoClearPgm", "function toggleLogoClock", "function toggleLogoLiv",
+                    "function syncLogoToolButtons", "photoshop-logo-overlap",
+                    "x.clearRect(0,0,1920,1080)", "state.logoPgmId", "state.logoOverlap"]:
+            self.assertIn(tok, js, tok)
+
+    def test_v1612_core_ubc_clock_and_weather_plans(self):
+        out = run_node(r"""
+const now=new Date(2026,11,21,7,2,0).getTime();
+const measure=(t,wt,fs)=>{const n=String(t).length;return n*fs*(wt>=900?0.68:0.60);};
+const ck=ubcClockTexts(now);
+const pLive=ubcLogoPlan({w:480,h:190,topMode:'ubcsbs',clock:true,live:true,now,measure});
+const pNoLive=ubcLogoPlan({w:480,h:190,topMode:'ubcsbs',clock:true,live:false,now,measure});
+const pUbc=ubcLogoPlan({w:250,h:100,topMode:'ubc',clock:false,live:false,now,measure});
+const wxBase=weatherLayoutBase('ubc2col');
+const wxMode=weatherLayoutMode('ubc2col');
+const wx=weatherLayoutPlan({size:44,layout:'ubc2col',name:'울산',tempText:'3℃',label:'맑음',icon:'☀️',measure});
+const fails=[];
+for(const size of [24,32,44,60,80]){
+  const p=weatherLayoutPlan({size,layout:'ubc2col',name:'울산',tempText:'3℃',label:'맑음',icon:'☀️',measure});
+  for(const r of p.rows){
+    const tw=measure(r.text,r.weight,r.fontSize);
+    if(r.fontSize<8)fails.push({size,role:r.role,msg:'font'});
+    if(r.x<0||r.x+tw>p.w+2)fails.push({size,role:r.role,msg:'x',tw,x:r.x,w:p.w});
+    if(r.y-r.fontSize*0.5<-1||r.y+r.fontSize*0.5>p.h+1)fails.push({size,role:r.role,msg:'y',y:r.y,fs:r.fontSize,h:p.h});
+  }
+}
+console.log(JSON.stringify({
+  ck,
+  liveText:pLive.text, liveRoles:pLive.rows.map(r=>r.role), liveTexts:pLive.rows.map(r=>r.text),
+  liveBars:pLive.bars.length, noLiveText:pNoLive.text, noLiveRoles:pNoLive.rows.map(r=>r.role),
+  ubcText:pUbc.text, ubcRows:pUbc.rows.map(r=>r.text), ubcBars:pUbc.bars.length,
+  wxMode, wxBase, wxRoles:wx.rows.map(r=>r.role), wxTexts:wx.rows.map(r=>r.text),
+  wxDims:[wx.w,wx.h], fails
+}));
+""")
+        r = json.loads(out)
+        self.assertEqual(r["ck"], {"dayText": "21(월)", "timeText": "07:02", "weekday": "월"})
+        self.assertIn("UBC | SBS", r["liveText"])
+        self.assertIn("21(월) | 07:02 LIVE", r["liveText"])
+        self.assertEqual(r["liveTexts"], ["UBC", "SBS", "21(월)", "07:02", "LIVE"])
+        self.assertEqual(r["liveRoles"], ["top", "top", "date", "time", "live"])
+        self.assertEqual(r["liveBars"], 2)                # 1줄 | 구분선 + 2줄 | 구분선
+        self.assertIn("21(월) | 07:02", r["noLiveText"])
+        self.assertNotIn("LIVE", r["noLiveText"])
+        self.assertNotIn("live", r["noLiveRoles"])
+        self.assertEqual((r["ubcText"], r["ubcRows"], r["ubcBars"]), ("UBC", ["UBC"], 0))
+        self.assertEqual(r["wxMode"], "ubc2col")
+        self.assertEqual(r["wxBase"], {"w": 380, "h": 170})
+        self.assertEqual(r["wxRoles"], ["city", "sep", "label", "temp"])
+        self.assertEqual(r["wxTexts"], ["울산", "|", "맑음", "3℃"])
+        self.assertEqual(r["wxDims"], [380, 170])
+        self.assertEqual(r["fails"], [])
+
+    def test_v1612_logo_pvw_pgm_single_slot_clear_and_clock_live(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(220);
+              const px=(cv,x,y)=>Array.from(cv.getContext('2d').getImageData(x,y,1,1).data);
+              const mk=c=>makeLogoDataUrl(100,60,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoOverlap=false;
+              $('logoOverlapOn').checked=false;
+              state.logoPlay.playing=false; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoPlay.idx=-1;
+              const red=addLogoItem(mk('#ff0000'),'빨강',{x:100,y:100,w:200,h:200});
+              const blue=addLogoItem(mk('#0000ff'),'파랑',{x:500,y:100,w:200,h:200});
+              await wait(120);
+              const initialEmpty=px(composeLogoOutput(Date.now()),150,150)[3]===0;
+              // red 선택 → TAKE, 이어서 blue 선택 → TAKE → 이전 red는 clearRect로 사라진다
+              state.logoSelected=red.id; logoTakePvw();
+              const afterRed={red:px(composeLogoOutput(Date.now()),150,150),blue:px(composeLogoOutput(Date.now()),550,150)};
+              state.logoSelected=blue.id; logoTakePvw();
+              const frBlue=composeLogoOutput(Date.now());
+              const afterBlue={redOld:px(frBlue,150,150),blue:px(frBlue,550,150)};
+              const pgPreviewOldRed=px($('cvLogoPgm'),150,150);
+              const activeSingle=logoActiveList(Date.now()).map(i=>i.name);
+              // 겹침 표시 옵션을 켜면 체크한 항목이 모두 나온다 (기본은 OFF)
+              $('logoOverlapOn').checked=true; $('logoOverlapOn').dispatchEvent(new Event('change'));
+              const frOverlap=composeLogoOutput(Date.now());
+              const overlap={red:px(frOverlap,150,150),blue:px(frOverlap,550,150),names:logoActiveList(Date.now()).map(i=>i.name)};
+              $('logoOverlapOn').checked=false; $('logoOverlapOn').dispatchEvent(new Event('change'));
+              // UBC | SBS + 시계 LIVE 기본 프리셋 — 실시간 시계·LIVE 토글
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null;
+              const it=addDefaultLogoPreset('ubcsbsclocklive',true);
+              logoTakePvw(); await wait(80);
+              const pgScan=()=>{const d=$('cvLogoPgm').getContext('2d').getImageData(it.x,it.y,it.w,it.h).data;let b=0;for(let k=0;k<d.length;k+=4){if(d[k]>170&&d[k+1]>170&&d[k+2]>170)b++;}return b;};
+              const clockOn={pgBright:pgScan(),plan:ubcLogoPlan({w:it.w,h:it.h,topMode:it.topMode,clock:it.clock,live:it.live,now:Date.now()}).text,
+                toolClockOn:$('btnLogoToolClock').classList.contains('on'),toolLiveOn:$('btnLogoToolLive').classList.contains('on'),
+                uiClock:$('lgUbcClock').checked,uiLive:$('lgUbcLive').checked};
+              const ckNow=ubcClockTexts(Date.now());
+              const m=/^[0-9]{1,2}[(][일월화수목금토][)]$/.test(ckNow.dayText);
+              const t=/^[0-9]{2}:[0-9]{2}$/.test(ckNow.timeText);
+              $('btnLogoToolLive').click(); await wait(40);
+              const liveOff={live:state.logoItems[0].live,clock:state.logoItems[0].clock,
+                plan:ubcLogoPlan({w:it.w,h:it.h,topMode:it.topMode,clock:state.logoItems[0].clock,live:state.logoItems[0].live,now:Date.now()}).text};
+              $('btnLogoToolLive').click(); await wait(40);
+              const liveOn={live:state.logoItems[0].live,clock:state.logoItems[0].clock};
+              // 시계 토글 OFF → 시계·LIVE 모두 OFF, 다시 ON
+              $('btnLogoToolClock').click(); await wait(40);
+              const clockOff={clock:state.logoItems[0].clock,live:state.logoItems[0].live};
+              $('btnLogoToolClock').click(); await wait(40);
+              const clockBack={clock:state.logoItems[0].clock};
+              // 1줄 문구 변경 (UBC | SBS → UBC) + 글자색
+              $('lgUbcTop').value='ubc'; $('lgUbcTop').dispatchEvent(new Event('change',{bubbles:true}));
+              const topChanged={topMode:state.logoItems[0].topMode,
+                plan:ubcLogoPlan({w:it.w,h:it.h,topMode:state.logoItems[0].topMode,clock:true,live:true,now:Date.now()}).text};
+              $('lgUbcTop').value='ubcsbs'; $('lgUbcTop').dispatchEvent(new Event('change',{bubbles:true}));
+              // 다음 TAKE 버튼: 다음 슬롯으로 바로 절체
+              const second=addDefaultLogoPreset('ubc',true);
+              state.logoSelected=state.logoItems[0].id; logoTakePvw();
+              $('btnLogoNextTake').click(); await wait(40);
+              const next={pgmIdIsSecond:state.logoPgmId===second.id,name:$('logoPgmName').textContent};
+              // 화면 비우기 버튼 → PGM 비움
+              $('btnLogoClear').click(); await wait(40);
+              const cleared={pgmId:state.logoPgmId,name:$('logoPgmName').textContent,outAlpha:px(composeLogoOutput(Date.now()),60+18,40+18)[3]};
+              // 스탠바이 버튼
+              state.logoSelected=state.logoItems[0].id;
+              $('btnLogoStandby').click();
+              const standby={pvwName:$('logoPvwName').textContent,selected:state.logoSelected===state.logoItems[0].id};
+              return {initialEmpty,afterRed,afterBlue,pgPreviewOldRed,activeSingle,overlap,
+                clockOn,m,t,regexOk:m&&t,liveOff,liveOn,clockOff,clockBack,topChanged,next,cleared,standby,
+                overlapDefaultStored:localStorage.getItem('photoshop-logo-overlap')};
+            }""")
+            self.assertTrue(r["initialEmpty"])
+            self.assertEqual(r["afterRed"]["red"], [255, 0, 0, 255])
+            self.assertEqual(r["afterRed"]["blue"][3], 0)
+            self.assertEqual(r["afterBlue"]["blue"], [0, 0, 255, 255])
+            self.assertEqual(r["afterBlue"]["redOld"], [0, 0, 0, 0])   # 이전 로고 clearRect 완전 제거
+            self.assertEqual(r["pgPreviewOldRed"], [0, 0, 0, 255])    # PGM 미리보기에서도 이전 로고 자리 검정
+            self.assertEqual(r["activeSingle"], ["파랑"])
+            self.assertEqual(r["overlap"]["names"], ["빨강", "파랑"])
+            self.assertEqual(r["overlap"]["red"], [255, 0, 0, 255])
+            self.assertEqual(r["overlap"]["blue"], [0, 0, 255, 255])
+            self.assertGreater(r["clockOn"]["pgBright"], 2000)
+            self.assertTrue(r["regexOk"])
+            self.assertIn("UBC | SBS", r["clockOn"]["plan"])
+            self.assertIn("LIVE", r["clockOn"]["plan"])
+            self.assertTrue(r["clockOn"]["toolClockOn"]); self.assertTrue(r["clockOn"]["toolLiveOn"])
+            self.assertTrue(r["clockOn"]["uiClock"]); self.assertTrue(r["clockOn"]["uiLive"])
+            self.assertEqual((r["liveOff"]["live"], r["liveOff"]["clock"]), (False, True))
+            self.assertNotIn("LIVE", r["liveOff"]["plan"])
+            self.assertEqual((r["liveOn"]["live"], r["liveOn"]["clock"]), (True, True))
+            self.assertEqual((r["clockOff"]["clock"], r["clockOff"]["live"]), (False, False))
+            self.assertTrue(r["clockBack"]["clock"])
+            self.assertEqual(r["topChanged"]["topMode"], "ubc")
+            self.assertTrue(r["topChanged"]["plan"].startswith("UBC  "))   # UBC | SBS 에서 UBC 단독으로
+            self.assertTrue(r["next"]["pgmIdIsSecond"])
+            self.assertIn("UBC", r["next"]["name"])
+            self.assertIsNone(r["cleared"]["pgmId"])
+            self.assertEqual(r["cleared"]["outAlpha"], 0)
+            self.assertTrue(r["standby"]["selected"])
+            self.assertIn("UBC", r["standby"]["pvwName"])
+            self.assertEqual(errs, [])
+
+    def test_v1612_weather_ubc2col_borderless_broadcast_and_logo(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              const now=Date.now();
+              openPage('broadcast'); await wait(120);
+              state.weather.cities=[{id:'ulsan',name:'울산',temp:3.0,label:'맑음',icon:'☀️'}];
+              state.weather.updated=now; state.weather.ok=true; state.weather.source='open-meteo'; state.weather.offline=false;
+              $('ovClockOn').checked=false;
+              $('ovWeatherOn').checked=true;
+              $('ovWeatherMode').value='fixed';
+              $('ovWeatherCity').innerHTML='<option value="ulsan">울산</option>'; $('ovWeatherCity').value='ulsan';
+              $('ovWeatherFont').innerHTML='<option value="Pretendard">Pretendard</option>'; $('ovWeatherFont').value='Pretendard';
+              $('ovWeatherSize').value='44'; $('ovWeatherColor').value='#ffffff';
+              $('ovWeatherBg').value='#06203a'; $('ovWeatherBgAlpha').value='88'; $('ovWeatherBorder').checked=true;
+              $('ovWeatherLayout').value='ubc2col';
+              const rect=getOverlayRect('weather',1920,1080);
+              const c=mkCanvas(1920,1080),x=c.getContext('2d'); x.clearRect(0,0,1920,1080);
+              drawWeatherBox(x,rect,now);
+              const d=x.getImageData(0,0,1920,1080).data;
+              let alphaPix=0,whitePix=0;
+              for(let k=0;k<d.length;k+=4){if(d[k+3]>0)alphaPix++;if(d[k]>180&&d[k+1]>180&&d[k+2]>180&&d[k+3]>150)whitePix++;}
+              const corner=Array.from(x.getImageData(rect.x+2,rect.y+2,1,1).data);
+              // 기존 박스형(twoline)과 비교 — 박스형은 배경이 채워져 모서리 알파가 있다
+              $('ovWeatherLayout').value='twoline';
+              const rect2=getOverlayRect('weather',1920,1080);
+              const c2=mkCanvas(1920,1080),x2=c2.getContext('2d'); x2.clearRect(0,0,1920,1080);
+              drawWeatherBox(x2,rect2,now);
+              const boxCorner=Array.from(x2.getImageData(rect2.x+3,rect2.y+Math.floor(rect2.h/2),1,1).data);
+              // 방송송출 프레임(composeBroadcast)에도 UBC 2열 날씨가 들어간다
+              $('ovWeatherLayout').value='ubc2col';
+              const fb=composeBroadcast(null,now).getContext('2d').getImageData(rect.x,rect.y,rect.w,rect.h).data;
+              let frameWhite=0; for(let k=0;k<fb.length;k+=4){if(fb[k]>180&&fb[k+1]>180&&fb[k+2]>180&&fb[k+3]>150)frameWhite++;}
+              // 로고송출 탭의 UBC 2열 날씨 로고
+              openPage('logo'); await wait(150);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null;
+              const it=addDefaultLogoPreset('ubcweather',true);
+              const lc=mkCanvas(1920,1080),lx=lc.getContext('2d'); lx.clearRect(0,0,1920,1080);
+              drawUbcWeatherItem(lx,it,now);
+              const ld=lx.getImageData(0,0,1920,1080).data;
+              let logoAlpha=0,logoWhite=0;
+              for(let k=0;k<ld.length;k+=4){if(ld[k+3]>0)logoAlpha++;if(ld[k]>180&&ld[k+1]>180&&ld[k+2]>180&&ld[k+3]>150)logoWhite++;}
+              const logoCorner=lx.getImageData(it.x+1,it.y+1,1,1).data[3];
+              // 시계 옵션을 켜면 UBC 2열 날씨 위에 21(월) | 07:02 줄이 함께 그려진다
+              it.clock=true; it.live=true;
+              const lc2=mkCanvas(1920,1080),lx2=lc2.getContext('2d'); lx2.clearRect(0,0,1920,1080);
+              drawUbcWeatherItem(lx2,it,now);
+              const ld2=lx2.getImageData(0,0,1920,1080).data; let logoAlphaClock=0;
+              for(let k=3;k<ld2.length;k+=4)if(ld2[k]>0)logoAlphaClock++;
+              const wplan=weatherLayoutPlan({size:44,layout:'ubc2col',name:'울산',tempText:'3℃',label:'맑음',icon:'☀️'});
+              return {rect,alphaPix,whitePix,corner,boxCorner,frameWhite,logoAlpha,logoWhite,logoCorner,logoAlphaClock,
+                wplanTexts:wplan.rows.map(r=>r.text),layoutMode:weatherLayoutMode('ubc2col')};
+            }""")
+            self.assertEqual(r["layoutMode"], "ubc2col")
+            self.assertEqual(r["corner"], [0, 0, 0, 0])             # UBC 2열: 배경 박스·테두리 없음 (투명)
+            self.assertGreater(r["boxCorner"][3], 200)              # 기존 박스형은 배경 유지 (88% 배경)
+            self.assertGreater(r["alphaPix"], 1000)
+            self.assertGreater(r["whitePix"], 1000)
+            self.assertGreater(r["frameWhite"], 1000)               # 송출 프레임에도 반영
+            self.assertEqual(r["logoCorner"], 0)                    # 로고 날씨도 투명 배경
+            self.assertGreater(r["logoAlpha"], 1000)
+            self.assertGreater(r["logoWhite"], 1000)
+            self.assertGreater(r["logoAlphaClock"], r["logoAlpha"]) # 시계 줄이 추가로 그려짐
+            self.assertEqual(r["wplanTexts"], ["울산", "|", "맑음", "3℃"])
             self.assertEqual(errs, [])
