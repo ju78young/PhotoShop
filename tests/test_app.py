@@ -10407,3 +10407,148 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
             st = page.evaluate("({onAir:state.logoOut.onAir,btn:document.getElementById('btnLogoOutToggle').textContent.trim()})")
             self.assertFalse(st["onAir"]); self.assertEqual(st["btn"], "LOGO 송출 OFF")
             self.assertEqual(errs, [])
+
+
+# =====================================================================
+# v1.6.18 테스트 — LOGO 송출 OFF 잔여 버그 4건 검증·수정
+# =====================================================================
+
+class TestV1618LogoOffRobustness(unittest.TestCase):
+    """v1.6.18 LOGO 송출 OFF 잔여 버그: 요청 타임아웃 · 잠금 소유권 토큰 · OFF/ON 프레임 경합."""
+
+    def test_v1618_cgpost_timeout_returns_error_and_aborts(self):
+        """서버가 응답 없이 멈추면 cgPost 가 기본 8초(clear/stop 은 더 짧게) 뒤 {ok:false,error:"timeout"} 으로 돌아온다."""
+        with _pw_page(viewport=(1280, 720)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const realFetch=window.fetch.bind(window);
+              window.__aborts=0;
+              window.fetch=(u,o)=>{
+                const s=String(u);
+                if(s.startsWith('/api/cg/')||s.startsWith('/api/logo-out/')){
+                  return new Promise((res,rej)=>{
+                    const sig=o&&o.signal;
+                    const ab=()=>{window.__aborts++;rej(Object.assign(new Error('aborted'),{name:'AbortError'}));};
+                    if(sig){ if(sig.aborted)return ab(); sig.addEventListener('abort',ab); }
+                  });
+                }
+                return realFetch(u,o);
+              };
+              const race=(p,ms)=>Promise.race([p.then(v=>({done:true,v})),wait(ms).then(()=>({done:false}))]);
+              const t0=Date.now();
+              const a=await race(cgPost('/api/cg/devices',{}),9500);
+              const dtDefault=Date.now()-t0;
+              const t1=Date.now();
+              const b=await race(cgPost('/api/logo-out/clear',{fade:450}),6500);
+              const dtClear=Date.now()-t1;
+              const t2=Date.now();
+              const c=await race(cgPost('/api/logo-out/stop',{}),6500);
+              const dtStop=Date.now()-t2;
+              return {a,b,c,dtDefault,dtClear,dtStop,aborts:window.__aborts};
+            }""")
+            self.assertTrue(r["a"]["done"], "기본 cgPost 가 타임아웃 없이 영구 대기")
+            self.assertEqual(r["a"]["v"], {"ok": False, "error": "timeout"})
+            self.assertGreaterEqual(r["dtDefault"], 7500)
+            self.assertLess(r["dtDefault"], 9400)
+            self.assertTrue(r["b"]["done"], "clear 가 타임아웃 없이 영구 대기")
+            self.assertEqual(r["b"]["v"], {"ok": False, "error": "timeout"})
+            self.assertTrue(r["c"]["done"], "stop 이 타임아웃 없이 영구 대기")
+            self.assertEqual(r["c"]["v"], {"ok": False, "error": "timeout"})
+            # clear·stop 은 기본(8초)보다 짧게 기다린다
+            self.assertGreaterEqual(r["dtClear"], 1000)
+            self.assertLessEqual(r["dtClear"], 6500)
+            self.assertLess(r["dtClear"], r["dtDefault"])
+            self.assertLess(r["dtStop"], r["dtDefault"])
+            self.assertGreaterEqual(r["aborts"], 3)   # AbortController 로 요청을 실제로 중단
+            self.assertEqual(errs, [])
+
+    def test_v1618_logo_out_push_timeout_releases_sending(self):
+        """프레임 전송(/api/logo-out/frame)이 멈춰도 logoOutPush 가 영구 대기하지 않고 sending 을 푼다."""
+        with _pw_page(viewport=(1280, 720)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(200);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoOut.running=true; state.logoOut.onAir=true;
+              state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.sending=false; state.logoMaster=true;
+              $('ovClockOn').checked=false; $('ovWeatherOn').checked=false;
+              const realFetch=window.fetch.bind(window);
+              window.fetch=(u,o)=>{
+                const s=String(u);
+                if(s.startsWith('/api/logo-out/frame')){
+                  return new Promise((res,rej)=>{
+                    const sig=o&&o.signal;
+                    const ab=()=>rej(Object.assign(new Error('aborted'),{name:'AbortError'}));
+                    if(sig){ if(sig.aborted)return ab(); sig.addEventListener('abort',ab); }
+                  });
+                }
+                return realFetch(u,o);
+              };
+              const t0=Date.now();
+              const p=logoOutPush(0);
+              const res=await Promise.race([p.then(v=>({done:true,v})),wait(9500).then(()=>({done:false}))]);
+              const dt=Date.now()-t0;
+              return {res,dt,sending:state.logoOut.sending};
+            }""")
+            self.assertTrue(r["res"]["done"], "logoOutPush 가 타임아웃 없이 영구 대기")
+            self.assertIsNone(r["res"]["v"])
+            self.assertFalse(r["sending"])
+            self.assertGreaterEqual(r["dt"], 7500)
+            self.assertLess(r["dt"], 9400)
+            self.assertEqual(errs, [])
+
+    def test_v1618_clear_failure_retries_once_and_warns(self):
+        """/api/logo-out/clear 실패 시 한 번 재시도하고, 두 번 모두 실패하면 경고 토스트를 띄운다."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(250);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoPresets=[]; state.logoOverlap=false;
+              state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null;
+              state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false;
+              state.logoOut.togglingAt=0; state.logoOut.busyAt=0; state.logoOut.sending=false; state.logoPgmFade=null; state.logoMaster=true;
+              $('logoMasterOn').checked=true; $('ovClockOn').checked=false; $('ovWeatherOn').checked=false;
+              $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              const realFetch=window.fetch.bind(window);
+              let running=false, clearMode='fail-once', clearCalls=0;
+              window.fetch=(u,o)=>{ const s=String(u);
+                if(s.startsWith('/api/logo-out/')){ const js=(obj)=>Promise.resolve({ok:true,json:async()=>obj});
+                  if(s.startsWith('/api/logo-out/start')){running=true;return js({ok:true,message:'시작',running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/frame')){return js({ok:true,running,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/clear')){
+                    clearCalls++;
+                    const fail=clearMode==='fail-once'?(clearCalls===1):true;
+                    if(fail)return js({ok:false,message:'ffmpeg 파이프 오류',running:true,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'ffmpeg 파이프 오류',last_error:'ffmpeg 파이프 오류'});
+                    return js({ok:true,message:'비움',fade:450,running:true,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});
+                  }
+                  if(s.startsWith('/api/logo-out/stop')){running=false;return js({ok:true,running:false});}
+                  if(s.startsWith('/api/logo-out/status')){return js({ok:true,running,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/devices')){return js({ok:true,devices:[],note:''});}
+                }
+                return realFetch(u,o);
+              };
+              const mk=c=>makeLogoDataUrl(60,40,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              addLogoItem(mk('#0088ff'),'파랑',{x:400,y:300,w:200,h:120,duration:0}); logoItemsSave(); renderLogoList(); await wait(50);
+              const tb=$('btnLogoOutToggle');
+              // 1) 첫 clear 실패 → 한 번 재시도해 성공
+              tb.click(); await wait(650);
+              $('toast').textContent='';
+              tb.click(); await wait(200);
+              const once={calls:clearCalls,toast:$('toast').textContent,onAir:state.logoOut.onAir};
+              // 2) 두 번 모두 실패 → 재시도 1회 뒤 경고 토스트
+              tb.click(); await wait(650);       // 다시 ON
+              clearMode='fail-always'; clearCalls=0; $('toast').textContent='';
+              tb.click(); await wait(250);       // OFF
+              const twice={calls:clearCalls,toast:$('toast').textContent,onAir:state.logoOut.onAir};
+              return {once,twice};
+            }""")
+            once = r["once"]
+            self.assertEqual(once["calls"], 2)            # 실패 후 한 번 재시도
+            self.assertFalse(once["onAir"])
+            self.assertNotIn("DeckLink 출력 정리 실패", once["toast"])   # 재시도 성공 시에는 경고 없음
+            twice = r["twice"]
+            self.assertEqual(twice["calls"], 2)           # 재시도는 딱 한 번
+            self.assertFalse(twice["onAir"])
+            self.assertIn("DeckLink 출력 정리 실패 — 화면과 실제 송출이 다를 수 있음", twice["toast"])
+            self.assertEqual(errs, [])

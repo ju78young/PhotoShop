@@ -3748,10 +3748,31 @@ function attachCgPointer(cv,role){
   attachCgPointer($("cvCgPvw"),"pvw");
   attachCgPointer($("cvCgPgm"),"pgm");
 })();
-async function cgPost(path,body){
-  const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify(body||{})});
-  return r.json();
+/* v1.6.18: 서버가 응답 없이 멈춰도 요청이 영구 대기하지 않도록 AbortController 타임아웃을 건다.
+   기본 8초, OFF 경로(/api/logo-out/clear·stop)는 3초로 더 짧게 기다리고 타임아웃 시 {ok:false,error:"timeout"}. */
+const CG_POST_TIMEOUT_MS=8000;
+const CG_POST_SHORT_TIMEOUT_MS=3000;
+const CG_POST_SHORT_PATHS={"/api/logo-out/clear":1,"/api/logo-out/stop":1};
+function cgPostTimeoutMs(path){return CG_POST_SHORT_PATHS[String(path||"").split("?")[0]]?CG_POST_SHORT_TIMEOUT_MS:CG_POST_TIMEOUT_MS;}
+function fetchJsonWithTimeout(url,opts,ms){
+  const ctrl=typeof AbortController==="function"?new AbortController():null;
+  let timer=0;
+  const run=(async()=>{
+    const r=await fetch(url,Object.assign({},opts||{},ctrl?{signal:ctrl.signal}:{}));
+    return await r.json();
+  })();
+  const timeout=new Promise(resolve=>{timer=setTimeout(()=>{try{if(ctrl)ctrl.abort();}catch(e){}resolve({ok:false,error:"timeout"});},Math.max(1,+ms||CG_POST_TIMEOUT_MS));});
+  return Promise.race([run,timeout]).then(v=>{clearTimeout(timer);return v;},err=>{clearTimeout(timer);throw err;});
+}
+async function cgPost(path,body,timeoutMs){
+  const ms=timeoutMs==null?cgPostTimeoutMs(path):timeoutMs;
+  try{
+    return await fetchJsonWithTimeout(path,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(body||{})},ms);
+  }catch(err){
+    if(String((err&&err.name)||"")==="AbortError")return {ok:false,error:"timeout"};
+    throw err;
+  }
 }
 function cgStatusText(d){
   if(!d)return;
@@ -6927,9 +6948,9 @@ async function sendLogoFrame(canvas,fade){
   const full=mkCanvas(1920,1080),x=full.getContext("2d",{willReadFrequently:true});
   x.drawImage(canvas,0,0,1920,1080);
   const img=x.getImageData(0,0,1920,1080);
-  const r=await fetch("/api/logo-out/frame?fade="+(fade||0),{method:"POST",
-    headers:{"Content-Type":"application/octet-stream"},body:img.data.buffer});
-  return r.json();
+  /* v1.6.18: 프레임 전송도 타임아웃 — 서버가 멈춰도 logoOutPush 가 sending 에 갇히지 않는다 */
+  return fetchJsonWithTimeout("/api/logo-out/frame?fade="+(fade||0),{method:"POST",
+    headers:{"Content-Type":"application/octet-stream"},body:img.data.buffer},CG_POST_TIMEOUT_MS);
 }
 async function logoOutPush(fade){
   if(state.logoOut.forceAir)return null;   /* v1.6.13: DeckLink 미연결 화면 미리보기 모드는 서버로 프레임을 보내지 않는다 */
@@ -6939,6 +6960,7 @@ async function logoOutPush(fade){
   state.logoOut.sending=true;
   try{
     const d=await sendLogoFrame(composeLogoOutput(),fade||0);
+    if(d&&d.error==="timeout"){state.logoOut.lastError="timeout";return null;}
     state.logoOut.dirty=false;
     if(d&&d.ok)logoOutStatusText(d);
     return d;
@@ -7116,16 +7138,27 @@ async function logoFadeOutOnly(){
   if(state.logoOut.forceAir){state.logoOut.running=false;state.logoOut.forceAir=false;}
   updateLogoRemoteUI();renderLogoList();
   if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
+  let cleared=true;
   if(hadDeck){
-    try{
-      const d=await cgPost("/api/logo-out/clear",{fade:LOGO_FADE_MS});
-      if(d&&typeof d.running==="boolean")state.logoOut.running=d.running;
-      logoOutStatusText(d);
-    }catch(e){}
+    cleared=await logoOutClearDeckWithRetry();
+    if(!cleared){try{toast("DeckLink 출력 정리 실패 — 화면과 실제 송출이 다를 수 있음");}catch(e){}}
   }
   updateLogoRemoteUI();
   if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
-  return true;
+  return cleared;
+}
+/* v1.6.18: /api/logo-out/clear 실패(오류·타임아웃) 시 한 번 재시도한다.
+   두 번 모두 실패하면 false 를 돌려 호출부가 경고 토스트를 띄운다. */
+async function logoOutClearDeckOnce(){
+  try{
+    const d=await cgPost("/api/logo-out/clear",{fade:LOGO_FADE_MS});
+    if(d&&d.ok){if(typeof d.running==="boolean")state.logoOut.running=d.running;logoOutStatusText(d);return true;}
+    return false;
+  }catch(e){return false;}
+}
+async function logoOutClearDeckWithRetry(){
+  if(await logoOutClearDeckOnce())return true;
+  return await logoOutClearDeckOnce();
 }
 async function logoOutDeckStop(){
   if(logoOutTogglingFresh())return false;
@@ -7147,9 +7180,9 @@ async function logoOutClear(){
   if(logoOutLocked())return false;
   state.logoOut.toggling=true;state.logoOut.togglingAt=Date.now();
   try{
-    await logoFadeOutOnly();
-    toast("로고 화면을 페이드 아웃했습니다 (투명 · DeckLink 출력 유지)");
-    return true;
+    const cleared=await logoFadeOutOnly();
+    if(cleared!==false)toast("로고 화면을 페이드 아웃했습니다 (투명 · DeckLink 출력 유지)");
+    return cleared!==false;
   }finally{
     state.logoOut.toggling=false;
     updateLogoRemoteUI();
@@ -7311,9 +7344,9 @@ async function logoBroadcastOff(force){
   if(!force&&logoOutLocked())return false;
   state.logoOut.toggling=true;state.logoOut.togglingAt=Date.now();
   try{
-    await logoFadeOutOnly();
-    toast("● LOGO 송출 OFF — 로고를 페이드 아웃했습니다 (DeckLink 출력은 유지)");
-    return true;
+    const cleared=await logoFadeOutOnly();
+    if(cleared!==false)toast("● LOGO 송출 OFF — 로고를 페이드 아웃했습니다 (DeckLink 출력은 유지)");
+    return cleared!==false;
   }finally{
     state.logoOut.toggling=false;
     updateLogoRemoteUI();
