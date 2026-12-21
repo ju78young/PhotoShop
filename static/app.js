@@ -3133,7 +3133,7 @@ function logoStyleSave(){saveStore("photoshop-logo-style",state.logoStyle||{});}
    겹침 표시(logoOverlap)는 명시적으로 켤 때만 사용한다. */
 state.logoPgmId=null;
 state.logoOverlap=loadStore("photoshop-logo-overlap",false)===true;
-state.logoOut={running:false,onAir:false,busy:false,toggling:false,sending:false,dirty:true,lastError:"",fill:"",key:"",format:"1080i59.94",nextAt:0,fadeUntil:0,forceAir:false,busyAt:0,togglingAt:0,lockSeq:0,busyToken:0,togglingToken:0};
+state.logoOut={running:false,onAir:false,busy:false,toggling:false,sending:false,dirty:true,lastError:"",fill:"",key:"",format:"1080i59.94",nextAt:0,fadeUntil:0,forceAir:false,busyAt:0,togglingAt:0,lockSeq:0,busyToken:0,togglingToken:0,generation:0};
 /* v1.6.16: PGM 미리보기 페이드(로고 송출 OFF·개별 페이드 전환) 상태와 RAF 핸들 */
 state.logoPgmFade=null;state.logoPgmFadeRaf=0;
 /* v1.6.17: busy/toggling 잠금 방어 — 네트워크 요청이 응답 없이 멈춰 잠금이 굳어도
@@ -3156,6 +3156,10 @@ function logoOutMarkBusy(){state.logoOut.busy=true;state.logoOut.busyAt=Date.now
 function logoOutReleaseBusy(token){if(token==null||state.logoOut.busyToken===token)state.logoOut.busy=false;}
 function logoOutMarkToggling(){state.logoOut.toggling=true;state.logoOut.togglingAt=Date.now();state.logoOut.togglingToken=logoOutNextLockToken();return state.logoOut.togglingToken;}
 function logoOutReleaseToggling(token){if(token==null||state.logoOut.togglingToken===token)state.logoOut.toggling=false;}
+/* v1.6.18: 송출 세대 번호 — ON/OFF 가 바뀔 때마다 올라가고, 프레임 전송(logoOutPush)은 시작할 때.
+   세대를 기억해 두었다가 응답이 돌아왔을 때 세대가 바뀌었으면 그 결과를 무시하고,
+   OFF 중이었다면 늦게 도착한 프레임이 로고를 다시 띄우지 않도록 clear 를 한 번 더 보낸다. */
+function logoOutBumpGeneration(){state.logoOut.generation=(+state.logoOut.generation||0)+1;return state.logoOut.generation;}
 function overlaySettings(){
   return {clockOn:$("ovClockOn").checked,clockPos:$("ovClockPos").value,
     weatherOn:!!($("ovWeatherOn")&&$("ovWeatherOn").checked),
@@ -6965,10 +6969,17 @@ async function logoOutPush(fade){
   if(!state.logoOut.onAir)return null;     /* v1.6.16: LOGO 송출 OFF 상태에서는 프레임을 보내지 않는다(서버 clear 페이드 유지) */
   if(state.logoOut.toggling&&!(fade>0))return null;
   if(!state.logoOut.running||state.logoOut.sending)return null;
+  const gen=+state.logoOut.generation||0;
   state.logoOut.sending=true;
   try{
     const d=await sendLogoFrame(composeLogoOutput(),fade||0);
     if(d&&d.error==="timeout"){state.logoOut.lastError="timeout";return null;}
+    if(gen!==(+state.logoOut.generation||0)){
+      /* v1.6.18: 세대가 바뀐 뒤 도착한 프레임은 반영하지 않는다. OFF 상태라면 이 프레임이
+         clear 보다 늦게 서버에 반영됐을 수 있으므로 clear 를 한 번 더 보낸다. */
+      if(!state.logoOut.onAir&&state.logoOut.running&&!state.logoOut.forceAir){try{await logoOutClearDeckWithRetry();}catch(e){}}
+      return null;
+    }
     state.logoOut.dirty=false;
     if(d&&d.ok)logoOutStatusText(d);
     return d;
@@ -7136,6 +7147,7 @@ function logoCaptureOutputCanvas(){
 /* v1.6.16: LOGO 송출 OFF — DeckLink 장치(/api/logo-out/stop)는 건드리지 않고
    플레이리스트만 멈춘 뒤 /api/logo-out/clear?fade=450 으로 투명하게 페이드 아웃한다. */
 async function logoFadeOutOnly(){
+  logoOutBumpGeneration();   /* v1.6.18: OFF 시작 — 전 세대 프레임의 늦은 결과를 무시하고 재 clear 대상으로 둔다 */
   const ghost=(state.logoOut.onAir||state.logoPgmId||state.logoPlay.playing)?logoCaptureOutputCanvas():null;
   state.logoOut.onAir=false;
   state.logoPgmId=null;state.logoFade=null;
@@ -7314,6 +7326,7 @@ function logoAutoPlaylistStart(){
 async function logoBroadcastOn(){
   if(logoOutLocked())return false;
   const toggleToken=logoOutMarkToggling();
+  logoOutBumpGeneration();   /* v1.6.18: 새 ON 세대 — 이전 ON/OFF 의 늦은 프레임 결과는 무시된다 */
   try{
     let ok=false;
     const already=!!state.logoOut.running&&!state.logoOut.forceAir;

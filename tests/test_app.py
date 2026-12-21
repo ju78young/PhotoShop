@@ -10620,3 +10620,65 @@ class TestV1618LogoOffRobustness(unittest.TestCase):
             self.assertTrue(r["togglingAfterOldFinally"], "늦게 끝난 이전 toggling 요청이 새 잠금을 풀어버림")
             self.assertFalse(r["togglingFinal"])
             self.assertEqual(errs, [])
+
+    def test_v1618_off_generation_ignores_late_on_frame_and_reclears(self):
+        """ON 마지막 페이드 인 프레임이 전송 중일 때 강제 OFF 가 먼저 서버에 clear 를 보내도,
+        늦게 도착한 이전 세대 프레임 뒤에 clear 를 한 번 더 보내 로고가 남지 않는다."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(250);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoPresets=[]; state.logoOverlap=false;
+              state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null;
+              state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false;
+              state.logoOut.togglingAt=0; state.logoOut.busyAt=0; state.logoOut.sending=false; state.logoOut.dirty=true; state.logoPgmFade=null; state.logoMaster=true;
+              $('logoMasterOn').checked=true; $('ovClockOn').checked=false; $('ovWeatherOn').checked=false;
+              $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              const realFetch=window.fetch.bind(window);
+              const js=(obj)=>Promise.resolve({ok:true,json:async()=>obj});
+              const serverLog=[]; let frameDefs=[]; let clearCalls=0;
+              window.fetch=(u,o)=>{ const s=String(u);
+                if(s.startsWith('/api/logo-out/')){
+                  if(s.startsWith('/api/logo-out/start')){return js({ok:true,message:'시작',running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/frame')){
+                    return new Promise(res=>{frameDefs.push(d=>{serverLog.push('frame');res({ok:true,json:async()=>d});});});
+                  }
+                  if(s.startsWith('/api/logo-out/clear')){
+                    clearCalls++; serverLog.push('clear');
+                    return js({ok:true,message:'비움',fade:450,running:true,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});
+                  }
+                  if(s.startsWith('/api/logo-out/stop')){return js({ok:true,running:false});}
+                  if(s.startsWith('/api/logo-out/status')){return js({ok:true,running:true,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/devices')){return js({ok:true,devices:[],note:''});}
+                }
+                return realFetch(u,o);
+              };
+              const mk=c=>makeLogoDataUrl(80,60,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              const a=addLogoItem(mk('#ff2a2a'),'빨강',{x:111,y:222,w:333,h:144,duration:0});
+              a.on=true; logoItemsSave(); renderLogoList(); loadLogoEditor(); await wait(60);
+              const tb=$('btnLogoOutToggle');
+              const pOn=logoBroadcastOn();
+              await wait(120);   // start 완료 → 마지막 페이드 인 프레임 전송 중 (서버 응답 대기)
+              const framePending=frameDefs.length;
+              const onMid={onAir:state.logoOut.onAir,running:state.logoOut.running};
+              const pOff=logoBroadcastOff(true);   // 강제 OFF — clear 가 프레임보다 먼저 서버에 반영됨
+              await wait(120);
+              const logAfterOff=serverLog.slice();
+              frameDefs[0]&&frameDefs[0]({ok:true,running:true,frames:2,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});
+              await pOn; await wait(50);
+              await pOff; await wait(80);
+              return {framePending,onMid,logAfterOff,serverLog:serverLog.slice(),clearCalls,
+                onAir:state.logoOut.onAir,running:state.logoOut.running,sending:state.logoOut.sending,toggling:state.logoOut.toggling,
+                btn:tb.textContent.trim()};
+            }""")
+            self.assertGreaterEqual(r["framePending"], 1, "ON 의 마지막 페이드 인 프레임이 전송 중이어야 재현 조건")
+            self.assertTrue(r["onMid"]["onAir"]); self.assertTrue(r["onMid"]["running"])
+            self.assertEqual(r["logAfterOff"], ["clear"])          # OFF clear 가 먼저 서버 반영
+            log = r["serverLog"]
+            self.assertIn("frame", log)
+            self.assertEqual(log[-1], "clear", "늦게 도착한 ON 프레임 뒤에 clear 가 다시 반영돼야 로고가 남지 않음: %r" % (log,))
+            self.assertGreaterEqual(log.count("clear"), 2)
+            self.assertFalse(r["onAir"]); self.assertFalse(r["sending"]); self.assertFalse(r["toggling"])
+            self.assertEqual(r["btn"], "LOGO 송출 OFF")
+            self.assertEqual(errs, [])
