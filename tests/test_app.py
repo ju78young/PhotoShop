@@ -275,7 +275,7 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
         self.assertIn("v1.6.7", html)
-        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertEqual(server.VERSION, "1.6.13")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -463,78 +463,91 @@ class TestCgBroadcast(unittest.TestCase):
 
 
 class TestUpdater(unittest.TestCase):
-    def test_version_compare_and_asset(self):
+    def test_version_compare_and_release_only(self):
         self.assertTrue(server.version_newer("1.2.0", "1.0.0"))
         self.assertTrue(server.version_newer("v1.10.0", "1.2.0"))
         self.assertFalse(server.version_newer("1.2.0", "1.2.0"))
         self.assertFalse(server.version_newer("1.1.0", "1.2.0"))
-        asset = server.pick_update_asset([
-            {"name": "PhotoShop.exe", "browser_download_url": "https://x/e"},
-            {"name": "other.zip", "browser_download_url": "https://x/o"},
-            {"name": "PhotoShop-windows.zip", "browser_download_url": "https://x/z"},
-        ])
-        self.assertEqual(asset["name"], "PhotoShop-windows.zip")
+        # v1.6.13: 자동 다운로드·무결성 검증·교체 스크립트·재시작 로직 제거 — 확인과 릴리즈 안내만
+        for gone in ("pick_update_asset", "apply_async", "_download", "_extract",
+                     "_write_updater_script", "_launch_updater", "restart"):
+            self.assertFalse(hasattr(server.Updater, gone), gone)
+        self.assertFalse(hasattr(server, "pick_update_asset"))
+        self.assertTrue(hasattr(server.Updater, "release_notice"))
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        for gone in ("apply-update.ps1", "apply-update.bat", "apply-update.sh", "robocopy",
+                     "Test-SameProcess", "DETACHED_PROCESS", "PYINSTALLER_RESET_ENVIRONMENT"):
+            self.assertNotIn(gone, src, gone)
 
-    def test_check_download_ready_against_local_release(self):
-        # 가짜 GitHub 릴리즈 서버로 확인->다운로드->준비까지 실제로 돌린다
-        import hashlib, io, os, tempfile, time, zipfile
+    def test_check_only_against_local_release(self):
+        # 가짜 GitHub 릴리즈 서버로 버전 확인만 수행 — 다운로드·교체 파일은 만들지 않는다
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w") as z:
-            z.writestr("PhotoShop.exe", b"new-exe")
-            z.writestr("ffmpeg.exe", b"must-not-overwrite")
-        payload = buf.getvalue()
-        digest = "sha256:" + hashlib.sha256(payload).hexdigest()
-        holder = {}
+        holder = {"downloads": 0}
         class Fake(BaseHTTPRequestHandler):
             def do_GET(self):
-                port = holder["port"]
                 if self.path == "/latest":
                     body = json.dumps({
                         "tag_name": "v9.9.9",
                         "html_url": "https://example.com/r",
                         "assets": [{"name": "PhotoShop-windows.zip",
-                                    "browser_download_url": f"http://127.0.0.1:{port}/u.zip",
-                                    "size": len(payload), "digest": digest}],
+                                    "browser_download_url": "http://127.0.0.1:1/u.zip",
+                                    "size": 10, "digest": "sha256:" + "0" * 64}],
                     }).encode()
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers(); self.wfile.write(body)
                 else:
-                    self.send_response(200)
-                    self.send_header("Content-Length", str(len(payload)))
-                    self.end_headers(); self.wfile.write(payload)
+                    holder["downloads"] += 1
+                    self.send_response(404); self.end_headers()
             def log_message(self, *a): pass
         fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
         holder["port"] = fake.server_address[1]
         threading.Thread(target=fake.serve_forever, daemon=True).start()
-        os.environ["PHOTOSHOP_UPDATE_API_URL"] = f"http://127.0.0.1:{holder['port']}/latest"
+        api = f"http://127.0.0.1:{holder['port']}/latest"
+        old_api = os.environ.get("PHOTOSHOP_UPDATE_API_URL")
+        os.environ["PHOTOSHOP_UPDATE_API_URL"] = api
         try:
             with tempfile.TemporaryDirectory() as td:
-                up = server.Updater(base=td, current="1.3.0",
-                                    api_url=os.environ["PHOTOSHOP_UPDATE_API_URL"])
+                up = server.Updater(base=td, current="1.3.0", api_url=api)
                 up.check_async(force=True)
-                for _ in range(50):
-                    if up.state in ("available", "error"): break
-                    time.sleep(0.1)
+                for _ in range(80):
+                    if up.state in ("available", "error", "idle"): break
+                    time.sleep(0.05)
                 self.assertEqual(up.state, "available", up.error)
-                self.assertTrue(up.status()["update_available"])
-                ok, _ = up.apply_async()
-                self.assertTrue(ok)
-                for _ in range(50):
-                    if up.state in ("ready", "error"): break
-                    time.sleep(0.1)
-                self.assertEqual(up.state, "ready", up.error)
-                self.assertEqual(up.progress, 100)
-                extracted = Path(td) / ".update" / "extracted"
-                self.assertTrue((extracted / "PhotoShop.exe").exists())
-                # 사용자 ffmpeg는 업데이트에서 빠져야 한다
-                self.assertFalse((extracted / "ffmpeg.exe").exists())
-                self.assertTrue(up.script and Path(up.script).exists())
+                st = up.status()
+                self.assertTrue(st["update_available"])
+                self.assertEqual(st["latest"], "9.9.9")
+                self.assertEqual(st["release_url"], "https://example.com/r")
+                self.assertEqual(st["message"], "새 버전 v9.9.9 출시")
+                self.assertIn("release_url", st)
+                self.assertNotIn("asset_name", st)
+                self.assertNotIn("progress", st)
+                self.assertEqual(holder["downloads"], 0)                 # 다운로드 없음
+                self.assertFalse((Path(td) / ".update").exists())        # 교체 폴더·스크립트 미생성
+                notice = up.release_notice()
+                self.assertFalse(notice["auto_update"])
+                self.assertEqual(notice["release_url"], "https://example.com/r")
+                self.assertTrue(notice["update_available"])
+                self.assertIn("릴리즈 페이지", notice["message"])
+                # 최신 버전이면 간단한 최신 안내 메시지
+                up2 = server.Updater(base=td, current="9.9.9", api_url=api)
+                up2.check_async(force=True)
+                for _ in range(80):
+                    if up2.state in ("idle", "error", "available"): break
+                    time.sleep(0.05)
+                self.assertEqual(up2.state, "idle", up2.error)
+                st2 = up2.status()
+                self.assertFalse(st2["update_available"])
+                self.assertEqual(st2["message"], "최신 버전입니다 (v9.9.9)")
+                self.assertEqual(up2.release_notice()["message"], "최신 버전입니다 (v9.9.9)")
+                self.assertFalse((Path(td) / ".update").exists())
         finally:
             fake.shutdown()
-            os.environ.pop("PHOTOSHOP_UPDATE_API_URL", None)
+            if old_api is None:
+                os.environ.pop("PHOTOSHOP_UPDATE_API_URL", None)
+            else:
+                os.environ["PHOTOSHOP_UPDATE_API_URL"] = old_api
 
     def test_parse_netstat_pids(self):
         text = ("  TCP    127.0.0.1:8795   0.0.0.0:0   LISTENING   1234\n"
@@ -545,11 +558,63 @@ class TestUpdater(unittest.TestCase):
     def test_update_and_quit_ui(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
-        for word in ["업데이트 확인", "지금 업데이트", "재시작해서 교체", 'id="btnQuit"']:
+        for word in ["업데이트 확인", "릴리즈 페이지", "새 버전", 'id="btnUpdateRelease"', 'id="btnQuit"']:
             self.assertIn(word, html)
-        for token in ["/api/update/check", "/api/update/apply",
-                      "/api/update/restart", "/api/shutdown", "btnUpdateCheck"]:
-            self.assertIn(token, js)
+        for gone in ["지금 업데이트", "재시작해서 교체", 'id="updateLog"', 'id="updateProg"',
+                     'id="btnUpdateApply"', 'id="btnUpdateRestart"']:
+            self.assertNotIn(gone, html, gone)
+        for token in ["/api/update/check", "/api/update/status", "/api/shutdown", "btnUpdateCheck",
+                      "window.open", "release_url", "최신 버전입니다", "새 버전 v", "btnUpdateRelease"]:
+            self.assertIn(token, js, token)
+        for gone in ["/api/update/apply", "/api/update/restart", "/api/update/log", "autoRestart",
+                     '"updateLog"', "재시작해서 교체"]:
+            self.assertNotIn(gone, js, gone)
+
+    def test_update_notice_and_release_open_browser(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const realFetch=window.fetch.bind(window);
+              let mode='new';
+              const opened=[];
+              window.open=(...a)=>{opened.push(a);return {opener:null};};
+              const payload=(avail)=>({ok:true,current:'1.6.13',latest:avail?'9.9.9':'1.6.13',
+                update_available:avail,state:avail?'available':'idle',
+                message:avail?'새 버전 v9.9.9 출시':'최신 버전입니다 (v1.6.13)',
+                release_url:'https://example.com/release',log:[]});
+              window.fetch=(u,o)=>{
+                const s=String(u);
+                if(s.startsWith('/api/update/check'))return Promise.resolve({ok:true,json:async()=>payload(true)});
+                if(s.startsWith('/api/update/status'))return Promise.resolve({ok:true,json:async()=>payload(mode==='new')});
+                return realFetch(u,o);
+              };
+              document.getElementById('btnUpdateCheckTop').click(); await wait(900);
+              const bar=document.getElementById('updateBar');
+              const shown={on:bar.classList.contains('on'),title:document.getElementById('updateTitle').textContent,
+                msg:document.getElementById('updateMsg').textContent,
+                releaseVisible:document.getElementById('btnUpdateRelease').offsetParent!==null};
+              document.getElementById('btnUpdateRelease').click(); await wait(60);
+              const openedUrl=opened[0]&&opened[0][0], openedTarget=opened[0]&&opened[0][1];
+              document.getElementById('btnUpdateLater').click(); await wait(30);
+              const afterClose=bar.classList.contains('on');
+              mode='latest';
+              document.getElementById('btnUpdateCheck').click(); await wait(1200);
+              const latest={bar:bar.classList.contains('on'),toast:document.getElementById('toast').textContent,
+                sv:document.getElementById('settingsVersion').textContent};
+              window.fetch=realFetch;
+              return {shown,openedUrl,openedTarget,afterClose,latest};
+            }""")
+            self.assertTrue(r["shown"]["on"])
+            self.assertEqual(r["shown"]["title"], "새 버전 v9.9.9 출시")
+            self.assertIn("릴리즈 페이지", r["shown"]["msg"])
+            self.assertTrue(r["shown"]["releaseVisible"])
+            self.assertEqual(r["openedUrl"], "https://example.com/release")
+            self.assertEqual(r["openedTarget"], "_blank")
+            self.assertFalse(r["afterClose"])
+            self.assertFalse(r["latest"]["bar"])
+            self.assertEqual(r["latest"]["toast"], "최신 버전입니다 (v1.6.13)")
+            self.assertEqual(r["latest"]["sv"], "최신 버전입니다 (v1.6.13)")
+            self.assertEqual(errs, [])
 
     def test_shutdown_endpoint_stops_server(self):
         srv = server.make_server(0)
@@ -942,7 +1007,7 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertEqual(server.VERSION, "1.6.13")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
@@ -1101,7 +1166,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.12")
+            self.assertEqual(h["version"], "1.6.13")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -2540,7 +2605,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, backupVersion: p.backupVersion, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.12")
+            self.assertEqual(r["version"], "1.6.13")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["backupVersion"], 1)
             self.assertEqual(r["n"], 3)
@@ -2843,7 +2908,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertEqual(server.VERSION, "1.6.13")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
@@ -2864,7 +2929,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
     def test_v164_ui_elements_present(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
-        for token in ['id="updateLog"', 'id="btnSafeGuide"', 'id="safeGuideChk"', 'id="safeGuideState"',
+        for token in ['id="btnSafeGuide"', 'id="safeGuideChk"', 'id="safeGuideState"',
                       'id="ovClockFont"', 'id="ovClockSize"', 'id="ovClockColor"', 'id="ovClockBg"',
                       'id="ovClockBgAlpha"', 'id="ovClockRadius"', 'id="ovClockFormat"', 'id="ovClockDate"',
                       'id="ovClockBorder"', 'id="nAddText"', 'id="nAddRect"', 'id="nAddImage"', 'id="nElFile"',
@@ -2914,152 +2979,108 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         # 기본값 켜짐
         self.assertIn('localStorage.getItem("photoshop-safe-guide")!=="0"', js)
 
-    def test_updater_exe_asset_logs_and_progress(self):
-        import hashlib
+    def test_updater_check_logs_release_url_no_auto_apply(self):
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        payload = b"MZ-new-single-exe-bytes"
-        digest = "sha256:" + hashlib.sha256(payload).hexdigest()
-        holder = {}
+        holder = {"downloads": 0}
         class Fake(BaseHTTPRequestHandler):
             def do_GET(self):
-                port = holder["port"]
                 if self.path == "/latest":
                     body = json.dumps({
                         "tag_name": "v2.0.0", "html_url": "https://example.com/r",
                         "assets": [{"name": "PhotoShop.exe",
-                                    "browser_download_url": f"http://127.0.0.1:{port}/PhotoShop.exe",
-                                    "size": len(payload), "digest": digest}],
+                                    "browser_download_url": "http://127.0.0.1:1/PhotoShop.exe",
+                                    "size": 10, "digest": "sha256:" + "0" * 64}],
                     }).encode()
                     self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
                     self.wfile.write(body)
                 else:
-                    self.send_response(200); self.send_header("Content-Length", str(len(payload))); self.end_headers()
-                    self.wfile.write(payload)
+                    holder["downloads"] += 1
+                    self.send_response(404); self.end_headers()
             def log_message(self, *a):
                 pass
         fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
         holder["port"] = fake.server_address[1]
         threading.Thread(target=fake.serve_forever, daemon=True).start()
         api = f"http://127.0.0.1:{holder['port']}/latest"
+        old_api = os.environ.get("PHOTOSHOP_UPDATE_API_URL")
         os.environ["PHOTOSHOP_UPDATE_API_URL"] = api
         try:
             with tempfile.TemporaryDirectory() as td:
                 up = server.Updater(base=td, current="1.6.4", api_url=api)
                 up.check_async(force=True)
-                for _ in range(60):
-                    if up.state in ("available", "error"):
-                        break
+                for _ in range(80):
+                    if up.state in ("available", "error", "idle"): break
                     time.sleep(0.05)
                 self.assertEqual(up.state, "available", up.error)
-                self.assertEqual(up.asset["name"], "PhotoShop.exe")
-                ok, _ = up.apply_async()
-                self.assertTrue(ok)
-                for _ in range(80):
-                    if up.state in ("ready", "error"):
-                        break
-                    time.sleep(0.05)
-                self.assertEqual(up.state, "ready", up.error)
-                self.assertEqual(up.progress, 100)
-                self.assertTrue((Path(td) / ".update" / "extracted" / "PhotoShop.exe").exists())
+                self.assertEqual(up.latest, "2.0.0")
+                self.assertEqual(up.release_url, "https://example.com/r")
                 st = up.status()
                 self.assertIn("log", st)
                 joined = "\n".join(st["log"])
-                for token in ["업데이트 확인 시작", "다운로드 시작", "다운로드 완료", "교체 스크립트 준비 완료"]:
+                for token in ["업데이트 확인 시작", "확인 완료"]:
                     self.assertIn(token, joined)
-                self.assertTrue((Path(td) / ".update" / "update.log").exists())
+                self.assertEqual(holder["downloads"], 0)
+                self.assertFalse((Path(td) / ".update").exists())
+                self.assertFalse(hasattr(up, "apply_async"))
+                self.assertFalse(hasattr(up, "restart"))
+                notice = up.release_notice()
+                self.assertFalse(notice["auto_update"])
+                self.assertEqual(notice["release_url"], "https://example.com/r")
         finally:
             fake.shutdown()
-            os.environ.pop("PHOTOSHOP_UPDATE_API_URL", None)
+            if old_api is None:
+                os.environ.pop("PHOTOSHOP_UPDATE_API_URL", None)
+            else:
+                os.environ["PHOTOSHOP_UPDATE_API_URL"] = old_api
 
-    def test_updater_windows_script_and_detached_launch(self):
+    def test_updater_auto_replace_script_and_launch_removed(self):
         src = (ROOT / "server.py").read_text(encoding="utf-8")
-        for token in ["DETACHED_PROCESS", "CREATE_NO_WINDOW", "CREATE_NEW_PROCESS_GROUP",
-                      "apply-update.ps1", "apply-update.bat", "PYINSTALLER_RESET_ENVIRONMENT",
-                      "Test-SameProcess", "robocopy", "Start-Process", "os._exit(0)",
-                      "close_app_window_hook", "hard_exit=True"]:
-            self.assertIn(token, src)
-        self.assertNotIn("Get-Process -Name 'PhotoShop'", src)
+        for gone in ["DETACHED_PROCESS", "CREATE_NEW_PROCESS_GROUP", "apply-update.ps1", "apply-update.bat",
+                     "apply-update.sh", "PYINSTALLER_RESET_ENVIRONMENT", "Test-SameProcess", "robocopy",
+                     "Start-Process", "def _write_updater_script", "def _download", "def _extract",
+                     "def _launch_updater", "def apply_async", "def restart("]:
+            self.assertNotIn(gone, src, gone)
+        for token in ["def check_async", "def ensure_checked", "def status", "def release_notice", "release_url"]:
+            self.assertIn(token, src, token)
         with tempfile.TemporaryDirectory() as td:
-            work = Path(td) / ".update"; work.mkdir()
-            src_dir = work / "extracted"; src_dir.mkdir()
-            (src_dir / "PhotoShop.exe").write_bytes(b"new")
             up = server.Updater(base=td, current="1.6.4")
-            script = up._write_updater_script(work, src_dir, os_name="nt")
-            self.assertEqual(script.name, "apply-update.ps1")
-            text = script.read_text(encoding="utf-8-sig")
-            for token in ["robocopy", "Start-Process", "PhotoShop.exe.old", "Stop-Process", "Log 'copy ok'"]:
-                self.assertIn(token, text)
-            bat = work / "apply-update.bat"
-            self.assertTrue(bat.exists())
-            self.assertIn("powershell", bat.read_text(encoding="utf-8"))
-            self.assertIn("-WindowStyle Hidden", bat.read_text(encoding="utf-8"))
-            # 준비 상태에서 restart(): 업데이터를 분리 실행하고 restarting 으로 바뀐다
-            up.state = "ready"; up.script = str(script); up.latest = "2.0.0"
-            calls = []
-            orig_popen = server.subprocess.Popen
-            def fake_popen(cmd, **kw):
-                calls.append((cmd, kw))
-                class P:
-                    pass
-                return P()
-            try:
-                server.subprocess.Popen = fake_popen
-                orig_os_name = server.os.name
-                server.os.name = "nt"
-                try:
-                    ok, msg = up.restart()
-                finally:
-                    server.os.name = orig_os_name
-            finally:
-                server.subprocess.Popen = orig_popen
-            self.assertTrue(ok, msg)
-            self.assertEqual(up.state, "restarting")
-            self.assertTrue(calls)
-            flags = calls[0][1].get("creationflags", 0)
-            self.assertTrue(flags & getattr(subprocess, "DETACHED_PROCESS", 0x8) or flags & getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000))
-            self.assertIn("교체 스크립트 실행", "\n".join(up.status()["log"]))
-            self.assertFalse(up.restart()[0])   # 이미 restarting 이면 다시 실행하지 않는다
+            for gone in ("apply_async", "restart", "_write_updater_script", "_launch_updater", "_download", "_extract"):
+                self.assertFalse(hasattr(up, gone), gone)
+            self.assertEqual(list(Path(td).glob("**/apply-update*")), [])
 
-    def test_update_routes_log_and_restart_endpoint(self):
-        old_launch = server.Updater._launch_updater
+    def test_update_routes_log_and_release_notice_only(self):
         old_data = os.environ.get("PHOTOSHOP_DATA")
-        # 전역 UPDATER 상태를 되돌리지 않으면 뒤의 브라우저 테스트 페이지에
-        # '재시작하고 있습니다' 업데이트 바가 떠 레이아웃 높이를 잡아먹는다.
         old_updater = dict(server.UPDATER.__dict__)
-        td0 = tempfile.mkdtemp(prefix="ps164_upd_")
+        td0 = tempfile.mkdtemp(prefix="ps1613_upd_")
         os.environ["PHOTOSHOP_DATA"] = td0
-        calls = []
-        def fake_launch(self, script):
-            calls.append(str(script))
-            return True, ""
-        server.Updater._launch_updater = fake_launch
         try:
             srv = server.make_server(0)
             port = srv.server_address[1]
             t = threading.Thread(target=srv.serve_forever, daemon=True); t.start()
             try:
-                with tempfile.TemporaryDirectory() as td:
-                    script = Path(td) / "apply-update.sh"; script.write_text("#!/bin/sh\n")
-                    srv.updater.base = Path(td); srv.updater.work = Path(td) / ".update"; srv.updater.work.mkdir(exist_ok=True); srv.updater.state = "ready"
-                    srv.updater.script = str(script); srv.updater.latest = "2.0.0"
-                    srv.updater._log("준비 완료")
-                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/update/log") as r:
-                        d = json.loads(r.read())
-                    self.assertTrue(d["ok"])
-                    self.assertIn("준비 완료", "\n".join(d["log"]))
-                    req = urllib.request.Request(f"http://127.0.0.1:{port}/api/update/restart", data=b"{}",
+                srv.updater.current = "1.6.13"; srv.updater.latest = "2.0.0"
+                srv.updater.release_url = "https://example.com/release"
+                srv.updater.state = "available"; srv.updater.message = "새 버전 v2.0.0 출시"
+                srv.updater._log("확인 완료")
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/update/log") as r:
+                    d = json.loads(r.read())
+                self.assertTrue(d["ok"])
+                self.assertIn("확인 완료", "\n".join(d["log"]))
+                for ep in ("/api/update/apply", "/api/update/restart"):
+                    req = urllib.request.Request(f"http://127.0.0.1:{port}{ep}", data=b"{}",
                                                  headers=auth_headers({"Content-Type": "application/json"}), method="POST")
                     with urllib.request.urlopen(req, timeout=5) as r:
                         d2 = json.loads(r.read())
                     self.assertTrue(d2["ok"])
-                    self.assertEqual(d2["state"], "restarting")
-                    t.join(timeout=5)
-                    self.assertFalse(t.is_alive())   # 서버 종료 예약
-                    self.assertEqual(len(calls), 1)
+                    self.assertFalse(d2["auto_update"])            # 자동 교체 없음
+                    self.assertEqual(d2["release_url"], "https://example.com/release")
+                    self.assertIn("릴리즈 페이지", d2["message"])
+                    self.assertNotIn(d2["state"], ("downloading", "ready", "restarting"))
+                self.assertTrue(t.is_alive())                       # 서버는 종료되지 않는다
+                self.assertEqual(list(Path(td0).glob("**/apply-update*")), [])
             finally:
                 srv.shutdown()
         finally:
-            server.Updater._launch_updater = old_launch
             with server.UPDATER.lock:
                 for k in list(server.UPDATER.__dict__.keys()):
                     if k not in old_updater:
@@ -3072,19 +3093,20 @@ class TestV164StaticAndUpdater(unittest.TestCase):
                 os.environ["PHOTOSHOP_DATA"] = old_data
             shutil.rmtree(td0, ignore_errors=True)
 
-    def test_update_ui_auto_restart_and_log(self):
+    def test_update_ui_notice_and_release_link(self):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        for token in ["updateLog", "autoRestart", "자동으로", "재시작해서 교체", "/api/update/log",
-                      "d.state===\"ready\"", "자동으로 재시작"]:
-            if token == "d.state===\"ready\"":
-                continue
-            if token.startswith("d.state"):
-                continue
-            self.assertIn(token, js)
-        self.assertIn('id="updateLog"', html)
-        self.assertIn("ulog", html)
-
+        for token in ["window.open", "release_url", "새 버전 v", "최신 버전입니다", "btnUpdateRelease",
+                      "/api/update/check", "/api/update/status"]:
+            self.assertIn(token, js, token)
+        for gone in ['"updateLog"', "autoRestart", "자동으로 재시작", "재시작해서 교체",
+                     "/api/update/log", "/api/update/apply", "/api/update/restart"]:
+            self.assertNotIn(gone, js, gone)
+        for tok in ['id="updateBar"', 'id="updateTitle"', 'id="updateMsg"', 'id="btnUpdateRelease"',
+                    'id="btnUpdateLater"', "릴리즈 페이지"]:
+            self.assertIn(tok, html, tok)
+        for gone in ['id="updateLog"', 'id="updateProg"', 'id="btnUpdateApply"', 'id="btnUpdateRestart"']:
+            self.assertNotIn(gone, html, gone)
 
 class TestV164Browser(unittest.TestCase):
     """실제 브라우저 검증: PGM 잔상 0 · 세이프가드 · 디자인 요소 · 우클릭 메뉴 · 시계 디자인/드래그 · 누끼/클립보드."""
@@ -3474,7 +3496,7 @@ class TestV165Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertEqual(server.VERSION, "1.6.13")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
@@ -4834,7 +4856,7 @@ class TestV166Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertEqual(server.VERSION, "1.6.13")
         self.assertIn("### v1.6.6", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="appModal"', 'id="appModalInput"', 'id="btnScrollStop"', 'id="scrollSeqStatus"',
@@ -5942,7 +5964,7 @@ class TestV167Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertEqual(server.VERSION, "1.6.13")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="btnShortcutTop"', 'id="btnUpdateCheckTop"', 'id="btnCgClearAll"', "⏹ 전체 비우기",
@@ -6502,7 +6524,7 @@ class TestV168StaticAndServer(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertEqual(server.VERSION, "1.6.13")
         self.assertIn("### v1.6.8", readme)
         self.assertIn('v1.6.8', html)
         self.assertTrue((ROOT / "static" / "stickers.js").exists())
@@ -6534,14 +6556,16 @@ class TestV168StaticAndServer(unittest.TestCase):
                    "function stopAutoTake", "function cgClear", "function loadStore", "Alt+Esc", "Ctrl+Shift+X",
                    "autoShortcutKeepChk", "settingsTplConvert", "weatherRotateIndex"]:
             self.assertIn(fn, js, fn)
-        # 서버: Part B 보안·안정화
+        # 서버: Part B 보안·안정화 (v1.6.13: 자동 교체 제거 — 버전 확인·릴리즈 안내만)
         for token in ["SESSION_TOKEN = secrets.token_urlsafe(24)", "X-LiveCG-Token", "/api/session-token",
                       "def _origin_host_ok", "def is_allowed_save_dir", "def register_export_dir",
                       "/api/save-config", "/api/app-settings", "get_flattened_data", "shortcut_initialized",
-                      "auto_shortcut_keep", "Test-SameProcess", "MainModule.FileName",
-                      "_PinnedHTTPSConnection", "리다이렉트", "digest 정보가 없어", "sha256 무결성 확인 완료", "-PassThru",
-                      "(Test-Path -LiteralPath $p) -or (Test-Path -LiteralPath (Join-Path $base 'server.py'))"]:
+                      "auto_shortcut_keep", "def release_notice", "auto_update", "최신 버전입니다",
+                      "_PinnedHTTPSConnection", "리다이렉트"]:
             self.assertIn(token, src, token)
+        for gone in ["Test-SameProcess", "MainModule.FileName", "digest 정보가 없어", "sha256 무결성 확인 완료",
+                     "-PassThru", "apply-update.ps1", "apply-update.bat", "robocopy"]:
+            self.assertNotIn(gone, src, gone)
         self.assertNotIn("Get-Process -Name 'PhotoShop'", src)
         self.assertNotIn("if (redirect_request", src)
 
@@ -6729,23 +6753,21 @@ class TestV168StaticAndServer(unittest.TestCase):
         finally:
             srv.shutdown()
 
-    def test_updater_digest_required_and_safe_script(self):
+    def test_updater_check_only_ignores_assets_and_makes_no_script(self):
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-        payload = b"zip-bytes-no-digest"
-        holder = {}
+        holder = {"downloads": 0}
         class Fake(BaseHTTPRequestHandler):
             def do_GET(self):
-                port = holder["port"]
                 if self.path == "/latest":
                     body = json.dumps({"tag_name": "v9.9.9", "html_url": "https://example.com/r",
                                        "assets": [{"name": "PhotoShop.exe",
-                                                   "browser_download_url": f"http://127.0.0.1:{port}/PhotoShop.exe",
-                                                   "size": len(payload)}]}).encode()
+                                                   "browser_download_url": "http://127.0.0.1:1/PhotoShop.exe",
+                                                   "size": 10}]}).encode()
                     self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
                     self.wfile.write(body)
                 else:
-                    self.send_response(200); self.send_header("Content-Length", str(len(payload))); self.end_headers()
-                    self.wfile.write(payload)
+                    holder["downloads"] += 1
+                    self.send_response(404); self.end_headers()
             def log_message(self, *a):
                 pass
         fake = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
@@ -6758,36 +6780,22 @@ class TestV168StaticAndServer(unittest.TestCase):
             with tempfile.TemporaryDirectory() as td:
                 up = server.Updater(base=td, current="1.6.7", api_url=api)
                 up.check_async(force=True)
-                for _ in range(50):
-                    if up.state in ("available", "error"):
-                        break
-                    time.sleep(0.1)
+                for _ in range(80):
+                    if up.state in ("available", "error", "idle"): break
+                    time.sleep(0.05)
                 self.assertEqual(up.state, "available", up.error)
-                ok, _ = up.apply_async()
-                self.assertTrue(ok)
-                for _ in range(50):
-                    if up.state in ("ready", "error"):
-                        break
-                    time.sleep(0.1)
-                self.assertEqual(up.state, "error")
-                self.assertIn("digest", (up.error or "").lower() + " " + (up.error or ""))
+                self.assertEqual(up.release_url, "https://example.com/r")
+                # digest 없는 asset·다운로드 파일이어도 확인만 하고 아무것도 받지 않는다
+                self.assertEqual(holder["downloads"], 0)
+                self.assertFalse((Path(td) / ".update").exists())
+                self.assertFalse(hasattr(up, "apply_async"))
+                self.assertEqual(list(Path(td).glob("**/apply-update*")), [])
         finally:
             fake.shutdown()
             if old_api is None:
                 os.environ.pop("PHOTOSHOP_UPDATE_API_URL", None)
             else:
                 os.environ["PHOTOSHOP_UPDATE_API_URL"] = old_api
-        with tempfile.TemporaryDirectory() as td:
-            work = Path(td) / ".update"; work.mkdir()
-            src = work / "extracted"; src.mkdir()
-            (src / "PhotoShop.exe").write_bytes(b"new")
-            script = server.Updater(base=td, current="1.6.7")._write_updater_script(work, src, os_name="nt")
-            text = script.read_text(encoding="utf-8-sig")
-            self.assertNotIn("Get-Process -Name", text)
-            for token in ["Test-SameProcess", "MainModule.FileName", "$proc.Path",
-                          "(Test-Path -LiteralPath $p) -or (Test-Path -LiteralPath (Join-Path $base 'server.py'))",
-                          "Stop-Process -Id "]:
-                self.assertIn(token, text, token)
 
     def test_app_settings_endpoint_and_loadstore_defense(self):
         srv = server.make_server(0)
@@ -7337,12 +7345,12 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertEqual(server.VERSION, "1.6.13")
         self.assertIn("### v1.6.9", readme)
         self.assertIn("8795", readme)
-        self.assertIn('id="verNow">v1.6.12', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.12', html)
-        self.assertEqual(js.count('version:"1.6.12"'), 2)
+        self.assertIn('id="verNow">v1.6.13', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.13', html)
+        self.assertEqual(js.count('version:"1.6.13"'), 2)
         # server.py: 8795 기본 · CI 8791 호환 · PHOTOSHOP_PORT
         for token in ["DEFAULT_PORT = 8795", "CI_COMPAT_PORT = 8791", "PHOTOSHOP_PORT",
                       'os.environ.get("GITHUB_ACTIONS") == "true"', "PORT = _resolve_port()"]:
@@ -7363,7 +7371,7 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
-            self.assertEqual(h["version"], "1.6.12")
+            self.assertEqual(h["version"], "1.6.13")
         finally:
             srv.shutdown()
             srv.server_close()
@@ -7380,11 +7388,11 @@ class TestV1610CompactUI(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertEqual(server.VERSION, "1.6.13")
         self.assertIn("### v1.6.10", readme)
-        self.assertIn('id="verNow">v1.6.12', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.12', html)
-        self.assertEqual(js.count('version:"1.6.12"'), 2)
+        self.assertIn('id="verNow">v1.6.13', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.13', html)
+        self.assertEqual(js.count('version:"1.6.13"'), 2)
         # 헤더·탭·툴바·본문 기본 크기 슬림화
         for token in [
             ".logo{font-size:22px",
@@ -7495,11 +7503,11 @@ class TestV1611LogoBroadcast(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertEqual(server.VERSION, "1.6.13")
         self.assertIn("### v1.6.11", readme)
-        self.assertIn('id="verNow">v1.6.12', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.12', html)
-        self.assertEqual(js.count('version:"1.6.12"'), 2)
+        self.assertIn('id="verNow">v1.6.13', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.13', html)
+        self.assertEqual(js.count('version:"1.6.13"'), 2)
         # 1) 탭 이름·위치: 🏷️ 로고송출 은 📡 방송송출 바로 오른쪽(2번째)
         tabs = re.findall(r'<button data-page="(\w+)"', html)
         self.assertEqual(tabs[:3], ["broadcast", "logo", "cut"])
@@ -7759,8 +7767,10 @@ class TestV1611LogoBroadcast(unittest.TestCase):
               state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoPlay.idx=-1;
               addDefaultLogoPreset('ubc', true); drawLogoStage(); await wait(120);
               const pv=$('cvLogoPvw'), pg=$('cvLogoPgm');
+              const first=state.logoItems[0];
               const at=(cv,x,y)=>Array.from(cv.getContext('2d').getImageData(x,y,1,1).data);
-              const scan=(cv)=>{const d=cv.getContext('2d').getImageData(40,30,300,120).data;let w=0;for(let k=0;k<d.length;k+=4){if(d[k]>170&&d[k+1]>170&&d[k+2]>170)w++;}return w;};
+              // v1.6.13: 기본 로고는 우상단에 배치되므로 선택 슬롯 영역(x,y,w,h)에서 흰 글자를 센다
+              const scan=(cv)=>{const d=cv.getContext('2d').getImageData(Math.max(0,first.x-10),Math.max(0,first.y-10),first.w+20,first.h+20).data;let w=0;for(let k=0;k<d.length;k+=4){if(d[k]>170&&d[k+1]>170&&d[k+2]>170)w++;}return w;};
               const before={pvWhite:scan(pv),pgWhite:scan(pg),pgName:$('logoPgmName').textContent};
               logoTakePvw(); await wait(80);
               const pgAfter={white:scan(pg),name:$('logoPgmName').textContent,pgmId:state.logoPgmId};
@@ -7786,7 +7796,7 @@ class TestV1611LogoBroadcast(unittest.TestCase):
               const addedUrls=state.logoItems.slice(beforeN).map(i=>i.src);
               let svgCtype=''; try{ svgCtype=(await fetch(addedUrls[1])).headers.get('content-type'); }catch(e){}
               // 방송송출 PGM에는 로고가 합성되지 않는다
-              const mainF=composeBroadcast(null, Date.now()).getContext('2d').getImageData(48+130, 40+55, 1, 1).data;
+              const mainF=composeBroadcast(null, Date.now()).getContext('2d').getImageData(first.x+Math.floor(first.w/2), first.y+Math.floor(first.h/2), 1, 1).data;
               return {tabs,names,kinds,dims,noticePng,opaque,bright,cornerAlpha,dup,addedAgain,totalAfterAll,
                 before,pgAfter,sizes,pgOff,afterFiles,addedNames,addedUrls,svgCtype,mainAlpha:mainF[3]};
             }""")
@@ -7923,11 +7933,11 @@ class TestV1612LogoPvw(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.12")
+        self.assertEqual(server.VERSION, "1.6.13")
         self.assertIn("### v1.6.12", readme)
-        self.assertIn('id="verNow">v1.6.12', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.12', html)
-        self.assertEqual(js.count('version:"1.6.12"'), 2)
+        self.assertIn('id="verNow">v1.6.13', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.13', html)
+        self.assertEqual(js.count('version:"1.6.13"'), 2)
         # 1) 로고송출 탭이 방송송출과 같은 툴바 + 목록 + 2분할 PVW/PGM 구조
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
@@ -8171,4 +8181,506 @@ console.log(JSON.stringify({
             self.assertGreater(r["logoWhite"], 1000)
             self.assertGreater(r["logoAlphaClock"], r["logoAlpha"]) # 시계 줄이 추가로 그려짐
             self.assertEqual(r["wplanTexts"], ["울산", "|", "맑음", "3℃"])
+            self.assertEqual(errs, [])
+
+
+# =====================================================================
+# v1.6.13 테스트 — 🏷️ 로고송출 기본 로고 우상단 배치 · 실제 UBC·SBS 워드마크 · v1.6.11 파란 박스 마이그레이션
+# =====================================================================
+
+class TestV1613LogoUpright(unittest.TestCase):
+    """v1.6.13 로고 우상단 기본 위치 · 벡터 워드마크 · 기존 파란 박스 기본 로고 자동 마이그레이션."""
+
+    def test_v1613_static_tokens_version_and_docs(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.13")
+        self.assertIn("### v1.6.13", readme)
+        self.assertIn('id="verNow">v1.6.13', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.13', html)
+        self.assertEqual(js.count('version:"1.6.13"'), 2)
+        # 1) CORE: UBC·SBS 벡터 워드마크 글리프 + 우상단 정렬 레이아웃
+        for tok in ["UBC_WORDMARK_GLYPHS", "UBC_CLOCK_SX", "function ubcWordmarkUnits", "function ubcWordmarkWidth",
+                    "function ubcWordmarkPaths", "function ubcClockLineLayout", "function ubcLogoPlan"]:
+            self.assertIn(tok, html, tok)
+        # 2) app.js: 우상단 기본 위치 · 마이그레이션 · 임포트 보존 표시
+        for tok in ["LOGO_DEFAULT_MARGIN_RIGHT=120", "LOGO_DEFAULT_TOP=56", "function logoDefaultPos",
+                    "function logoMigrateLegacyDefaults", "LEGACY_V1611_LOGO_DEFAULTS", "function pngDataUrlSize",
+                    "function verifyLegacyBlueLogo", "function upgradeLegacyLogoItem",
+                    "photoshop-logo-layout-version", "function drawUbcPlan", "r.wordmark", "origin:\"import\""]:
+            self.assertIn(tok, js, tok)
+        self.assertNotIn("it.x=48;it.y=40", js)          # [기본 위치] 버튼도 우상단 기본 위치로
+
+    def test_v1613_core_wordmark_clock_and_upright_plan(self):
+        out = run_node(r"""
+const now=new Date(2026,11,21,7,2,0).getTime();
+const measure=(t,wt,fs)=>String(t).length*fs*(wt>=900?0.68:0.60);
+const wU=ubcWordmarkUnits('UBC'), wSBS=ubcWordmarkUnits('SBS');
+const polysUBC=ubcWordmarkPaths('UBC',0,0,100).length;
+const polysSBS=ubcWordmarkPaths('SBS',0,0,100).length;
+const p=ubcLogoPlan({w:480,h:166,topMode:'ubcsbs',clock:true,live:false,now,measure});
+const pLive=ubcLogoPlan({w:480,h:166,topMode:'ubcsbs',clock:true,live:true,now,measure});
+const pUbc=ubcLogoPlan({w:250,h:100,topMode:'ubc',clock:false,live:false,now,measure});
+const pClock=ubcLogoPlan({w:320,h:158,topMode:'ubc',clock:true,live:false,now,measure});
+const timeRow=p.rows.find(r=>r.role==='time');
+const timeRight=timeRow.x+(timeRow.maxW-1)/2;
+const liveRow=pLive.rows.find(r=>r.role==='live');
+const liveRight=liveRow.x+(liveRow.maxW-1)/2;
+const pClockTime=pClock.rows.find(r=>r.role==='time');
+const out={
+  wU,wSBS,polysUBC,polysSBS,
+  roles:p.rows.map(r=>r.role), texts:p.rows.map(r=>r.text),
+  wordmarks:p.rows.filter(r=>r.role==='top').map(r=>({w:!!r.wordmark,capH:Math.round(r.capH*100)/100,left:Math.round(r.left*100)/100})),
+  right:p.right, padX:p.padX, topLeft:Math.round(p.topLeft*100)/100, topW:Math.round(p.topW*100)/100,
+  rightGap:Math.round((p.right-(p.topLeft+p.topW))*1000)/1000,
+  timeRightGap:Math.round((p.right-timeRight)*100)/100,
+  liveRightGap:Math.round((pLive.right-liveRight)*100)/100,
+  liveRoles:pLive.rows.map(r=>r.role),
+  bars:p.bars.map(b=>({w:Math.round(b.w*100)/100,h:Math.round(b.h*100)/100})),
+  cap1:Math.round(p.cap1*100)/100, cap2:Math.round(p.cap2*100)/100, fs1:Math.round(p.fs1*100)/100,
+  totalH:Math.round((p.cap1+p.fs1*0.28+p.cap2)*100)/100, h:p.h,
+  inside:p.rows.every(r=>r.x>0&&r.x<p.w),
+  ubcRoles:pUbc.rows.map(r=>r.role), ubcWordmark:!!pUbc.rows[0].wordmark, ubcTopW:Math.round(pUbc.topW*100)/100,
+  ubcRightGap:Math.round((pUbc.right-(pUbc.topLeft+pUbc.topW))*1000)/1000,
+  ubcCap:Math.round(pUbc.cap1*100)/100,
+  clockRoles:pClock.rows.map(r=>r.role), clockInside:pClock.rows.every(r=>r.x>0&&r.x<pClock.w),
+  clockRightGap:Math.round((pClock.right-(pClockTime.x+(pClockTime.maxW-1)/2))*100)/100,
+  sx:p.rows.find(r=>r.role==='date').sx, sxLive:pLive.rows.find(r=>r.role==='live').sx
+};
+console.log(JSON.stringify(out));
+""")
+        r = json.loads(out)
+        self.assertEqual(r["roles"], ["top", "top", "date", "time"])
+        self.assertEqual(r["texts"], ["UBC", "SBS", "21(월)", "07:02"])
+        self.assertEqual(len(r["wordmarks"]), 2)
+        for wm in r["wordmarks"]:
+            self.assertTrue(wm["w"]); self.assertGreater(wm["capH"], 40)
+        self.assertEqual(r["rightGap"], 0)                 # 1줄은 슬롯 오른쪽에 딱 맞춰 정렬
+        self.assertLessEqual(abs(r["timeRightGap"]), 1.5)  # 2줄 시계도 오른쪽 정렬
+        self.assertEqual(r["liveRoles"][-1], "live")
+        self.assertLessEqual(abs(r["liveRightGap"]), 1.5)
+        self.assertEqual(len(r["bars"]), 2)
+        self.assertAlmostEqual(r["bars"][0]["h"] / r["cap1"], 1.1, places=2)   # 1줄 | 구분선은 글자보다 살짝 길게
+        self.assertAlmostEqual(r["bars"][0]["w"] / r["cap1"], 0.042, places=3)
+        self.assertLessEqual(r["totalH"], r["h"] + 0.01)
+        self.assertTrue(r["inside"])
+        self.assertEqual(r["sx"], 0.80); self.assertEqual(r["sxLive"], 0.80)
+        self.assertEqual(r["polysUBC"], 5)   # U(1)+B(3: 외곽+구멍2)+C(1)
+        self.assertEqual(r["polysSBS"], 5)   # S(1)+B(3)+S(1)
+        self.assertEqual(r["ubcRoles"], ["top"])
+        self.assertTrue(r["ubcWordmark"]); self.assertEqual(r["ubcRightGap"], 0)
+        self.assertEqual(r["clockRoles"], ["top", "date", "time"])
+        self.assertTrue(r["clockInside"]); self.assertLessEqual(abs(r["clockRightGap"]), 1.5)
+
+    def test_v1613_browser_upright_defaults_reset_and_migration(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r1 = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(220);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null;
+              const keys=['ubc','ubcsbs','ubcclock','ubcsbsclocklive','ubcweather','hdnotice'];
+              const placed={};
+              for(const k of keys){const it=addDefaultLogoPreset(k,true);placed[k]={name:it.name,x:it.x,y:it.y,w:it.w,h:it.h,presetKey:it.presetKey||'',builtin:!!it.builtin,kind:it.kind||'',right:it.x+it.w};}
+              const mk=(c,w,h)=>makeLogoDataUrl(w||100,h||60,(x,cw,ch)=>{x.fillStyle=c;x.fillRect(0,0,cw,ch);});
+              const custom=addLogoItem(mk('#00aa44'),'내 로고',{w:200,h:100});
+              const customPos={x:custom.x,y:custom.y,w:custom.w,h:custom.h};
+              // PVW 렌더: UBC 기본 로고가 우상단에 그려지고 옛 좌상단 자리에는 없다
+              const ubc=state.logoItems[0];
+              state.logoSelected=ubc.id; renderLogoList(); loadLogoEditor(); drawLogoStage(); await wait(140);
+              const pv=$('cvLogoPvw');
+              const pd=pv.getContext('2d').getImageData(0,0,1920,1080).data;
+              let topRightWhite=0, topLeftWhite=0;
+              for(let y=0;y<1080;y++)for(let x=0;x<1920;x++){const k=(y*1920+x)*4;if(pd[k]>170&&pd[k+1]>170&&pd[k+2]>170){if(x>=1400&&x<=1820&&y>=40&&y<=250)topRightWhite++;else if(x<400&&y<300)topLeftWhite++;}}
+              const tc=mkCanvas(1920,1080),tx=tc.getContext('2d');tx.clearRect(0,0,1920,1080);
+              drawUbcLogoItem(tx,ubc,Date.now());
+              const cornerAlpha=tx.getImageData(ubc.x+1,ubc.y+1,1,1).data[3];
+              const td=tx.getImageData(ubc.x,ubc.y,ubc.w,ubc.h).data; let bright=0;
+              for(let k=0;k<td.length;k+=4)if(td[k]>180&&td[k+1]>180&&td[k+2]>180&&td[k+3]>150)bright++;
+              // [기본 위치] 버튼 → 우상단 기본 위치 복귀
+              ubc.x=120; ubc.y=820; logoItemsSave(); state.logoSelected=ubc.id; loadLogoEditor();
+              $('btnLogoResetPos').click(); await wait(40);
+              const resetPos={x:state.logoItems[0].x,y:state.logoItems[0].y};
+              // v1.6.11 파란/네이비 박스 기본 로고 5종 + 사용자 임포트 2종 + 색이 다른 동명 로고 + v1.6.12 옛 좌상단 기본값 1종 시드
+              const blue=(w,h)=>{const c=mkCanvas(w,h),x=c.getContext('2d');x.clearRect(0,0,w,h);
+                const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#1f7ae0');g.addColorStop(1,'#0a3f91');
+                x.fillStyle=g;x.fillRect(6,6,w-12,h-12);x.fillStyle='#fff';x.font='900 '+Math.round(h*0.4)+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText('UBC',w/2,h/2);return c.toDataURL('image/png');};
+              const navy=(w,h)=>{const c=mkCanvas(w,h),x=c.getContext('2d');x.fillStyle='rgba(9,22,44,.92)';x.fillRect(2,2,w-4,h-4);x.fillStyle='#ffe27a';x.fillRect(40,30,300,40);return c.toDataURL('image/png');};
+              const red=(w,h)=>{const c=mkCanvas(w,h),x=c.getContext('2d');x.fillStyle='#cc2222';x.fillRect(0,0,w,h);return c.toDataURL('image/png');};
+              const legacySeed=[
+                {id:'lgUBC',name:'UBC',on:true,src:blue(520,220),kind:'',x:1551,y:57,w:260,h:110,alpha:1,duration:0},
+                {id:'lgSBS',name:'UBC SBS',on:true,src:blue(520,420),kind:'',x:48,y:165,w:230,h:186,alpha:1,duration:0},
+                {id:'lgLIVE',name:'UBC + LIVE',on:true,src:blue(520,400),kind:'',x:48,y:366,w:230,h:177,alpha:1,duration:0},
+                {id:'lgSBSLIVE',name:'UBC SBS + LIVE',on:true,src:blue(760,380),kind:'',x:48,y:558,w:320,h:160,alpha:1,duration:0},
+                {id:'lgHD',name:'화면해설방송 제작 고지',on:true,src:navy(900,210),kind:'',x:48,y:745,w:760,h:178,alpha:1,duration:5},
+                {id:'lgImport',name:'UBC',on:true,src:'/logos/custom.png',origin:'import',kind:'',x:48,y:40,w:200,h:100,alpha:1,duration:0},
+                {id:'lgRed',name:'UBC',on:true,src:red(520,220),kind:'',x:48,y:40,w:260,h:110,alpha:1,duration:0},
+                {id:'lgCustom',name:'내 로고2',on:true,src:mk('#3366cc',120,60),kind:'',x:300,y:500,w:120,h:60,alpha:1,duration:0},
+                {id:'lgV1612',name:'UBC 2열 날씨',on:true,src:'',kind:'ubcweather',x:48,y:40,w:360,h:170,alpha:1,duration:0},
+              ];
+              localStorage.setItem('photoshop-logo-items',JSON.stringify(legacySeed));
+              localStorage.removeItem('photoshop-logo-layout-version');
+              return {placed,customPos,topRightWhite,topLeftWhite,cornerAlpha,bright,resetPos,seededIds:legacySeed.map(i=>i.id)};
+            }""")
+            self.assertEqual(set(r1["placed"].keys()), {"ubc", "ubcsbs", "ubcclock", "ubcsbsclocklive", "ubcweather", "hdnotice"})
+            for k, p in r1["placed"].items():
+                self.assertEqual(p["x"], 1920 - 120 - p["w"], k)   # x = 1920 - 120 - 슬롯 너비 (우상단)
+                self.assertEqual(p["y"], 56, k)
+                self.assertEqual(p["right"], 1800, k)
+                self.assertEqual(p["presetKey"], k)
+                self.assertTrue(p["builtin"], k)
+            self.assertEqual(r1["customPos"], {"x": 1600, "y": 56, "w": 200, "h": 100})  # 새 임포트도 우상단 기본 위치
+            self.assertGreater(r1["topRightWhite"], 500)        # PVW 우상단에 흰 로고 글자
+            self.assertEqual(r1["topLeftWhite"], 0)             # 옛 좌상단 기본 위치에는 없음
+            self.assertLess(r1["cornerAlpha"], 20)              # 투명 배경(은은한 그림자만 살짝 걸침 · 파란 박스 없음)
+            self.assertGreater(r1["bright"], 500)
+            self.assertEqual(r1["resetPos"], {"x": 1550, "y": 56})  # [기본 위치] → 우상단
+
+            page.reload(wait_until="load")
+            page.wait_for_timeout(1100)
+            r2 = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              await wait(200);
+              const items=state.logoItems;
+              const byId=Object.fromEntries(items.map(i=>[i.id,i]));
+              const info=id=>{const i=byId[id];return i?{name:i.name,kind:i.kind||'',srcHead:String(i.src||'').slice(0,30),x:i.x,y:i.y,w:i.w,h:i.h,duration:i.duration,presetKey:i.presetKey||'',builtin:!!i.builtin,topMode:i.topMode||'',clock:!!i.clock,live:!!i.live,origin:i.origin||''}:null;};
+              const flag=JSON.parse(localStorage.getItem('photoshop-logo-layout-version')||'null');
+              const u=byId['lgUBC'];
+              const ubcUpgraded=info('lgUBC');
+              const c=mkCanvas(1920,1080),x=c.getContext('2d');x.clearRect(0,0,1920,1080);
+              drawUbcLogoItem(x,u,Date.now());
+              const d=x.getImageData(u.x,u.y,u.w,u.h).data;
+              let wb=0,alphaPix=0;for(let k=0;k<d.length;k+=4){if(d[k+3]>150){alphaPix++;if(d[k]>170&&d[k+1]>170&&d[k+2]>170)wb++;}}
+              const corner=x.getImageData(u.x+1,u.y+1,1,1).data[3];
+              u.x=100;u.y=200;logoItemsSave();
+              const again=await logoMigrateLegacyDefaults();
+              const posAfter={x:byId['lgUBC'].x,y:byId['lgUBC'].y};
+              const forced=await logoMigrateLegacyDefaults(true);
+              const posAfterForce={x:byId['lgUBC'].x,y:byId['lgUBC'].y};
+              const hd=byId['lgHD'];
+              const hdPngOk=String(hd.src).startsWith('data:image/png')&&(await new Promise(res=>{const img=new Image();img.onload=()=>res(img.width===900&&img.height===170);img.onerror=()=>res(false);img.src=hd.src;}));
+              return {order:items.map(i=>i.id),ubc:ubcUpgraded,sbs:info('lgSBS'),live:info('lgLIVE'),sbslive:info('lgSBSLIVE'),hd:info('lgHD'),
+                imp:info('lgImport'),red:info('lgRed'),custom:info('lgCustom'),w1612:info('lgV1612'),flag,again,posAfter,forced,posAfterForce,hdPngOk,wb,alphaPix,corner,count:items.length};
+            }""")
+            self.assertEqual(r2["count"], 9)
+            self.assertEqual(r2["order"], r1["seededIds"])         # 순서 보존
+            self.assertEqual(r2["flag"], "1.6.13")
+            self.assertFalse(r2["again"])
+            self.assertEqual(r2["posAfter"], {"x": 100, "y": 200})   # 1회성 플래그 — 이후 사용자가 옮긴 위치를 되돌리지 않음
+            self.assertFalse(r2["forced"])
+            self.assertEqual(r2["posAfterForce"], {"x": 100, "y": 200})
+            # 1) 사용자가 직접 옮긴 UBC(1551,57) → 투명 동적 로고로 교체, 위치는 보존, 크기는 새 기본 크기
+            u = r2["ubc"]
+            self.assertEqual((u["name"], u["kind"], u["topMode"], u["clock"], u["live"]), ("UBC", "ubc", "ubc", False, False))
+            self.assertEqual((u["x"], u["y"], u["w"], u["h"], u["srcHead"]), (1551, 57, 250, 100, ""))
+            self.assertEqual(u["presetKey"], "ubc"); self.assertTrue(u["builtin"])
+            # 2) 옛 좌상단 기본값(48,165 등) → 새 우상단 기본 위치
+            sb = r2["sbs"]
+            self.assertEqual((sb["name"], sb["topMode"], sb["x"], sb["y"], sb["w"], sb["h"]), ("UBC | SBS", "ubcsbs", 1440, 56, 360, 70))
+            lv = r2["live"]
+            self.assertEqual((lv["name"], lv["topMode"], lv["clock"], lv["live"]), ("UBC + 시계 LIVE", "ubc", True, True))
+            self.assertEqual((lv["x"], lv["y"], lv["w"], lv["h"]), (1480, 56, 320, 158))
+            sl = r2["sbslive"]
+            self.assertEqual((sl["name"], sl["topMode"], sl["clock"], sl["live"]), ("UBC | SBS + 시계 LIVE", "ubcsbs", True, True))
+            self.assertEqual((sl["x"], sl["y"], sl["w"], sl["h"]), (1320, 56, 480, 166))
+            # 3) 화면해설 고지 → 새 투명 PNG(900×170) · 우상단
+            hd = r2["hd"]
+            self.assertEqual((hd["name"], hd["kind"], hd["x"], hd["y"], hd["w"], hd["h"], hd["duration"]), ("화면해설방송 제작 고지", "", 900, 56, 900, 170, 5))
+            self.assertTrue(hd["srcHead"].startswith("data:image/png")); self.assertTrue(r2["hdPngOk"])
+            # 4) 사용자 임포트·색이 다른 동명 로고·커스텀 로고는 절대 건드리지 않는다
+            imp = r2["imp"]
+            self.assertEqual((imp["srcHead"], imp["x"], imp["y"], imp["w"], imp["h"], imp["origin"]), ("/logos/custom.png", 48, 40, 200, 100, "import"))
+            red = r2["red"]
+            self.assertTrue(red["srcHead"].startswith("data:image/png"))
+            self.assertEqual((red["kind"], red["x"], red["y"], red["w"], red["h"], red["presetKey"]), ("", 48, 40, 260, 110, ""))
+            cu = r2["custom"]
+            self.assertEqual((cu["name"], cu["x"], cu["y"], cu["w"], cu["h"], cu["presetKey"]), ("내 로고2", 300, 500, 120, 60, ""))
+            # 5) v1.6.12 기본 로고가 옛 좌상단(48,40)에 있으면 우상단으로
+            w12 = r2["w1612"]
+            self.assertEqual((w12["kind"], w12["x"], w12["y"]), ("ubcweather", 1440, 56))
+            # 6) 마이그레이션된 UBC 렌더: 투명 배경 + 흰 글자
+            self.assertGreater(r2["wb"], 500); self.assertGreater(r2["alphaPix"], 800)
+            self.assertLess(r2["corner"], 20)
+            self.assertEqual(errs, [])
+
+
+# =====================================================================
+# v1.6.13 테스트 — 🏷️ 로고송출 키보드 단축키 · LOGO 송출 ON/OFF 고대비 탈리 · 플레이리스트 자동 송출
+# =====================================================================
+
+class TestV1613LogoShortcutPower(unittest.TestCase):
+    """v1.6.13 page-logo 키보드 단축키(↑↓·Enter·Space·Esc) · LOGO 송출 ON/OFF 시인성 · 플레이리스트 자동 송출."""
+
+    def test_v1613_logo_shortcut_power_static_tokens(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.13")
+        l0 = html.index('<section class="page" id="page-logo">')
+        l1 = html.index('<section class="page" id="page-thumb">', l0)
+        logo = html[l0:l1]
+        # 1) 상단 LOGO 송출 ON / OFF — 큰 고대비 전원 버튼 + 붉은 ON AIR 탈리
+        for tok in ['id="logoPowerGroup"', 'id="btnLogoOutStart"', 'id="btnLogoOutStop"',
+                    'id="logoAirTally"', 'id="logoOutPill"', 'logo-out-on', 'logo-out-off',
+                    '>LOGO 송출 ON</button>', '>LOGO 송출 OFF</button>']:
+            self.assertIn(tok, logo, tok)
+        self.assertIn('.logo-tally.onair', html)
+        self.assertIn('#logoLayout .logo-power-group.onair .logo-out-on', html)
+        self.assertIn('id="btnRemoteLogoOutStart"', html)
+        self.assertIn('id="btnRemoteLogoOutStop"', html)
+        # 2) app.js — 키보드 단축키·ON/OFF 결합 제어·플레이리스트 자동 시작·DeckLink 미연결 ON AIR 유지
+        for tok in ["function logoSelectByKey", "function logoAutoPlaylistStart", "function logoBroadcastOn",
+                    "function logoBroadcastOff", 'document.addEventListener("keydown"',
+                    'e.key==="ArrowDown"', 'e.key==="PageDown"', 'e.key==="Home"', 'e.key==="End"',
+                    'matchShortcut(e,"standby")', 'matchShortcut(e,"take")', 'matchShortcut(e,"clear")',
+                    "isTextEntryTarget(e.target)", "logoStandbyPvw()", "logoTakePvw()", "logoClearPgm()",
+                    "logoPlayStop(true)", "logoOutStop()", "logoOutStart(true)", "forceAir",
+                    "logoSectionStart(ids[0])", "logoPlayStart()", "logoTakeSlot(sel.id,true)",
+                    'btnLogoOutStart\").addEventListener(\"click\",()=>logoBroadcastOn())',
+                    'btnRemoteLogoOutStart\").addEventListener(\"click\",()=>logoBroadcastOn())',
+                    'btnLogoOutStop\").addEventListener(\"click\",()=>logoBroadcastOff())',
+                    'btnRemoteLogoOutStop\").addEventListener(\"click\",()=>logoBroadcastOff())']:
+            self.assertIn(tok, js, tok)
+        # 3) README v1.6.13 항목에 3가지 모두 반영
+        sec = readme[readme.index("### v1.6.13"):readme.index("### v1.6.12")]
+        for tok in ["로고송출 탭 키보드 단축키", "LOGO 송출 ON", "LOGO 송출 OFF", "플레이리스트",
+                    "PageDown", "Alt+Esc", "Ctrl+Shift+X", "ON AIR", "미니 리모컨", "TestV1613LogoShortcutPower"]:
+            self.assertIn(tok, sec, tok)
+
+    def test_v1613_logo_tab_keyboard_select_standby_take_clear(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r0 = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(240);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoOverlap=false;
+              state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null;
+              state.logoOut.running=false; state.logoOut.forceAir=false;
+              const mk=c=>makeLogoDataUrl(100,60,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              const a=addLogoItem(mk('#ff0000'),'빨강',{x:100,y:100,w:200,h:200,duration:0});
+              const b=addLogoItem(mk('#00ff00'),'초록',{x:100,y:100,w:200,h:200,duration:0});
+              const c=addLogoItem(mk('#0000ff'),'파랑',{x:100,y:100,w:200,h:200,duration:0});
+              const d=addLogoItem(mk('#ffff00'),'노랑',{x:100,y:100,w:200,h:200,duration:0});
+              await wait(120);
+              state.logoSelected=a.id; renderLogoList(); loadLogoEditor(); drawLogoStage();
+              if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+              return {ids:[a.id,b.id,c.id,d.id], selected:state.logoSelected, onLogo:document.getElementById('page-logo').classList.contains('on')};
+            }""")
+            self.assertTrue(r0["onLogo"])
+            self.assertEqual(r0["selected"], r0["ids"][0])
+            ids = r0["ids"]
+
+            def snap():
+                return page.evaluate("""() => {
+                  const $=id=>document.getElementById(id);
+                  const sel=state.logoSelected;
+                  const row=document.querySelector('#logoItemList .logo-item.on-sel .lg-nm');
+                  const cv=$('cvLogoPgm');
+                  const px=Array.from(cv.getContext('2d').getImageData(150,150,1,1).data);
+                  const pv=$('cvLogoPvw');
+                  const pvpx=Array.from(pv.getContext('2d').getImageData(150,150,1,1).data);
+                  return {selected:sel,pvwName:$('logoPvwName').textContent,pgmName:$('logoPgmName').textContent,
+                    editorTitle:$('logoEditorTitle').textContent,rowText:row?row.textContent:'',pgmId:state.logoPgmId,
+                    playing:!!state.logoPlay.playing,pgmPx:px,pvPx:pvpx,toast:($('toast')||{}).textContent||''};
+                }""")
+
+            # ↓ → 두 번째(초록) 선택, 선택 행 강조·PVW 갱신
+            page.keyboard.press("ArrowDown"); page.wait_for_timeout(120)
+            s1 = snap()
+            self.assertEqual(s1["selected"], ids[1])
+            self.assertIn("초록", s1["rowText"]); self.assertIn("초록", s1["pvwName"])
+            self.assertEqual(s1["editorTitle"], "초록")
+            self.assertEqual(s1["pvPx"][:3], [0, 255, 0])
+            # ↑ → 다시 빨강
+            page.keyboard.press("ArrowUp"); page.wait_for_timeout(100)
+            self.assertEqual(snap()["selected"], ids[0])
+            # PageDown → 끝(노랑), Home → 처음(빨강), End → 끝(노랑), ↓ 는 끝에서 유지
+            page.keyboard.press("PageDown"); page.wait_for_timeout(100)
+            self.assertEqual(snap()["selected"], ids[3])
+            page.keyboard.press("Home"); page.wait_for_timeout(100)
+            self.assertEqual(snap()["selected"], ids[0])
+            page.keyboard.press("End"); page.wait_for_timeout(100)
+            self.assertEqual(snap()["selected"], ids[3])
+            page.keyboard.press("ArrowDown"); page.wait_for_timeout(80)
+            self.assertEqual(snap()["selected"], ids[3])
+            page.keyboard.press("Home"); page.wait_for_timeout(100)
+            # ↓ → 초록, Enter → PVW 스탠바이 (PGM은 아직 없음)
+            page.keyboard.press("ArrowDown"); page.wait_for_timeout(100)
+            page.keyboard.press("Enter"); page.wait_for_timeout(140)
+            s2 = snap()
+            self.assertEqual(s2["selected"], ids[1])
+            self.assertIn("PVW 스탠바이", s2["toast"])
+            self.assertIsNone(s2["pgmId"]); self.assertFalse(s2["playing"])
+            self.assertEqual(s2["pgmPx"][:3], [0, 0, 0])
+            # Space → PGM TAKE (초록이 PGM으로 나간다)
+            page.keyboard.press("Space"); page.wait_for_timeout(180)
+            s3 = snap()
+            self.assertEqual(s3["pgmId"], ids[1])
+            self.assertIn("초록", s3["pgmName"])
+            self.assertEqual(s3["pgmPx"], [0, 255, 0, 255])
+            # Esc → 로고 화면 비우기
+            page.keyboard.press("Escape"); page.wait_for_timeout(140)
+            s4 = snap()
+            self.assertIsNone(s4["pgmId"]); self.assertIn("송출 로고 없음", s4["pgmName"])
+            self.assertEqual(s4["pgmPx"][:3], [0, 0, 0])
+            # Alt+Esc 로도 비우기
+            page.keyboard.press("End"); page.wait_for_timeout(80)
+            page.keyboard.press("Space"); page.wait_for_timeout(160)
+            self.assertEqual(snap()["pgmId"], ids[3])
+            page.keyboard.press("Alt+Escape"); page.wait_for_timeout(140)
+            s5 = snap(); self.assertIsNone(s5["pgmId"])
+            # Ctrl+Shift+X 로도 비우기
+            page.keyboard.press("Home"); page.wait_for_timeout(80)
+            page.keyboard.press("Space"); page.wait_for_timeout(160)
+            self.assertEqual(snap()["pgmId"], ids[0])
+            page.keyboard.press("Control+Shift+X"); page.wait_for_timeout(140)
+            self.assertIsNone(snap()["pgmId"])
+            # 텍스트 입력칸 포커스 중에는 ↑↓·Enter·Space·Esc 를 가로채지 않는다
+            page.evaluate("() => { const el=document.getElementById('lgName'); el.focus(); el.value='초록'; state.logoSelected=document.getElementById('logoItemList')&&state.logoItems[0].id; renderLogoList(); }")
+            page.keyboard.press("ArrowDown"); page.keyboard.press("Enter"); page.keyboard.press("Space"); page.keyboard.press("Escape")
+            page.wait_for_timeout(120)
+            s6 = snap()
+            self.assertEqual(s6["selected"], ids[0]); self.assertIsNone(s6["pgmId"])
+            self.assertEqual(errs, [])
+
+    def test_v1613_logo_power_on_off_autoplaylist_and_remote_sync(self):
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              openPage('logo'); await wait(240);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoOverlap=false;
+              state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null;
+              state.logoOut.running=false; state.logoOut.forceAir=false;
+              const f=document.getElementById('logoOutFill'), k=document.getElementById('logoOutKey');
+              f.value=''; k.value=''; logoOutSaveSettings();
+              const mk=c=>makeLogoDataUrl(100,60,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              addLogoItem(mk('#ff0000'),'빨강',{x:100,y:100,w:200,h:200,duration:2});
+              addLogoItem(mk('#00ff00'),'초록',{x:100,y:100,w:200,h:200,duration:2});
+              addLogoItem(mk('#0000ff'),'파랑',{x:100,y:100,w:200,h:200,duration:2});
+              await wait(120);
+              if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+            }""")
+            # 상단 LOGO 송출 ON 클릭 → DeckLink 미연결이어도 UI/PGM은 ON AIR + 플레이리스트 자동 시작
+            page.click("#btnLogoOutStart")
+            page.wait_for_function("() => state.logoOut.running === true && state.logoPlay.playing === true", timeout=8000)
+            page.wait_for_timeout(200)
+            r1 = page.evaluate("""() => {
+              const $=id=>document.getElementById(id);
+              const b=$('btnLogoOutStart'), g=$('logoPowerGroup'), t=$('logoAirTally');
+              const rb=$('btnRemoteLogoOutStart');
+              const cv=$('cvLogoPgm');
+              const px=Array.from(cv.getContext('2d').getImageData(150,150,1,1).data);
+              return {running:state.logoOut.running,forceAir:state.logoOut.forceAir,playing:state.logoPlay.playing,idx:state.logoPlay.idx,
+                mode:state.logoPlay.mode,onClass:b.classList.contains('onair'),groupOn:g.classList.contains('onair'),
+                tallyOn:t.classList.contains('onair'),tallyText:t.textContent,
+                pillLive:$('logoOutPill').classList.contains('live'),pillText:$('logoOutPill').textContent,
+                remoteOn:rb.classList.contains('onair'),remoteAria:rb.getAttribute('aria-pressed'),
+                chip:$('logoDataChip').textContent,chipState:$('logoDataChip').dataset.state,
+                playStatus:$('logoPlayStatus').textContent,pgmName:$('logoPgmName').textContent,pgmPx:px,
+                btnBg:getComputedStyle(b).backgroundImage,btnDisabled:b.disabled,offDisabled:$('btnLogoOutStop').disabled,
+                aria:b.getAttribute('aria-pressed'),tallyLive:$('logoPgmLamp').classList.contains('live'),
+                startText:b.textContent.trim(),offText:$('btnLogoOutStop').textContent.trim(),
+                remoteStartText:rb.textContent.trim()};
+            }""")
+            self.assertTrue(r1["running"]); self.assertTrue(r1["playing"])
+            self.assertEqual(r1["idx"], 0); self.assertEqual(r1["mode"], "all")
+            self.assertEqual(r1["startText"], "LOGO 송출 ON")            # 멀리서도 보이는 라벨
+            self.assertEqual(r1["offText"], "LOGO 송출 OFF")
+            self.assertIn("LOGO 송출 ON", r1["remoteStartText"])        # 미니 리모컨도 같은 라벨
+            self.assertTrue(r1["onClass"]); self.assertTrue(r1["groupOn"])
+            self.assertTrue(r1["tallyOn"]); self.assertIn("ON AIR", r1["tallyText"])
+            self.assertIn("255, 69, 58", r1["btnBg"].replace("rgb(", "").replace(")", ""))  # 붉은 ON AIR 탈리 점등
+            self.assertTrue(r1["pillLive"]); self.assertIn("ON", r1["pillText"])
+            self.assertTrue(r1["remoteOn"]); self.assertEqual(r1["remoteAria"], "true")
+            self.assertIn("ON AIR", r1["chip"]); self.assertEqual(r1["chipState"], "on")
+            self.assertIn("플레이리스트 재생", r1["playStatus"]); self.assertIn("빨강", r1["pgmName"])
+            self.assertEqual(r1["pgmPx"], [255, 0, 0, 255])
+            self.assertTrue(r1["btnDisabled"]); self.assertFalse(r1["offDisabled"])
+            self.assertEqual(r1["aria"], "true"); self.assertTrue(r1["tallyLive"])
+            # 표시 시간 2초 → 플레이리스트처럼 다음 로고로 자동 전환
+            page.wait_for_function("() => state.logoPlay.idx !== 0", timeout=8000)
+            page.wait_for_timeout(120)
+            r2 = page.evaluate("""() => {
+              try{drawLogoStage();}catch(e){}
+              const cv=document.getElementById('cvLogoPgm');
+              const it=state.logoItems[state.logoPlay.idx]||{};
+              return {idx:state.logoPlay.idx,playing:state.logoPlay.playing,itemName:it.name||'',
+                name:document.getElementById('logoPgmName').textContent,
+                px:Array.from(cv.getContext('2d').getImageData(150,150,1,1).data)};
+            }""")
+            self.assertTrue(r2["playing"]); self.assertGreaterEqual(r2["idx"], 1)
+            self.assertIn(r2["itemName"], ("초록", "파랑"))
+            self.assertIn(r2["itemName"], r2["name"])
+            self.assertEqual(r2["px"], [0, 255, 0, 255] if r2["itemName"] == "초록" else [0, 0, 255, 255])
+            # 삭제 등으로 목록이 바뀌어도 탈리는 유지 — 이제 LOGO 송출 OFF 클릭: 플레이리스트 정지 + DeckLink 끄기
+            page.click("#btnLogoOutStop")
+            page.wait_for_function("() => state.logoOut.running === false && state.logoPlay.playing === false", timeout=8000)
+            page.wait_for_timeout(150)
+            r3 = page.evaluate("""() => {
+              const $=id=>document.getElementById(id);
+              const b=$('btnLogoOutStart'), t=$('logoAirTally'), rb=$('btnRemoteLogoOutStart');
+              return {running:state.logoOut.running,forceAir:state.logoOut.forceAir,playing:state.logoPlay.playing,
+                onClass:b.classList.contains('onair'),groupOn:$('logoPowerGroup').classList.contains('onair'),
+                tallyOn:t.classList.contains('onair'),tallyText:t.textContent,remoteOn:rb.classList.contains('onair'),
+                chip:$('logoDataChip').textContent,chipState:$('logoDataChip').dataset.state,
+                pillLive:$('logoOutPill').classList.contains('live'),lamp:$('logoPgmLamp').textContent,
+                startDisabled:b.disabled,stopDisabled:$('btnLogoOutStop').disabled};
+            }""")
+            self.assertFalse(r3["running"]); self.assertFalse(r3["playing"])
+            self.assertFalse(r3["forceAir"]); self.assertFalse(r3["onClass"]); self.assertFalse(r3["groupOn"])
+            self.assertFalse(r3["tallyOn"]); self.assertIn("OFF", r3["tallyText"])
+            self.assertFalse(r3["remoteOn"]); self.assertIn("꺼짐", r3["chip"]); self.assertEqual(r3["chipState"], "off")
+            self.assertFalse(r3["pillLive"]); self.assertEqual(r3["lamp"], "OFF")
+            self.assertFalse(r3["startDisabled"]); self.assertTrue(r3["stopDisabled"])
+            # 방송송출 탭 미니 리모컨에서 ON → 로고송출 탭 상단 버튼·탈리도 ON AIR로 동기화, OFF → 정지
+            page.evaluate("async () => { openPage('broadcast'); await new Promise(r=>setTimeout(r,200)); }")
+            page.click("#btnRemoteLogoOutStart")
+            page.wait_for_function("() => state.logoOut.running === true && state.logoPlay.playing === true", timeout=8000)
+            page.wait_for_timeout(150)
+            r4 = page.evaluate("""() => {
+              const $=id=>document.getElementById(id);
+              return {onClass:$('btnLogoOutStart').classList.contains('onair'),tallyOn:$('logoAirTally').classList.contains('onair'),
+                remoteOn:$('btnRemoteLogoOutStart').classList.contains('onair'),playing:state.logoPlay.playing,
+                chip:$('logoDataChip').dataset.state};
+            }""")
+            self.assertTrue(r4["onClass"]); self.assertTrue(r4["tallyOn"]); self.assertTrue(r4["remoteOn"])
+            self.assertTrue(r4["playing"]); self.assertEqual(r4["chip"], "on")
+            page.click("#btnRemoteLogoOutStop")
+            page.wait_for_function("() => state.logoOut.running === false && state.logoPlay.playing === false", timeout=8000)
+            r5 = page.evaluate("""() => ({tally:$('logoAirTally').classList.contains('onair'),remote:$('btnRemoteLogoOutStart').classList.contains('onair'),chip:$('logoDataChip').dataset.state})""")
+            self.assertFalse(r5["tally"]); self.assertFalse(r5["remote"]); self.assertEqual(r5["chip"], "off")
+            # 체크된 항목이 1개(표시시간 0초)면 즉시 PGM 송출 유지
+            page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              openPage('logo'); await wait(200);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null;
+              state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null;
+              const mk=c=>makeLogoDataUrl(100,60,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              const one=addLogoItem(mk('#ff8800'),'주황',{x:100,y:100,w:200,h:200,duration:0});
+              const off=addLogoItem(mk('#00ffff'),'하늘',{x:100,y:100,w:200,h:200,duration:1}); off.on=false;
+              await wait(100);
+              if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+            }""")
+            page.click("#btnLogoOutStart")
+            page.wait_for_function("() => state.logoOut.running === true && state.logoPlay.playing === true", timeout=8000)
+            page.wait_for_timeout(200)
+            r6 = page.evaluate("""() => {
+              const items=state.logoItems;
+              const cv=document.getElementById('cvLogoPgm');
+              return {playing:state.logoPlay.playing,idx:state.logoPlay.idx,pgmId:state.logoPgmId,oneId:items[0].id,
+                active:logoActiveList(Date.now()).map(i=>i.name),
+                px:Array.from(cv.getContext('2d').getImageData(150,150,1,1).data),
+                pgmName:document.getElementById('logoPgmName').textContent};
+            }""")
+            self.assertTrue(r6["playing"]); self.assertEqual(r6["idx"], 0)
+            self.assertEqual(r6["pgmId"], r6["oneId"])
+            self.assertEqual(r6["active"], ["주황"])
+            self.assertEqual(r6["px"], [255, 136, 0, 255])
+            self.assertIn("주황", r6["pgmName"])
+            page.wait_for_timeout(700)
+            r7 = page.evaluate("() => ({playing:state.logoPlay.playing,idx:state.logoPlay.idx,active:logoActiveList(Date.now()).map(i=>i.name)})")
+            self.assertTrue(r7["playing"]); self.assertEqual(r7["idx"], 0); self.assertEqual(r7["active"], ["주황"])
+            page.click("#btnLogoOutStop")
+            page.wait_for_function("() => state.logoOut.running === false && state.logoPlay.playing === false", timeout=8000)
             self.assertEqual(errs, [])

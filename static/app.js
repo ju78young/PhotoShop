@@ -3110,7 +3110,7 @@ state.logoMaster=loadStore("photoshop-logo-master",true)!==false;
    겹침 표시(logoOverlap)는 명시적으로 켤 때만 사용한다. */
 state.logoPgmId=null;
 state.logoOverlap=loadStore("photoshop-logo-overlap",false)===true;
-state.logoOut={running:false,busy:false,sending:false,dirty:true,lastError:"",fill:"",key:"",format:"1080i59.94",nextAt:0};
+state.logoOut={running:false,busy:false,sending:false,dirty:true,lastError:"",fill:"",key:"",format:"1080i59.94",nextAt:0,forceAir:false};
 function overlaySettings(){
   return {clockOn:$("ovClockOn").checked,clockPos:$("ovClockPos").value,
     weatherOn:!!($("ovWeatherOn")&&$("ovWeatherOn").checked),
@@ -4523,7 +4523,7 @@ function sceneListFileName(){
 }
 function saveSceneListFile(){
   const shapes=(typeof customShapesList==="function"?customShapesList():[]);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.12",savedAt:new Date().toISOString(),
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.13",savedAt:new Date().toISOString(),
     scenes:state.scenes,customShapes:shapes,customShapesVersion:(typeof CUSTOM_SHAPES_BACKUP_VERSION==="number"?CUSTOM_SHAPES_BACKUP_VERSION:1)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),sceneListFileName());
   toast("💾 페이지 목록 "+state.scenes.length+"장을 저장했습니다 (뉴스·예능·스크롤·변환 · 프리셋 "+shapes.length+"개 · backupVersion 1)");
@@ -6077,6 +6077,9 @@ setInterval(()=>{updateOverlayDataStatusUI();},30000);
    v1.6.6: 🏷 로고 탭 — 멀티 로고·공지 레이어 / 플레이리스트 / 프로그램별 세트 프리셋
    ===================================================================== */
 const LOGO_ITEMS_KEY="photoshop-logo-items",LOGO_PRESETS_KEY="photoshop-logo-presets",LOGO_LOOP_KEY="photoshop-logo-loop";
+/* v1.6.13: 로고 기본 위치 — 1920×1080 우상단(오른쪽 여백 120 · 위 56). 슬롯 너비에 맞춰 x = 1920 - 120 - w */
+const LOGO_CANVAS_W=1920, LOGO_CANVAS_H=1080, LOGO_DEFAULT_MARGIN_RIGHT=120, LOGO_DEFAULT_TOP=56;
+function logoDefaultPos(w){return {x:Math.max(0,LOGO_CANVAS_W-LOGO_DEFAULT_MARGIN_RIGHT-Math.round(+w||0)), y:LOGO_DEFAULT_TOP};}
 function logoItemsSave(){return saveStore(LOGO_ITEMS_KEY,state.logoItems||[]);}
 function logoPresetsSave(){return saveStore(LOGO_PRESETS_KEY,state.logoPresets||[]);}
 function newLogoId(){return "lg"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
@@ -6123,6 +6126,12 @@ function logoPlaylistTick(now){
   const changed=st.idx!==state.logoPlay.idx;
   state.logoPlay.idx=st.idx;
   if(st.ended){state.logoPlay.playing=false;return true;}
+  /* v1.6.13: 항목이 바뀌면 startedAt을 현재 항목의 시작 시점으로 맞춘다 — 표시 시간이 지날 때마다
+     한 항목씩 정확히 넘어가도록(이전에는 경과 시간이 누적돼 다음 틱에서 연속으로 건너뛰었다) */
+  if(changed&&st.dur>0){
+    const t=now==null?Date.now():+now;
+    state.logoPlay.startedAt=t-Math.max(0,+st.elapsed||0);
+  }
   return changed;
 }
 function logoPgmItem(){return logoItemById(state.logoPgmId);}
@@ -6143,35 +6152,72 @@ function logoActiveList(now){
   const pg=logoItemById(state.logoPgmId);
   return pg?[pg]:[];
 }
-/* v1.6.12: 투명 배경 위 UBC식 깔끔한 방송 글자 — 얇은 어두운 외곽선 + 그림자로 밝은 영상 위에서도 읽히게. */
+/* v1.6.13: 투명 배경 위 실제 UBC·SBS 방송 워드마크(굵고 둥근 벡터 패스) + 2줄 시계 — 은은한 그림자·얇은 외곽선으로 밝은 영상 위에서도 읽히게. */
 function drawUbcPlan(x,plan,col,fam,opt){
   opt=opt||{};
   x.save();
   x.textBaseline="middle";x.textAlign="center";x.lineJoin="round";
   try{x.letterSpacing="0px";}catch(e){}
   for(const r of plan.rows||[]){
+    const a=r.alpha==null?1:r.alpha;
+    if(r.wordmark){
+      /* v1.6.13: 1줄 UBC·SBS 는 글꼴 대신 실제 로고 모양의 벡터 글리프 패스로 선명하게 그린다 */
+      const capH=+r.capH||r.fontSize*0.72;
+      const left=(r.left!=null)?+r.left:((+r.x||0)-(+r.maxW||ubcWordmarkWidth(r.text,capH))/2);
+      const polys=ubcWordmarkPaths(r.text,left,r.y-capH/2,capH);
+      const path=new Path2D();
+      for(const poly of polys){
+        if(!poly.length)continue;
+        path.moveTo(poly[0][0],poly[0][1]);
+        for(let i=1;i<poly.length;i++)path.lineTo(poly[i][0],poly[i][1]);
+        path.closePath();
+      }
+      x.save();
+      x.globalAlpha*=a;
+      x.shadowColor="rgba(0,0,0,.60)";x.shadowBlur=Math.max(2,capH*0.11);x.shadowOffsetY=Math.max(1,capH*0.045);
+      x.strokeStyle="rgba(8,10,14,.42)";x.lineWidth=Math.max(1,capH*0.03);
+      x.stroke(path);
+      x.restore();
+      x.save();
+      x.globalAlpha*=a;
+      if(opt.gradient){
+        const g=x.createLinearGradient(0,r.y-capH*0.5,0,r.y+capH*0.5);
+        g.addColorStop(0,"#ffffff");g.addColorStop(0.52,col);g.addColorStop(1,"#d7dadf");
+        x.fillStyle=g;
+      }else x.fillStyle=col;
+      x.fill(path,"evenodd");
+      x.restore();
+      continue;
+    }
+    const sx=(+r.sx>0&&+r.sx<1)?+r.sx:1;
+    const soft=(r.role==="date"||r.role==="time"||r.role==="live");
     x.font=`${r.weight} ${r.fontSize}px ${fam}`;
     x.textAlign=r.align||"center";
-    const a=r.alpha==null?1:r.alpha;
     x.save();
     x.globalAlpha*=a;
-    x.shadowColor="rgba(0,0,0,.72)";x.shadowBlur=Math.max(2,r.fontSize*0.085);x.shadowOffsetY=Math.max(1,r.fontSize*0.035);
-    x.strokeStyle="rgba(8,10,14,.72)";x.lineWidth=Math.max(1.1,r.fontSize*0.042);
-    x.strokeText(r.text,r.x,r.y);
+    x.translate(r.x,r.y);
+    if(sx!==1)x.scale(sx,1);
+    x.shadowColor="rgba(0,0,0,.68)";x.shadowBlur=Math.max(2,r.fontSize*(soft?0.09:0.085));x.shadowOffsetY=Math.max(1,r.fontSize*(soft?0.038:0.035));
+    x.strokeStyle=soft?"rgba(8,10,14,.55)":"rgba(8,10,14,.72)";x.lineWidth=Math.max(1.1,r.fontSize*(soft?0.03:0.042));
+    x.strokeText(r.text,0,0);
     x.restore();
     x.save();
     x.globalAlpha*=a;
-    if(opt.gradient&&r.role!=="live"&&r.role!=="sep"){
-      const g=x.createLinearGradient(0,r.y-r.fontSize*0.44,0,r.y+r.fontSize*0.44);
+    x.translate(r.x,r.y);
+    if(sx!==1)x.scale(sx,1);
+    if(opt.gradient&&r.role!=="live"&&r.role!=="sep"&&r.role!=="date"&&r.role!=="time"){
+      const g=x.createLinearGradient(0,-r.fontSize*0.44,0,r.fontSize*0.44);
       g.addColorStop(0,"#ffffff");g.addColorStop(0.52,col);g.addColorStop(1,"#cfd2d6");
       x.fillStyle=g;
-    }else x.fillStyle=col;
-    x.fillText(r.text,r.x,r.y);
+    }else if(r.role==="live"){x.fillStyle="#ffffff";}
+    else if(soft&&opt.gradient){x.fillStyle="#ffffff";}
+    else x.fillStyle=col;
+    x.fillText(r.text,0,0);
     x.restore();
   }
   for(const b of plan.bars||[]){
     x.save();
-    x.shadowColor="rgba(0,0,0,.7)";x.shadowBlur=3;x.shadowOffsetY=1;
+    x.shadowColor="rgba(0,0,0,.65)";x.shadowBlur=4;x.shadowOffsetY=1;
     x.fillStyle="rgba(10,12,16,.55)";x.fillRect(b.x-1,b.y-1,b.w+2,b.h+2);
     x.restore();
     x.fillStyle=col;x.fillRect(b.x,b.y,b.w,b.h);
@@ -6249,9 +6295,12 @@ function addLogoItem(src,name,opt){
   const n=(state.logoItems||[]).length;
   const w=Math.max(20,+opt.w||220);
   const kind=opt.kind||"";
+  const defPos=logoDefaultPos(w);
   const it={id:newLogoId(),name:String(name||"로고").replace(/\.[^.]+$/,""),on:opt.on!==false,src:src||"",kind,
-    x:Math.round(opt.x!=null?opt.x:48+(n%4)*56),y:Math.round(opt.y!=null?opt.y:40+(n%4)*72),
+    x:Math.round(opt.x!=null?opt.x:defPos.x),y:Math.round(opt.y!=null?opt.y:defPos.y),
     w,h:Math.round(+opt.h||120),alpha:1,duration:Math.max(0,+opt.duration||0)};
+  if(opt.presetKey){it.presetKey=opt.presetKey;it.builtin=true;}
+  if(opt.origin)it.origin=opt.origin;
   if(kind==="ubc"){it.topMode=opt.topMode==="ubcsbs"?"ubcsbs":"ubc";it.clock=!!opt.clock;it.live=!!opt.live;if(opt.color)it.color=opt.color;}
   if(kind==="ubcweather"){it.clock=!!opt.clock;it.live=!!opt.live;if(opt.color)it.color=opt.color;}
   state.logoItems.push(it);state.logoSelected=it.id;logoItemsSave();
@@ -6294,12 +6343,12 @@ function addQuickLiveBadge(){
     x.fillStyle="#f3f4f6";x.fillText("LIVE",w/2,h/2+4);
     x.restore();
   });
-  addLogoItem(data,"LIVE 배지",{x:48,y:40,w:200,h:74,duration:0});
+  addLogoItem(data,"LIVE 배지",{w:200,h:74,duration:0});
   toast("LIVE 글자를 추가했습니다 — 필요할 때만 PGM에 올리세요");
 }
 function addQuickNoticeBanner(){
   const data=makeLogoDataUrl(760,150,(x,w,h)=>drawCleanBroadcastNotice(x,w,h,"화면해설방송 안내","오늘 방송은 화면해설로 함께합니다"));
-  addLogoItem(data,"화면해설방송 공지",{x:48,y:840,w:620,h:122,duration:5});
+  addLogoItem(data,"화면해설방송 공지",{w:620,h:122,duration:5});
   toast("화면해설방송 공지 배너를 추가했습니다 — 기본 표시 시간 5초");
 }
 /* ---------- v1.6.12: UBC 실제 방송 스타일 기본 로고 세트 (투명 · 실시간 시계·LIVE·2열 날씨·화면해설 고지) ---------- */
@@ -6307,20 +6356,21 @@ function logoPresetHdNotice(){
   return makeLogoDataUrl(900,170,(x,w,h)=>drawCleanBroadcastNotice(x,w,h,"화면해설방송 제작 고지","이 프로그램은 화면해설방송으로 제작되었습니다"));
 }
 const DEFAULT_LOGO_PRESETS=[
-  {key:"ubc",name:"UBC",w:250,h:100,x:48,y:40,duration:0,opt:{kind:"ubc",topMode:"ubc",clock:false,live:false}},
-  {key:"ubcsbs",name:"UBC | SBS",w:360,h:105,x:48,y:40,duration:0,opt:{kind:"ubc",topMode:"ubcsbs",clock:false,live:false}},
-  {key:"ubcclock",name:"UBC + 시계",w:290,h:185,x:48,y:40,duration:0,opt:{kind:"ubc",topMode:"ubc",clock:true,live:false}},
-  {key:"ubcsbsclocklive",name:"UBC | SBS + 시계 LIVE",w:480,h:190,x:48,y:40,duration:0,opt:{kind:"ubc",topMode:"ubcsbs",clock:true,live:true}},
-  {key:"ubcweather",name:"UBC 2열 날씨",w:360,h:170,x:48,y:40,duration:0,opt:{kind:"ubcweather",clock:false,live:false}},
-  {key:"hdnotice",name:"화면해설방송 제작 고지",w:860,h:170,x:48,y:40,duration:5,make:logoPresetHdNotice},
+  {key:"ubc",name:"UBC",w:250,h:100,duration:0,opt:{kind:"ubc",topMode:"ubc",clock:false,live:false}},
+  {key:"ubcsbs",name:"UBC | SBS",w:360,h:70,duration:0,opt:{kind:"ubc",topMode:"ubcsbs",clock:false,live:false}},
+  {key:"ubcclock",name:"UBC + 시계",w:320,h:158,duration:0,opt:{kind:"ubc",topMode:"ubc",clock:true,live:false}},
+  {key:"ubcsbsclocklive",name:"UBC | SBS + 시계 LIVE",w:480,h:166,duration:0,opt:{kind:"ubc",topMode:"ubcsbs",clock:true,live:true}},
+  {key:"ubcweather",name:"UBC 2열 날씨",w:360,h:170,duration:0,opt:{kind:"ubcweather",clock:false,live:false}},
+  {key:"hdnotice",name:"화면해설방송 제작 고지",w:900,h:170,duration:5,make:logoPresetHdNotice},
 ];
 function addDefaultLogoPreset(key,quiet){
   const p=DEFAULT_LOGO_PRESETS.find(v=>v.key===key);
   if(!p)return null;
+  const pos=logoDefaultPos(p.w);
   const it=p.make
-    ? addLogoItem(p.make(),p.name,{x:p.x,y:p.y,w:p.w,h:p.h,duration:p.duration})
-    : addLogoItem("",p.name,Object.assign({x:p.x,y:p.y,w:p.w,h:p.h,duration:p.duration},p.opt));
-  if(!quiet)toast("⭐ 기본 로고 '"+p.name+"'을(를) 추가했습니다 — PVW에서 크기·위치를 조절하고 [TAKE]로 PGM에 올리세요");
+    ? addLogoItem(p.make(),p.name,{x:pos.x,y:pos.y,w:p.w,h:p.h,duration:p.duration,presetKey:p.key})
+    : addLogoItem("",p.name,Object.assign({x:pos.x,y:pos.y,w:p.w,h:p.h,duration:p.duration,presetKey:p.key},p.opt));
+  if(!quiet)toast("⭐ 기본 로고 '"+p.name+"'을(를) 추가했습니다 — 우상단 기본 위치 · PVW에서 크기·위치를 조절하고 [TAKE]로 PGM에 올리세요");
   return it;
 }
 function addAllDefaultLogos(){
@@ -6330,8 +6380,108 @@ function addAllDefaultLogos(){
     addDefaultLogoPreset(p.key,true);n++;
   }
   ensureLogoMasterOn();
-  toast(n?("⭐ 기본 로고 "+n+"종을 한 번에 추가했습니다"):("기본 로고 "+DEFAULT_LOGO_PRESETS.length+"종이 이미 모두 있습니다"));
+  toast(n?("⭐ 기본 로고 "+n+"종을 한 번에 추가했습니다 (우상단 배치)"):("기본 로고 "+DEFAULT_LOGO_PRESETS.length+"종이 이미 모두 있습니다"));
   return n;
+}
+/* ---------- v1.6.13: v1.6.11 파란 박스 기본 로고 → 투명·우상단 기본 로고 자동 마이그레이션 ----------
+   · 사용자가 직접 임포트(PNG/SVG/GIF/영상, origin:"import")한 슬롯과 직접 옮긴 위치·크기는 건드리지 않는다.
+   · 1회성 플래그(photoshop-logo-layout-version)를 1.6.13으로 남겨, 이후 사용자가 다시 옮기거나 이름을 바꾼 슬롯을 되돌리지 않는다. */
+const LOGO_LAYOUT_VERSION_KEY="photoshop-logo-layout-version", LOGO_LAYOUT_VERSION="1.6.13";
+const LEGACY_V1611_LOGO_DEFAULTS={
+  "UBC":{canvas:[520,220],old:{x:48,y:40,w:260,h:110},kind:"ubc",topMode:"ubc",clock:false,live:false,name:"UBC",w:250,h:100,presetKey:"ubc",box:"blue"},
+  "UBC SBS":{canvas:[520,420],old:{x:48,y:165,w:230,h:186},kind:"ubc",topMode:"ubcsbs",clock:false,live:false,name:"UBC | SBS",w:360,h:70,presetKey:"ubcsbs",box:"blue"},
+  "UBC + LIVE":{canvas:[520,400],old:{x:48,y:366,w:230,h:177},kind:"ubc",topMode:"ubc",clock:true,live:true,name:"UBC + 시계 LIVE",w:320,h:158,presetKey:"ubcclock",box:"blue"},
+  "UBC SBS + LIVE":{canvas:[760,380],old:{x:48,y:558,w:320,h:160},kind:"ubc",topMode:"ubcsbs",clock:true,live:true,name:"UBC | SBS + 시계 LIVE",w:480,h:166,presetKey:"ubcsbsclocklive",box:"blue"},
+  "화면해설방송 제작 고지":{canvas:[900,210],old:{x:48,y:745,w:760,h:178},kind:"",name:"화면해설방송 제작 고지",w:900,h:170,duration:5,presetKey:"hdnotice",box:"navy"},
+};
+function pngDataUrlSize(src){
+  try{
+    const s=String(src||"");if(!s.startsWith("data:image/png"))return null;
+    const i=s.indexOf("base64,");if(i<0)return null;
+    const b=atob(s.slice(i+7,i+7+40));
+    if(b.length<24||b.slice(1,4)!=="PNG")return null;
+    const u32=o=>((b.charCodeAt(o)&255)*16777216+(b.charCodeAt(o+1)&255)*65536+(b.charCodeAt(o+2)&255)*256+(b.charCodeAt(o+3)&255));
+    return {w:u32(16),h:u32(20)};
+  }catch(e){return null;}
+}
+function legacyV1611LogoSpec(it){
+  if(!it||it.kind||it.presetKey||it.builtin||it.origin==="import")return null;
+  const spec=LEGACY_V1611_LOGO_DEFAULTS[it.name];
+  if(!spec)return null;
+  const dim=pngDataUrlSize(it.src);
+  if(!dim||dim.w!==spec.canvas[0]||dim.h!==spec.canvas[1])return null;
+  return spec;
+}
+function verifyLegacyBlueLogo(it,spec){
+  /* 실제 그림을 작게 디코드해 파란 배경 박스(또는 네이비 박스)인지 색으로 확인 — 이름·크기만 같은 사용자 임포트는 교체하지 않는다 */
+  return new Promise(resolve=>{
+    try{
+      const img=new Image();
+      img.onload=()=>{
+        try{
+          const c=mkCanvas(48,48),x=c.getContext("2d");
+          x.clearRect(0,0,48,48);x.drawImage(img,0,0,48,48);
+          const d=x.getImageData(0,0,48,48).data;
+          let blue=0,solid=0;
+          for(let k=0;k<d.length;k+=4){
+            const r=d[k],g=d[k+1],b=d[k+2],a=d[k+3];
+            if(a>150){solid++;if(b>110&&b>r+50&&b>g+20)blue++;}
+          }
+          const total=48*48;
+          const ok=spec.box==="navy"?(solid/total>0.35):(blue/total>0.08&&solid/total>0.15);
+          resolve(ok);
+        }catch(e){resolve(false);}
+      };
+      img.onerror=()=>resolve(false);
+      img.src=it.src;
+    }catch(e){resolve(false);}
+  });
+}
+function upgradeLegacyLogoItem(it,spec){
+  const o=spec.old||{};
+  const moved=!(it.x===o.x&&it.y===o.y);
+  const resized=!(it.w===o.w&&it.h===o.h);
+  it.builtin=true;it.presetKey=spec.presetKey;
+  it.name=spec.name;
+  if(spec.kind){
+    it.kind=spec.kind;it.topMode=spec.topMode||"ubc";it.clock=!!spec.clock;it.live=!!spec.live;it.src="";
+  }else{
+    it.kind="";it.src=logoPresetHdNotice();
+  }
+  if(!resized){it.w=spec.w;it.h=spec.h;}
+  if(!moved){const p=logoDefaultPos(it.w);it.x=p.x;it.y=p.y;}
+  return it;
+}
+/* v1.6.13 1회 마이그레이션 — 강제 실행 테스트용 force 인자 */
+async function logoMigrateLegacyDefaults(force){
+  const items=Array.isArray(state.logoItems)?state.logoItems:[];
+  const seen=!force&&loadStore(LOGO_LAYOUT_VERSION_KEY,"")===LOGO_LAYOUT_VERSION;
+  let changed=false;
+  if(!seen){
+    /* 1) v1.6.12 기본 동적 로고가 옛 좌상단 기본값(48,40)에 그대로 있으면 우상단 기본 위치로 */
+    for(const it of items){
+      if(!it)continue;
+      if((it.kind==="ubc"||it.kind==="ubcweather")&&!it.origin&&it.x===48&&it.y===40){
+        const p=logoDefaultPos(it.w);it.x=p.x;it.y=p.y;it.builtin=true;changed=true;
+      }
+    }
+    /* 2) v1.6.11 파란/네이비 박스 기본 로고 — 색상 확인 후 새 투명·우상단 슬롯으로 교체 */
+    const legacy=[];
+    for(const it of items){const spec=legacyV1611LogoSpec(it);if(spec)legacy.push({it,spec});}
+    if(legacy.length){
+      let upgraded=0;
+      for(const pair of legacy){
+        if(await verifyLegacyBlueLogo(pair.it,pair.spec)){upgradeLegacyLogoItem(pair.it,pair.spec);upgraded++;}
+      }
+      if(upgraded){changed=true;try{toast("⭐ 예전 파란 박스 기본 로고 "+upgraded+"개를 투명·우상단 기본 로고로 바꿨습니다");}catch(e){}}
+    }
+    saveStore(LOGO_LAYOUT_VERSION_KEY,LOGO_LAYOUT_VERSION);
+  }
+  if(changed){
+    logoItemsSave();
+    if(typeof renderLogoList==="function"&&$("logoItemList")){renderLogoList();loadLogoEditor();logoRedrawAll();if(typeof updateOverlayDataStatusUI==="function")updateOverlayDataStatusUI();}
+  }
+  return changed;
 }
 /* ---------- v1.6.11: 로고 전용 DeckLink Fill/Key 별도 송출 파이프라인 (방송송출 CG와 완전 독립) ---------- */
 const LOGO_OUT_KEY="photoshop-logo-out";
@@ -6353,10 +6503,19 @@ function logoOutSaveSettings(){
 function logoOutStatusText(d){
   if(!d)return;
   const was=state.logoOut.running;
-  state.logoOut.running=!!d.running;
   const err=String(d.last_error||d.error||"").trim();
+  /* v1.6.13: DeckLink 미연결 환경에서도 LOGO 송출 ON 시 UI·PGM 상태를 ON AIR로 유지한다 */
+  if(state.logoOut.forceAir&&!d.running){
+    state.logoOut.running=true;
+    if(err)state.logoOut.lastError=err;
+    const chip=$("logoOutChip");if(chip){chip.textContent="로고송출: ● ON AIR";chip.dataset.state="on";}
+    const st=$("logoOutStatus");if(st)st.textContent="● 로고송출 ON AIR · DeckLink 미연결 — 화면(PGM) 미리보기로 동작 중"+(err?" · "+err:"");
+    updateLogoRemoteUI();drawLogoOutputPreviews();
+    return;
+  }
+  state.logoOut.running=!!d.running;
+  if(d.running){state.logoOut.forceAir=false;state.logoOut.lastError="";}
   if(err)state.logoOut.lastError=err;
-  if(d.running)state.logoOut.lastError="";
   if(d.fill!=null&&d.fill)state.logoOut.fill=d.fill;
   if(d.key!=null&&d.key)state.logoOut.key=d.key;
   const chip=$("logoOutChip");
@@ -6381,6 +6540,11 @@ function updateLogoRemoteUI(){
   const running=!!state.logoOut.running;
   const chip=$("logoDataChip");
   if(chip){chip.textContent=running?"로고송출: ● ON AIR":"로고송출: 꺼짐";chip.dataset.state=running?"on":"off";}
+  /* v1.6.13: 상단 LOGO 송출 ON/OFF 버튼·탈리와 방송송출 미니 리모컨을 같은 상태로 동기화 */
+  const pg=$("logoPowerGroup");if(pg)pg.classList.toggle("onair",running);
+  const tally=$("logoAirTally");if(tally){tally.classList.toggle("onair",running);tally.classList.toggle("live",running);const tb=tally.querySelector("b");if(tb)tb.textContent=running?"ON AIR":"OFF";}
+  for(const id of ["btnLogoOutStart","btnRemoteLogoOutStart"]){const b=$(id);if(b){b.classList.toggle("onair",running);b.classList.toggle("live",running);b.setAttribute("aria-pressed",running?"true":"false");}}
+  for(const id of ["btnLogoOutStop","btnRemoteLogoOutStop"]){const b=$(id);if(b)b.setAttribute("aria-pressed",running?"false":"true");}
   const cur=logoOutCurrentSlot();
   const nowEl=$("logoRemoteNow");
   if(nowEl){
@@ -6416,6 +6580,7 @@ async function sendLogoFrame(canvas,fade){
   return r.json();
 }
 async function logoOutPush(fade){
+  if(state.logoOut.forceAir)return null;   /* v1.6.13: DeckLink 미연결 화면 미리보기 모드는 서버로 프레임을 보내지 않는다 */
   if(!state.logoOut.running||state.logoOut.sending)return null;
   state.logoOut.sending=true;
   try{
@@ -6504,7 +6669,7 @@ function drawLogoOutputPreviews(now){
   }
   const lamp=$("logoPgmLamp");if(lamp){const on=!!state.logoOut.running;lamp.textContent=on?"ON AIR":"OFF";lamp.classList.toggle("live",on);}
 }
-async function logoOutStart(){
+async function logoOutStart(quiet){
   if(state.logoOut.busy)return false;
   logoOutSaveSettings();
   state.logoOut.busy=true;
@@ -6516,13 +6681,14 @@ async function logoOutStart(){
       format:($("logoOutFormat")||{}).value||"1080i59.94",
       shaped:($("logoOutShaped")||{}).value!=="straight",invert:!!($("logoOutInvert")||{}).checked});
     logoOutStatusText(d);
-    toast((d&&d.message)||(d&&d.ok?"로고송출을 켰습니다":"로고송출을 켜지 못했습니다"));
-    if(d&&d.ok){ensureLogoMasterOn();state.logoOut.dirty=true;await logoOutPush(0);renderLogoList();}
+    if(!quiet)toast((d&&d.message)||(d&&d.ok?"로고송출을 켰습니다":"로고송출을 켜지 못했습니다"));
+    if(d&&d.ok){state.logoOut.forceAir=false;ensureLogoMasterOn();state.logoOut.dirty=true;await logoOutPush(0);renderLogoList();}
     return !!(d&&d.ok);
-  }catch(err){toast("로고송출 시작 실패: "+err.message);return false;}
+  }catch(err){if(!quiet)toast("로고송출 시작 실패: "+err.message);return false;}
   finally{state.logoOut.busy=false;}
 }
 async function logoOutStop(){
+  state.logoOut.forceAir=false;
   try{const d=await cgPost("/api/logo-out/stop",{});logoOutStatusText(d);toast("로고송출을 껐습니다");return true;}
   catch(err){toast("로고송출 끄기 실패: "+err.message);return false;}
 }
@@ -6591,9 +6757,120 @@ function logoClearPgm(quiet){
   state.logoOut.dirty=true;
   if(state.logoOut.running&&!state.logoOut.sending){try{logoOutPush(0);}catch(e){}}
   updateLogoRemoteUI();renderLogoList();drawLogoStage();
-  if(!quiet)toast("PGM 로고 화면을 비웠습니다 (투명)");
+  if(quiet!==true)toast("PGM 로고 화면을 비웠습니다 (투명)");
   return true;
 }
+/* v1.6.13: 🏷️ 로고송출 탭 키보드 선택 이동 — ↑↓·PageUp/PageDown·Home/End */
+function logoSelectByKey(key){
+  const items=state.logoItems||[];
+  if(!items.length)return false;
+  let cur=items.findIndex(it=>it&&it.id===state.logoSelected);
+  if(cur<0)cur=0;
+  let ni=cur;
+  if(key==="ArrowDown")ni=Math.min(items.length-1,cur+1);
+  else if(key==="ArrowUp")ni=Math.max(0,cur-1);
+  else if(key==="PageDown")ni=Math.min(items.length-1,cur+10);
+  else if(key==="PageUp")ni=Math.max(0,cur-10);
+  else if(key==="Home")ni=0;
+  else if(key==="End")ni=items.length-1;
+  if(items[ni]&&items[ni].id!==state.logoSelected){
+    state.logoSelected=items[ni].id;
+    renderLogoList();loadLogoEditor();drawLogoStage();
+  }
+  const row=document.querySelector("#logoItemList .logo-item.on-sel");
+  if(row&&row.scrollIntoView){try{row.scrollIntoView({block:"nearest"});}catch(e){}}
+  return true;
+}
+/* v1.6.13: LOGO 송출 ON 시 체크된 로고를 플레이리스트처럼 자동 송출 —
+   선택된 구간 모드가 있으면 그 구간을, 아니면 체크된 목록 순환을 시작한다.
+   1개만 있거나 표시 시간이 0초면 해당 로고를 즉시 PGM으로 송출하고 유지한다. */
+function logoAutoPlaylistStart(){
+  const items=state.logoItems||[];
+  if(!items.length)return false;
+  ensureLogoMasterOn();
+  if(state.logoPlay&&state.logoPlay.mode==="section"&&Array.isArray(state.logoPlay.sectionIds)){
+    const ids=state.logoPlay.sectionIds.filter(id=>items.some(it=>it&&it.id===id));
+    if(ids.length)return logoSectionStart(ids[0]);
+  }
+  const seq=logoPlaySeq();
+  if(!seq.length){
+    const sel=logoSelected();
+    if(sel)return logoTakeSlot(sel.id,true);
+    toast("먼저 로고 목록에서 송출할 로고를 추가하고 체크하세요");
+    return false;
+  }
+  if(seq.length===1){
+    const it=seq[0].it;
+    state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
+    state.logoPlay.playing=true;state.logoPlay.idx=seq[0].i;state.logoPlay.startedAt=Date.now();
+    state.logoPgmId=it.id;
+    logoRedrawAll();renderLogoList();
+    toast("▶ 로고 플레이리스트 시작 — "+(it.name||"로고")+" 유지");
+    return true;
+  }
+  logoPlayStart();
+  return true;
+}
+/* v1.6.13: 상단 LOGO 송출 ON / OFF — 로고 DeckLink 출력과 플레이리스트 자동 송출을 함께 제어한다.
+   DeckLink 미연결·장치 미설정 환경에서도 UI/PGM 상태는 ON AIR로 동작한다. */
+async function logoBroadcastOn(){
+  if(state.logoOut.busy)return false;
+  let ok=false;
+  try{ok=await logoOutStart(true);}catch(e){}
+  if(ok&&state.logoOut.running){
+    state.logoOut.forceAir=false;
+    toast("● LOGO 송출 ON — 로고송출을 켰습니다");
+  }else{
+    state.logoOut.running=true;state.logoOut.forceAir=true;state.logoOut.lastError="";
+    updateLogoRemoteUI();
+    try{const st=$("logoOutStatus");if(st)st.textContent="● 로고송출 ON AIR · DeckLink 미연결 — 화면(PGM) 미리보기로 동작 중";}catch(e){}
+    try{drawLogoOutputPreviews();}catch(e){}
+    toast("● LOGO 송출 ON — DeckLink 미연결로 화면(PGM) ON AIR로 동작합니다");
+  }
+  logoAutoPlaylistStart();
+  updateLogoRemoteUI();
+  if($("page-logo")&&$("page-logo").classList.contains("on"))drawLogoStage();
+  return true;
+}
+async function logoBroadcastOff(){
+  state.logoOut.forceAir=false;
+  try{logoPlayStop(true);}catch(e){}
+  state.logoOut.running=false;
+  try{await logoOutStop();}catch(e){}
+  state.logoOut.running=false;
+  updateLogoRemoteUI();
+  if($("page-logo")&&$("page-logo").classList.contains("on"))drawLogoStage();
+  return true;
+}
+/* v1.6.13: 🏷️ 로고송출 탭 키보드 단축키 — 📡 방송송출과 동일하게 동작
+   ↑↓·PageUp/Down·Home/End 선택 이동 · Enter PVW 스탠바이 · Space PGM TAKE · Esc 화면 비우기 */
+document.addEventListener("keydown",e=>{
+  const pg=$("page-logo");
+  if(!pg||!pg.classList.contains("on"))return;
+  if(e.isComposing)return;
+  if(isTextEntryTarget(e.target))return;
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"||e.key==="PageDown"||e.key==="PageUp"||e.key==="Home"||e.key==="End"){
+    if(!(state.logoItems||[]).length)return;
+    e.preventDefault();
+    logoSelectByKey(e.key);
+    return;
+  }
+  if(matchShortcut(e,"standby")){
+    e.preventDefault();
+    if(!e.repeat)logoStandbyPvw();
+    return;
+  }
+  if(matchShortcut(e,"take")){
+    e.preventDefault();
+    if(!e.repeat)logoTakePvw();
+    return;
+  }
+  if(matchShortcut(e,"clear")){
+    e.preventDefault();
+    if(!e.repeat)logoClearPgm();
+    return;
+  }
+});
 function toggleLogoClock(){
   const it=logoSelected();
   if(!it||!logoIsUbc(it)){toast("UBC 로고 슬롯을 선택하세요 (UBC + 시계 프리셋)");return false;}
@@ -6632,7 +6909,7 @@ async function logoUploadFiles(files){
       const r=await fetch("/api/logo/upload?name="+encodeURIComponent(f.name),{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:buf});
       const d=await r.json();
       if(!d.ok)throw new Error(d.message||"올리지 못했습니다");
-      addLogoItem(d.url,f.name,{});
+      addLogoItem(d.url,f.name,{origin:"import"});
     }catch(err){toast("로고 올리기 실패: "+err.message);}
   }
 }
@@ -6875,12 +7152,12 @@ function logoPlayStart(){
   ensureLogoMasterOn();
   logoRedrawAll();renderLogoList();toast("▶ 로고 플레이리스트 시작 — "+seq.length+"개 항목 자동 순환");
 }
-function logoPlayStop(){
+function logoPlayStop(quiet){
   const now=Date.now();let lastId=null;
   if(state.logoPlay.playing){const st=logoPlaylistState(now);if(st){const it=(state.logoItems||[])[st.idx];if(it)lastId=it.id;}}
   state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
   if(lastId)state.logoPgmId=lastId;
-  logoRedrawAll();renderLogoList();toast("■ 로고 플레이리스트 정지");
+  logoRedrawAll();renderLogoList();if(quiet!==true)toast("■ 로고 플레이리스트 정지");
 }
 function logoPlayNext(){
   const seq=logoPlaySeq();if(!seq.length)return;
@@ -6949,6 +7226,8 @@ function wireLogoUI(){
   if(!Array.isArray(state.logoItems))state.logoItems=[];
   if(!Array.isArray(state.logoPresets))state.logoPresets=[];
   state.logoItems.forEach(it=>{if(!it.id)it.id=newLogoId();if(it.alpha==null)it.alpha=1;if(it.duration==null)it.duration=0;});
+  /* v1.6.13: 예전 v1.6.11 파란 박스 기본 로고·옛 좌상단 기본 위치를 우상단 투명 기본 로고로 1회 자동 이전 */
+  try{logoMigrateLegacyDefaults();}catch(e){}
   if(!state.logoItems.some(it=>it.id===state.logoSelected))state.logoSelected=state.logoItems.length?state.logoItems[0].id:null;
   if(!$("logoAddFile")||$("logoAddFile").dataset.lgWired)return;
   $("logoAddFile").dataset.lgWired="1";
@@ -6965,8 +7244,8 @@ function wireLogoUI(){
   if($("btnLogoPresetHdNotice"))$("btnLogoPresetHdNotice").addEventListener("click",()=>addDefaultLogoPreset("hdnotice"));
   if($("btnLogoPresetAll"))$("btnLogoPresetAll").addEventListener("click",addAllDefaultLogos);
   /* v1.6.11: 로고 전용 DeckLink Fill/Key 별도 송출 제어 */
-  if($("btnLogoOutStart"))$("btnLogoOutStart").addEventListener("click",()=>logoOutStart());
-  if($("btnLogoOutStop"))$("btnLogoOutStop").addEventListener("click",()=>logoOutStop());
+  if($("btnLogoOutStart"))$("btnLogoOutStart").addEventListener("click",()=>logoBroadcastOn());
+  if($("btnLogoOutStop"))$("btnLogoOutStop").addEventListener("click",()=>logoBroadcastOff());
   if($("btnLogoOutClear"))$("btnLogoOutClear").addEventListener("click",()=>logoOutClear());
   if($("btnLogoOutDevices"))$("btnLogoOutDevices").addEventListener("click",logoOutDevices);
   /* v1.6.12: 방송송출식 PVW→PGM 절체 · 시계/LIVE 토글 · 겹침 옵션 */
@@ -6982,8 +7261,8 @@ function wireLogoUI(){
   }
   ["logoOutFill","logoOutKey","logoOutFormat","logoOutShaped","logoOutInvert"].forEach(id=>{const el=$(id);if(el)el.addEventListener("input",()=>{logoOutSaveSettings();updateLogoRemoteUI();});});
   /* 방송송출 탭 로고송출 미니 리모컨 (v1.6.11 — 제어만 여기서, 파이프라인은 별개) */
-  if($("btnRemoteLogoOutStart"))$("btnRemoteLogoOutStart").addEventListener("click",()=>logoOutStart());
-  if($("btnRemoteLogoOutStop"))$("btnRemoteLogoOutStop").addEventListener("click",()=>logoOutStop());
+  if($("btnRemoteLogoOutStart"))$("btnRemoteLogoOutStart").addEventListener("click",()=>logoBroadcastOn());
+  if($("btnRemoteLogoOutStop"))$("btnRemoteLogoOutStop").addEventListener("click",()=>logoBroadcastOff());
   if($("btnRemoteOpenLogo"))$("btnRemoteOpenLogo").addEventListener("click",()=>openPage("logo"));
   if($("btnRemoteLogoPrev"))$("btnRemoteLogoPrev").addEventListener("click",()=>logoRemoteStep(-1));
   if($("btnRemoteLogoNext"))$("btnRemoteLogoNext").addEventListener("click",()=>logoRemoteStep(1));
@@ -7012,10 +7291,10 @@ function wireLogoUI(){
   if($("lgOn"))$("lgOn").addEventListener("change",()=>{const it=logoSelected();if(!it)return;it.on=$("lgOn").checked;if(state.logoPlay.playing&&!it.on)state.logoPlay.playing=false;upd();});
   if($("btnLogoUp"))$("btnLogoUp").addEventListener("click",()=>moveLogoItem(-1));
   if($("btnLogoDown"))$("btnLogoDown").addEventListener("click",()=>moveLogoItem(1));
-  if($("btnLogoResetPos"))$("btnLogoResetPos").addEventListener("click",()=>{const it=logoSelected();if(!it)return;it.x=48;it.y=40;logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();toast("기본 위치로 되돌렸습니다");});
+  if($("btnLogoResetPos"))$("btnLogoResetPos").addEventListener("click",()=>{const it=logoSelected();if(!it)return;const p=logoDefaultPos(it.w);it.x=p.x;it.y=p.y;logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();toast("기본 위치(우상단)로 되돌렸습니다");});
   if($("btnLogoDelete"))$("btnLogoDelete").addEventListener("click",()=>{const it=logoSelected();if(!it)return;const items=state.logoItems||[];const i=items.indexOf(it);if(i<0)return;items.splice(i,1);if(state.logoPgmId===it.id)state.logoPgmId=null;state.logoSelected=items.length?items[Math.min(i,items.length-1)].id:null;state.logoPlay.playing=false;logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();toast("로고 항목 삭제: "+(it.name||"로고"));});
   if($("btnLogoPlay"))$("btnLogoPlay").addEventListener("click",logoPlayStart);
-  if($("btnLogoStop"))$("btnLogoStop").addEventListener("click",logoPlayStop);
+  if($("btnLogoStop"))$("btnLogoStop").addEventListener("click",()=>logoPlayStop());
   if($("btnLogoNext"))$("btnLogoNext").addEventListener("click",logoPlayNext);
   if($("lgLoop")){$("lgLoop").checked=state.logoPlay.loop!==false;$("lgLoop").addEventListener("change",()=>{state.logoPlay.loop=$("lgLoop").checked;saveStore(LOGO_LOOP_KEY,state.logoPlay.loop);});}
   if($("btnLogoSavePreset"))$("btnLogoSavePreset").addEventListener("click",saveLogoPreset);
@@ -9356,119 +9635,74 @@ function initV164UI(){
 try{initV164UI();}catch(err){console.error("initV164UI",err);}
 
 /* ---------- 업데이트 확인 · 종료 ----------
-   실행하면 자동으로 새 버전을 확인하고, 위쪽 [업데이트 확인] 버튼으로
-   언제든 다시 확인할 수 있다. 새 버전이 있으면 받아 두고 재시작 때
-   exe가 교체된다. [종료]는 서버까지 완전히 끈다 (창만 닫으면 서버가
-   살아 있어 다음 실행 때 옛 화면이 뜰 수 있었다). */
+   v1.6.13: 자동 다운로드·진행률·재시작 교체를 제거하고, GitHub 최신 릴리즈 버전만 확인한다.
+   새 버전이 있으면 "새 버전 vX.X.X 출시" 알림과 릴리즈 페이지(다운로드 창) 열기 버튼만 보여 준다.
+   이미 최신이면 "최신 버전입니다 (vX.X.X)"로 간단히 알려 준다.
+   [종료]는 서버까지 완전히 끈다. */
 (function updateAndQuit(){
   const bar=$("updateBar"),title=$("updateTitle"),msg=$("updateMsg"),
-        prog=$("updateProg"),progBar=prog.querySelector("i"),logEl=$("updateLog"),
-        btnCheck=$("btnUpdateCheck"),btnCheckTop=$("btnUpdateCheckTop"),btnApply=$("btnUpdateApply"),
-        btnRestart=$("btnUpdateRestart"),btnLater=$("btnUpdateLater");
-  let timer=null,dismissed=false,autoRestartTimer=null,countdownTimer=null,restarted=false;
+        btnCheck=$("btnUpdateCheck"),btnCheckTop=$("btnUpdateCheckTop"),
+        btnRelease=$("btnUpdateRelease"),btnLater=$("btnUpdateLater");
+  const RELEASE_FALLBACK="https://github.com/ju78young/PhotoShop/releases/latest";
+  let timer=null,dismissed=false,releaseUrl=RELEASE_FALLBACK;
   async function api(path,post){
     const r=await fetch(path,post?{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}:undefined);
     return r.json();
   }
-  function showLog(lines){
-    if(!logEl)return;
-    const text=(lines||[]).join("\n");
-    logEl.textContent=text;
-    logEl.scrollTop=logEl.scrollHeight;
-  }
-  function stopAuto(){
-    clearInterval(autoRestartTimer);clearInterval(countdownTimer);
-    autoRestartTimer=null;countdownTimer=null;
-  }
-  async function doRestart(auto){
-    if(restarted)return;
-    restarted=true;stopAuto();
-    if(!auto&&!confirm("지금 재시작해서 새 버전으로 교체할까요?\n작업 중인 내용은 저장해 두세요.")){restarted=false;return;}
+  function openRelease(){
+    const url=releaseUrl||RELEASE_FALLBACK;
     try{
-      const d=await api("/api/update/restart",true);render(d);
-      if(d.ok){
-        title.textContent="재시작하고 있습니다…";
-        msg.textContent="새 버전으로 교체한 뒤 새 창이 열립니다. 이 창은 잠시 뒤 닫아도 됩니다.";
-        toast("재시작하면서 교체합니다. 새 창이 열릴 때까지 기다려 주세요.");
-      }else{
-        restarted=false;toast(d.message||"재시작하지 못했습니다.");
-      }
-    }catch(e){
-      toast("재시작하면서 교체합니다. 새 창이 열릴 때까지 기다려 주세요.");
-    }
+      const w=window.open(url,"_blank","noopener");
+      if(w){try{w.opener=null;}catch(e){}}
+      else location.href=url;
+    }catch(e){try{location.href=url;}catch(_){}}
   }
-  function startAutoRestart(d){
-    if(autoRestartTimer||restarted)return;
-    let left=3;
-    title.textContent="업데이트 준비 완료 — "+left+"초 뒤 자동으로 재시작해서 교체합니다";
-    countdownTimer=setInterval(()=>{
-      left--;
-      if(left<=0){return;}
-      title.textContent="업데이트 준비 완료 — "+left+"초 뒤 자동으로 재시작해서 교체합니다";
-    },1000);
-    autoRestartTimer=setTimeout(()=>{doRestart(true);},3000);
+  function showLatest(text){
+    const t=text||"최신 버전입니다.";
+    toast(t);
+    const sv=$("settingsVersion");
+    if(sv)sv.textContent=t;
   }
   function render(d){
     if(!d)return;
     if(d.current)$("verNow").textContent="v"+d.current;
-    const busy=["checking","downloading"].includes(d.state);
-    btnCheck.disabled=busy;
-    btnCheck.textContent=d.state==="checking"?"확인 중…":"업데이트 확인";
-    if(btnCheckTop){btnCheckTop.disabled=busy;btnCheckTop.textContent=d.state==="checking"?"⏳ 확인 중":"🔄 업데이트";}
-    showLog(d.log);
-    const show=!dismissed&&(d.update_available||["downloading","ready","restarting"].includes(d.state));
-    bar.classList.toggle("on",!!show);
+    if(d.release_url)releaseUrl=d.release_url;
+    const busy=d.state==="checking";
+    if(btnCheck){btnCheck.disabled=busy;btnCheck.textContent=busy?"확인 중…":"업데이트 확인";}
+    if(btnCheckTop){btnCheckTop.disabled=busy;btnCheckTop.textContent=busy?"⏳ 확인 중":"🔄 업데이트";}
+    const show=!dismissed&&!!d.update_available;
+    if(bar)bar.classList.toggle("on",show);
     if(show){
-      if(d.state==="ready"){
-        if(dismissed){stopAuto();}
-        else startAutoRestart(d);
-        if(!autoRestartTimer||!countdownTimer)title.textContent="업데이트 준비 완료";
-      }else{
-        title.textContent=d.state==="restarting"?"재시작하고 있습니다…":"새 버전 v"+(d.latest||"")+"가 나왔어요";
-      }
-      if(d.state==="restarting"){stopAuto();title.textContent="재시작하고 있습니다…";}
-      if(d.state==="ready"||d.state==="restarting")pollLog();
-      msg.textContent=d.message||"";
-      prog.style.display=d.state==="downloading"?"block":"none";
-      progBar.style.width=(d.progress||0)+"%";
-      btnApply.style.display=d.state==="ready"||d.state==="restarting"?"none":"";
-      btnApply.disabled=d.state==="downloading";
-      btnApply.textContent=d.state==="downloading"?"받는 중… "+(d.progress||0)+"%":"⬇ 지금 업데이트";
-      btnRestart.style.display=d.state==="ready"?"":"none";
-      btnRestart.disabled=!!restarted;
-    }else{
-      stopAuto();
+      if(title)title.textContent="새 버전 v"+(d.latest||"")+" 출시";
+      if(msg)msg.textContent="GitHub 릴리즈 페이지에서 새 버전을 내려받아 설치해 주세요. (자동 교체는 지원하지 않습니다)";
+      const sv=$("settingsVersion");
+      if(sv)sv.textContent="새 버전 v"+(d.latest||"")+" 출시";
     }
     clearInterval(timer);
-    if(busy||d.state==="restarting")timer=setInterval(poll,1000);
+    if(busy)timer=setInterval(poll,700);
   }
-  async function pollLog(){try{const d=await api("/api/update/log");if(d&&d.log)showLog(d.log);}catch(e){}}
   async function poll(){try{render(await api("/api/update/status"));}catch(e){}}
   async function checkForUpdate(){
     dismissed=false;
     try{
-      const d=await api("/api/update/check",true);render(d);
-      // 확인이 끝나면 결과를 알려 준다 (최신이면 토스트, 새 버전이면 바)
+      const d=await api("/api/update/check",true);
+      render(d);
+      // 확인이 끝나면 결과를 알려 준다 (최신이면 "최신 버전입니다 (v현재)", 새 버전이면 바)
       const wait=setInterval(async()=>{
         try{
           const s=await api("/api/update/status");render(s);
           if(s.state!=="checking"){
             clearInterval(wait);
-            if(!s.update_available)toast(s.message||"최신 버전입니다.");
+            if(!s.update_available)showLatest(s.message||("최신 버전입니다 (v"+(s.current||"")+")"));
           }
         }catch(e){clearInterval(wait);}
-      },800);
+      },700);
     }catch(e){toast("업데이트를 확인하지 못했습니다.");}
   }
-  btnCheck.addEventListener("click",checkForUpdate);
+  if(btnCheck)btnCheck.addEventListener("click",checkForUpdate);
   if(btnCheckTop)btnCheckTop.addEventListener("click",checkForUpdate);
-  btnApply.addEventListener("click",async()=>{
-    try{const d=await api("/api/update/apply",true);render(d);
-      if(!d.ok)toast(d.message||"업데이트를 시작하지 못했습니다.");}
-    catch(e){toast("업데이트를 시작하지 못했습니다.");}
-  });
-  btnRestart.addEventListener("click",()=>doRestart(false));
-  btnLater.addEventListener("click",()=>{dismissed=true;stopAuto();bar.classList.remove("on");});
+  if(btnRelease)btnRelease.addEventListener("click",openRelease);
+  if(btnLater)btnLater.addEventListener("click",()=>{dismissed=true;if(bar)bar.classList.remove("on");});
   $("btnQuit").addEventListener("click",async()=>{
     if(!confirm("LiveCG Studio를 종료할까요?\n작업 중인 내용은 저장해 두세요."))return;
     try{await api("/api/shutdown",true);}catch(e){}
@@ -9872,7 +10106,7 @@ function workListFileName(kind){
 }
 function saveWorkListFile(kind){
   const list=workListOf(kind);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.12",
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.13",
     savedAt:new Date().toISOString(),scenes:deepCloneV168(list)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),workListFileName(kind));
   toast("💾 "+kindLabelV168(kind)+" 제작 목록 "+list.length+"장을 저장했습니다 — 방송송출 탭 [📂 목록 불러오기]로도 그대로 불러올 수 있습니다");
@@ -10625,15 +10859,21 @@ async function clearAllOutput(){
   try{d=await clearReq;pushed=!!d;}catch(e){}
   return {ok:true,pushed,clock:false,weather:false,scroll:"idle",pgm:null,autoOff:true};
 }
-/* Alt+Esc · Ctrl+Shift+X = 전체 비우기 (Shift+Esc는 Edge/Chrome 작업 관리자 단축키라 구형 별칭만 유지) */
+/* Alt+Esc · Ctrl+Shift+X = 전체 비우기 (방송송출) / 로고 화면 비우기 (로고송출)
+   (Shift+Esc는 Edge/Chrome 작업 관리자 단축키라 구형 별칭만 유지) */
 window.addEventListener("keydown",e=>{
   if(e.isComposing)return;
   const isAltEsc=e.altKey&&!e.shiftKey&&!e.ctrlKey&&(e.key==="Escape"||e.key==="Esc"||e.code==="Escape");
   const isCtrlShiftX=(e.ctrlKey||e.metaKey)&&e.shiftKey&&!e.altKey&&((e.key||"").toLowerCase()==="x");
   if(!isAltEsc&&!isCtrlShiftX)return;
-  if(!$("page-broadcast")||!$("page-broadcast").classList.contains("on"))return;
+  const bEl=$("page-broadcast"),lEl=$("page-logo");
+  const bOn=!!(bEl&&bEl.classList.contains("on"));
+  const lOn=!!(lEl&&lEl.classList.contains("on"));
+  if(!bOn&&!lOn)return;
   e.preventDefault();e.stopImmediatePropagation();
-  if(!e.repeat&&typeof clearAllOutput==="function")clearAllOutput();
+  if(e.repeat)return;
+  if(bOn&&typeof clearAllOutput==="function")clearAllOutput();
+  else if(lOn&&typeof logoClearPgm==="function")logoClearPgm();
 },true);
 
 /* ---------- B5: 설정 템플릿 변환 · 폰트 · 바로가기 자동 유지 ---------- */

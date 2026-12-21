@@ -152,8 +152,7 @@ canvas.darkbg{background:#222}
 #updateBar .umsg{font-size:15px;color:#5b4a2f;margin-top:4px;line-height:1.5}
 #updateBar .ubtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 #updateBar button,#updateBar a{font:inherit;font-size:16px;font-weight:800;padding:11px 22px;border:0;border-radius:11px;cursor:pointer;text-decoration:none}
-#btnUpdateApply{background:#d97706;color:#fff}
-#btnUpdateRestart{background:#12805c;color:#fff;display:none}
+#btnUpdateRelease{background:#d97706;color:#fff}
 #btnUpdateLater{background:#e2e8f0;color:#33415e}
 #updateBar button:disabled{background:#cbd5e1;color:#64748b;cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -1260,11 +1259,8 @@ canvas.view,.stage canvas{background:#000!important;border-radius:8px}
 #page-settings .panel{background:#fbfcfe}
 #page-settings .panel h3{color:var(--ink)}
 
-/* ---- 업데이트 바 로그 ---- */
-#updateBar .ulog{margin:8px 0 0;padding:8px 10px;max-height:120px;overflow:auto;background:rgba(0,0,0,.22);border-radius:8px;
-  font:12px/1.45 ui-monospace,Consolas,"Malgun Gothic",monospace;color:#d9c8a4;white-space:pre-wrap}
-body.bcast-mode #updateBar .ulog{color:#e8d9b8;background:#1a150a}
-#updateBar .ulog:empty{display:none}
+/* ---- 업데이트 바 ---- */
+#updateBar button:disabled{background:#cbd5e1;color:#64748b;cursor:not-allowed}
 
 /* =====================================================================
    1) 방송송출 (tournado → v1.6.4 깔끔한 2단)
@@ -1740,6 +1736,7 @@ body.bcast-mode main{background:#1e232a;border-color:#39434f;color:#e8eef5}
 body.bcast-mode #updateBar{background:#2b2416;border-color:#d97706}
 body.bcast-mode #updateBar .utitle{color:#ffd479}
 body.bcast-mode #updateBar .umsg{color:#e6d7b8}
+body.bcast-mode #btnUpdateRelease{background:#d97706;color:#fff}
 body.bcast-mode #btnUpdateLater{background:#2a3440;color:#cfe2fa}
 
 /* ---- 공통 패널·바·작업창 (방송송출 제외 모든 탭) ---- */
@@ -2347,6 +2344,29 @@ body[data-monitor="uhd"] .logo-bottom-grid{gap:16px}
    ========================================================================= */
 #logoLayout{--playlistw:460px;--bcast-bottomh:372px;--tbarh:52px}
 #logoLayout .tb-brand .tb-sub{font-size:9.5px;font-weight:800;color:#7f8ea3;letter-spacing:0}
+/* v1.6.13: 상단 LOGO 송출 ON / OFF — 멀리서도 한눈에 들어오는 큰 고대비 전원 버튼 + 붉은 ON AIR 탈리 */
+#logoLayout .logo-power-group{gap:5px!important;align-items:center;padding-left:8px!important}
+#logoLayout .logo-power-group .logo-out-on,#logoLayout .logo-power-group .logo-out-off{height:40px!important;font-size:15.5px!important;font-weight:900!important;letter-spacing:.01em;padding:0 16px!important;border-width:2px!important;border-radius:9px!important;line-height:1!important;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+#logoLayout .logo-power-group .logo-out-on{background:linear-gradient(180deg,#1f9a5c 0%,#116b3d 100%)!important;border-color:#4be394!important;color:#fff!important;text-shadow:0 1px 1px rgba(0,0,0,.45)}
+#logoLayout .logo-power-group .logo-out-on:hover{background:linear-gradient(180deg,#25b06a 0%,#147c47 100%)!important}
+#logoLayout .logo-power-group .logo-out-off{background:linear-gradient(180deg,#7d2222 0%,#4d1212 100%)!important;border-color:#ff6b6b!important;color:#ffe1e1!important;text-shadow:0 1px 1px rgba(0,0,0,.45)}
+#logoLayout .logo-power-group .logo-out-off:hover{background:linear-gradient(180deg,#922828 0%,#5c1616 100%)!important}
+#logoLayout .logo-power-group .logo-out-on:disabled,#logoLayout .logo-power-group .logo-out-off:disabled{opacity:1!important;cursor:default;filter:none!important}
+#logoLayout .logo-power-group.onair .logo-out-on{background:linear-gradient(180deg,#ff453a 0%,#b3140c 100%)!important;border-color:#ffb4ad!important;color:#fff!important;box-shadow:0 0 0 3px rgba(255,69,58,.35),0 0 20px rgba(255,59,48,.85)!important}
+#logoLayout .logo-power-group.onair .logo-out-off{background:linear-gradient(180deg,#b21f1f 0%,#750f0f 100%)!important;border-color:#ffe0e0!important;color:#fff!important}
+#logoLayout .logo-power-group:not(.onair) .logo-out-on{box-shadow:0 0 0 2px rgba(75,227,148,.25),0 0 12px rgba(46,200,120,.35)!important}
+.logo-tally{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:900;letter-spacing:.03em;padding:5px 10px;border-radius:99px;background:#232b35;border:1.5px solid #46515f;color:#8b99ab;white-space:nowrap;line-height:1}
+.logo-tally .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#4a5563}
+.logo-tally b{font-weight:900}
+.logo-tally.onair{background:#c91e14;border-color:#ff9a92;color:#fff;box-shadow:0 0 14px rgba(255,59,48,.8)}
+.logo-tally.onair .dot{background:#fff;box-shadow:0 0 9px #fff;animation:airblink 1.1s steps(2,end) infinite}
+#btnRemoteLogoOutStart.onair{background:linear-gradient(180deg,#ff453a 0%,#b3140c 100%)!important;border-color:#ffb4ad!important;color:#fff!important;box-shadow:0 0 12px rgba(255,59,48,.7)!important}
+#btnRemoteLogoOutStart:not(.onair){border-color:#4be394!important;background:linear-gradient(180deg,#1f9a5c 0%,#116b3d 100%)!important;color:#fff!important}
+#btnRemoteLogoOutStop:disabled{opacity:.55}
+body[data-monitor="qhd"] #logoLayout .logo-power-group .logo-out-on,body[data-monitor="qhd"] #logoLayout .logo-power-group .logo-out-off{height:46px!important;font-size:18px!important;padding:0 20px!important}
+body[data-monitor="uhd"] #logoLayout .logo-power-group .logo-out-on,body[data-monitor="uhd"] #logoLayout .logo-power-group .logo-out-off{height:60px!important;font-size:24px!important;padding:0 28px!important}
+body[data-monitor="qhd"] .logo-tally{font-size:14px;padding:7px 12px}
+body[data-monitor="uhd"] .logo-tally{font-size:19px;padding:10px 16px}
 #logoLayout .logo-take-group{display:flex;gap:4px}
 #logoLayout .t-center .monitor.pvw canvas.view{cursor:grab;touch-action:none}
 #logoLayout .t-center .monitor.pgm canvas.view{cursor:default}
@@ -2411,17 +2431,14 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
 <body class="bcast-mode">
 <header>
   <div class="logo">Live<b>CG</b> Studio</div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.12</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.13</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
-  <div class="utitle" id="updateTitle">새 버전이 나왔어요</div>
+  <div class="utitle" id="updateTitle">새 버전이 출시되었습니다</div>
   <div class="umsg" id="updateMsg"></div>
-  <div class="progress" id="updateProg"><i></i></div>
-  <pre class="ulog" id="updateLog" aria-live="polite"></pre>
   <div class="ubtns">
-    <button id="btnUpdateApply">⬇ 지금 업데이트</button>
-    <button id="btnUpdateRestart">↻ 지금 재시작해서 교체</button>
-    <button id="btnUpdateLater">나중에</button>
+    <button id="btnUpdateRelease" type="button" title="GitHub 릴리즈 페이지(다운로드 창)를 새 창으로 엽니다">⬇ 릴리즈 페이지(다운로드) 열기</button>
+    <button id="btnUpdateLater" type="button">닫기</button>
   </div>
 </div>
 <nav id="tabs">
@@ -2994,9 +3011,10 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
       <button class="tbtn layer" id="btnLogoToolClock" type="button" aria-pressed="false" title="선택한 UBC 로고 2줄째에 실시간 시계 21(월) | 07:02 표시"><kbd>🕒</kbd> 시계 <span class="airchip">ON</span></button>
       <button class="tbtn layer" id="btnLogoToolLive" type="button" aria-pressed="false" title="선택한 UBC 로고 2줄째 시계 오른쪽에 LIVE 글자 표시"><kbd>LIVE</kbd> LIVE <span class="airchip">ON</span></button>
     </div>
-    <div class="tb-group tb-out">
-      <button class="tbtn start" id="btnLogoOutStart" type="button" title="로고 전용 DeckLink Fill/Key 송출 시작">📡 로고 송출 켜기</button>
-      <button class="tbtn stop" id="btnLogoOutStop" type="button" title="로고 전용 DeckLink 송출 중지">■ 로고 송출 끄기</button>
+    <div class="tb-group tb-out logo-power-group" id="logoPowerGroup">
+      <button class="tbtn start logo-out-on" id="btnLogoOutStart" type="button" aria-pressed="false" title="로고 전용 DeckLink Fill/Key 송출 시작 + 체크된 로고 플레이리스트 자동 송출">LOGO 송출 ON</button>
+      <button class="tbtn stop logo-out-off" id="btnLogoOutStop" type="button" aria-pressed="true" title="로고 전용 DeckLink 송출 중지 + 플레이리스트 정지">LOGO 송출 OFF</button>
+      <span class="logo-tally" id="logoAirTally" title="로고송출 ON AIR 상태"><i class="dot"></i><b>OFF</b></span>
       <span class="dlpill" id="logoOutPill" title="로고 전용 DeckLink Fill/Key 출력 상태">로고 DeckLink <b>OFF</b></span>
     </div>
     <div class="tb-keys" id="logoKeys">↑↓ 선택 · <kbd>Enter</kbd> 스탠바이 · <kbd>Space</kbd> TAKE · PVW 끌어 이동</div>
@@ -3542,8 +3560,8 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
               <span class="hint" id="logoRemoteStatus">별도 DeckLink Fill/Key</span>
             </div>
             <div class="row lay-row logo-remote-out-row">
-              <button type="button" class="act" id="btnRemoteLogoOutStart" title="로고 전용 DeckLink Fill/Key로 별도 송출을 켭니다">▶ 로고송출 ON</button>
-              <button type="button" class="act ghost" id="btnRemoteLogoOutStop" title="로고 전용 송출을 끕니다">■ 로고송출 OFF</button>
+              <button type="button" class="act logo-out-on" id="btnRemoteLogoOutStart" aria-pressed="false" title="로고 전용 DeckLink Fill/Key로 별도 송출을 켜고 체크된 로고 플레이리스트를 자동 송출합니다">LOGO 송출 ON</button>
+              <button type="button" class="act ghost logo-out-off" id="btnRemoteLogoOutStop" aria-pressed="true" title="로고 전용 송출과 플레이리스트를 끕니다">LOGO 송출 OFF</button>
               <button type="button" class="act ghost" id="btnRemoteOpenLogo" title="🏷️ 로고송출 탭으로 이동 (로고 파일·플레이리스트·장치 설정)">🏷️ 로고송출 탭</button>
             </div>
             <div class="row lay-row logo-remote-step-row">
@@ -3697,7 +3715,7 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
         <label class="chk"><input type="checkbox" id="autoShortcutKeepChk"> 실행 시 바탕화면 바로가기 자동 유지 <span style="font-size:11px;color:var(--muted)">(최초 1회 생성 후에는 바탕화면에서 지워도 다시 만들지 않습니다)</span></label>
         <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 LiveCG Studio 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.6.12</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.6.13</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>
@@ -4352,7 +4370,44 @@ function weatherLayoutPlan(o){
   }
   return {layout,w,h,size,rows};
 }
-/* v1.6.12: UBC 방송 로고 — 투명 배경 · 굵은 흰/밝은 회색 산세리프 · 세로 구분선(|) · 2줄째 실시간 시계 21(월) | 07:02 · LIVE */
+/* v1.6.13: UBC 방송 로고 — 투명 배경 · 실제 UBC·SBS 방송 워드마크(굵고 둥근 벡터 패스) · 얇은 흰색 세로 구분선(|) · 2줄째 실시간 시계 21(월) | 07:02 · 우측 LIVE · 우상단 정렬 */
+var UBC_WORDMARK_GLYPHS={
+  U:{w:82.63,paths:[[[82.6,0.0],[59.9,0.6],[59.9,65.9],[58.1,71.3],[52.1,77.8],[43.1,80.8],[35.9,80.2],[30.5,77.8],[26.4,74.2],[22.8,67.7],[22.2,0.6],[0.0,0.6],[0.0,70.1],[1.8,77.2],[4.8,83.2],[10.8,90.4],[16.8,94.6],[25.1,98.2],[33.5,100.0],[49.1,100.0],[60.5,97.0],[66.5,94.0],[76.0,85.6],[80.8,76.7],[82.6,68.3]]]},
+  B:{w:79.27,paths:[[[0.0,0.0],[0.0,100.0],[50.0,100.0],[57.3,98.8],[68.3,93.9],[73.2,89.6],[78.0,81.1],[79.3,75.6],[78.7,65.2],[75.6,58.5],[70.7,53.0],[64.0,49.4],[57.3,48.2],[56.7,47.0],[67.1,42.1],[72.0,37.2],[74.4,32.3],[75.6,25.6],[75.0,19.5],[73.2,14.0],[70.7,10.4],[67.1,6.7],[61.0,3.0],[49.4,0.0]],
+    [[22.6,57.3],[23.8,56.1],[42.7,56.1],[49.4,58.5],[53.7,62.8],[54.9,65.8],[55.5,70.1],[54.3,75.0],[51.2,78.7],[46.3,81.1],[23.8,81.7],[22.6,80.5]],
+    [[22.6,18.9],[23.8,17.7],[39.0,17.7],[43.3,18.3],[47.0,20.1],[50.6,23.8],[51.8,26.8],[51.2,34.1],[47.0,39.0],[43.3,40.9],[23.8,41.5],[22.6,40.2]]]},
+  C:{w:88.76,paths:[[[39.6,0.0],[30.8,1.8],[22.5,5.3],[13.0,12.4],[8.3,18.3],[3.0,29.0],[0.6,37.9],[0.0,57.4],[1.8,66.9],[4.7,75.2],[10.1,84.0],[16.6,90.5],[20.7,93.5],[31.9,98.2],[42.0,100.0],[49.7,100.0],[57.4,98.8],[66.3,95.9],[76.9,88.8],[84.0,79.9],[87.6,71.6],[88.8,65.1],[66.3,65.1],[65.7,68.0],[62.1,74.0],[58.0,77.5],[52.7,79.9],[43.2,80.5],[34.3,77.5],[27.2,70.4],[23.1,59.2],[22.5,45.0],[24.3,36.1],[27.2,29.6],[32.5,23.7],[36.1,21.3],[41.4,19.5],[50.9,19.5],[57.4,21.9],[62.7,26.6],[65.1,30.8],[66.3,35.5],[88.8,35.5],[84.6,20.7],[79.9,13.6],[73.4,7.7],[66.3,3.5],[59.2,1.2],[52.7,0.0]]]},
+  S:{w:64.12,paths:[[[12.1,0.9],[3.2,8.2],[0.6,13.8],[0.0,25.0],[1.2,29.7],[10.6,41.5],[33.5,63.2],[34.1,73.5],[32.4,75.6],[1.5,76.5],[0.0,82.1],[0.3,98.8],[7.7,100.0],[43.2,99.4],[56.2,92.3],[62.9,80.6],[64.1,73.8],[63.2,64.1],[56.5,51.8],[27.9,24.7],[26.8,22.1],[27.1,15.3],[28.5,12.7],[34.7,11.2],[57.9,11.2],[59.1,1.8],[57.6,0.0]]]}
+};
+var UBC_WORDMARK_GAP=11;          /* 글자 사이 간격 (캡높이 100 기준) */
+var UBC_WORDMARK_BAR_W=4.2;      /* 1줄 구분선 | 두께 */
+var UBC_WORDMARK_BAR_GAP=29;     /* 1줄 구분선 | 좌우 간격 */
+var UBC_WORDMARK_BAR_H=110;      /* 1줄 구분선 | 높이 (글자보다 살짝 길게) */
+var UBC_CLOCK_SX=0.80;           /* 2줄 시계 글자 가로 폭(글꼴 대비) — 실제 방송 시계처럼 정갈하게 */
+var UBC_CLOCK_GAP_K=0.34, UBC_CLOCK_BAR_K=0.045, UBC_CLOCK_LIVE_GAP_K=0.50, UBC_CLOCK_BAR_H_K=0.80;
+function ubcWordmarkUnits(text){
+  let u=0,n=0;
+  for(const ch of String(text||"")){
+    const gl=UBC_WORDMARK_GLYPHS[ch];if(!gl)continue;
+    if(n++)u+=UBC_WORDMARK_GAP;
+    u+=gl.w;
+  }
+  return u;
+}
+function ubcWordmarkWidth(text,capH){
+  return ubcWordmarkUnits(text)*(Math.max(1,+capH||100)/100);
+}
+/* 글자 외곽선 폴리곤(절대좌표) — B의 두 구멍은 evenodd 채우기로 뚫는다 */
+function ubcWordmarkPaths(text,left,top,capH){
+  const s=Math.max(1,+capH||100)/100, gap=UBC_WORDMARK_GAP*s;
+  const out=[];let x=+left||0;
+  for(const ch of String(text||"")){
+    const gl=UBC_WORDMARK_GLYPHS[ch];if(!gl)continue;
+    for(const poly of gl.paths)out.push(poly.map(p=>[x+p[0]*s,(+top||0)+p[1]*s]));
+    x+=gl.w*s+gap;
+  }
+  return out;
+}
 function ubcClockTexts(now){
   const d=new Date(now==null?Date.now():now);
   const wd=["일","월","화","수","목","금","토"][d.getDay()];
@@ -4365,27 +4420,31 @@ function ubcClockLineLayout(o){
   const live=!!o.live;
   const clk=ubcClockTexts(o.now);
   const measure=typeof o.measure==="function"?o.measure:((t,wt,fs)=>String(t).length*fs*(wt>=900?0.64:0.60));
+  const sx=Math.max(0.5,Math.min(1,+o.sx||1));
   const maxW=Math.max(10,+o.maxW||(w*0.94));
-  const gapK=0.16, barK=0.055, liveGapK=0.55;
+  const gapK=UBC_CLOCK_GAP_K, barK=UBC_CLOCK_BAR_K, liveGapK=UBC_CLOCK_LIVE_GAP_K, barHK=UBC_CLOCK_BAR_H_K;
   let fs=Math.max(7,+(o.fs)||(h*0.90));
   const calc=(f)=>{
-    const wD=measure(clk.dayText,800,f), wT=measure(clk.timeText,800,f), wL=live?measure("LIVE",900,f):0;
+    const wD=measure(clk.dayText,800,f)*sx, wT=measure(clk.timeText,800,f)*sx, wL=live?measure("LIVE",900,f)*sx:0;
     const bar=Math.max(1.5,f*barK), g=f*gapK;
     return {wD,wT,wL,bar,g,total:wD+g+bar+g+wT+(live?f*liveGapK+wL:0)};
   };
   let m=calc(fs);
   if(m.total>maxW&&m.total>0){fs=Math.max(7,fs*maxW/m.total);m=calc(fs);}
-  const cx=w/2, y=+(o.y)||h/2, start=cx-m.total/2;
+  const align=o.align==="right"?"right":"center";
+  const right=+o.right>0?+o.right:w;
+  const start=align==="right"?(right-m.total):((w-m.total)/2);
+  const y=+(o.y)||h/2;
   const rows=[],bars=[];
-  rows.push({role:"date",text:clk.dayText,x:start+m.wD/2,y,fontSize:fs,weight:800,align:"center",alpha:1,maxW:m.wD+1});
-  let x=start+m.wD+m.g;
-  const barH=fs*0.74;
+  const addRow=(role,text,xC,weight,maxWRow)=>{rows.push({role,text,x:xC,y,fontSize:fs,weight,align:"center",alpha:1,sx,maxW:maxWRow+1});};
+  let x=start;
+  addRow("date",clk.dayText,x+m.wD/2,800,m.wD);x+=m.wD+m.g;
+  const barH=fs*barHK;
   bars.push({role:"sep",x,y:y-barH/2,w:m.bar,h:barH});
   x+=m.bar+m.g;
-  rows.push({role:"time",text:clk.timeText,x:x+m.wT/2,y,fontSize:fs,weight:800,align:"center",alpha:1,maxW:m.wT+1});
-  x+=m.wT;
-  if(live){x+=fs*liveGapK; rows.push({role:"live",text:"LIVE",x:x+m.wL/2,y,fontSize:fs,weight:900,align:"center",alpha:1,maxW:m.wL+1});}
-  return {w,h,fs,rows,bars,text:clk.dayText+" | "+clk.timeText+(live?" LIVE":"")};
+  addRow("time",clk.timeText,x+m.wT/2,800,m.wT);x+=m.wT;
+  if(live){x+=fs*liveGapK;addRow("live","LIVE",x+m.wL/2,900,m.wL);x+=m.wL;}
+  return {w,h,fs,sx,rows,bars,width:m.total,height:fs*0.72,text:clk.dayText+" | "+clk.timeText+(live?" LIVE":"")};
 }
 function ubcLogoPlan(o){
   o=o||{};
@@ -4393,41 +4452,55 @@ function ubcLogoPlan(o){
   const topMode=o.topMode==="ubcsbs"?"ubcsbs":"ubc";
   const clock=!!o.clock, live=!!o.live&&clock;
   const measure=typeof o.measure==="function"?o.measure:((t,wt,fs)=>String(t).length*fs*(wt>=900?0.68:0.60));
-  const maxW=w*0.94, cx=w/2;
-  const gapK=0.16, barK=0.055;
+  const padX=Math.max(4,Math.round(w*0.02));
+  const maxW=Math.max(20,w-padX*2);
+  const R=w-padX;                       /* v1.6.13: 오른쪽 정렬 기준선 — 우상단 배치 시 슬롯 오른쪽에 딱 붙는다 */
   const words=topMode==="ubcsbs"?["UBC","SBS"]:["UBC"];
-  const topWidth=(fs)=>words.reduce((s,t,i)=>s+measure(t,900,fs)+(i>0?(2*gapK+barK)*fs:0),0);
-  let fs1=clock?h*0.66:h*1.12;
-  let fs2=clock?fs1*0.56:0;
-  let gap=clock?fs1*0.28:0;
-  const ink1=()=>fs1*0.72, ink2=()=>fs2*0.72;
-  const tw=topWidth(fs1);
-  if(tw>maxW&&tw>0){fs1=Math.max(8,fs1*maxW/tw);if(clock){fs2=fs1*0.56;gap=fs1*0.28;}}
-  const total=ink1()+(clock?gap+ink2():0);
-  const topY=Math.max(0,(h-total)/2);
-  const y1=topY+ink1()/2;
+  const unitsTop=topMode==="ubcsbs"
+    ?(ubcWordmarkUnits("UBC")+UBC_WORDMARK_BAR_GAP+UBC_WORDMARK_BAR_W+UBC_WORDMARK_BAR_GAP+ubcWordmarkUnits("SBS"))
+    :ubcWordmarkUnits("UBC");
+  const sx=UBC_CLOCK_SX;
+  const clockFsOf=cap=>cap/0.72*0.56;
+  const clockWAt=cap=>{
+    if(!clock)return 0;
+    const f=clockFsOf(cap);
+    return ubcClockLineLayout({w,h:f*0.72,fs:f,now:o.now,live,measure,maxW:1e9,sx,align:"right",right:1e6}).width;
+  };
+  const capByW=maxW/Math.max(unitsTop/100,clockWAt(100)/100);
+  const capByH=clock?(h*0.985/1.9489):(h*0.94);
+  const cap1=Math.max(8,Math.min(capByW,capByH));
+  const fs1=cap1/0.72;
+  const cap2=clock?cap1*0.56:0;
+  const fs2=clock?clockFsOf(cap1):0;
+  const gap=clock?cap1*0.3889:0;
+  const totalH=cap1+(clock?gap+cap2:0);
+  const topY=Math.max(0,(h-totalH)/2);
+  const y1=topY+cap1/2;
+  const topW=unitsTop*cap1/100;
+  const topLeft=R-topW;
   const rows=[],bars=[];
   if(words.length===2){
-    const wA=measure("UBC",900,fs1), wB=measure("SBS",900,fs1), g=fs1*gapK, bw=Math.max(2,fs1*barK);
-    const t1=wA+g+bw+g+wB; let x=cx-t1/2;
-    rows.push({role:"top",text:"UBC",x:x+wA/2,y:y1,fontSize:fs1,weight:900,align:"center",alpha:1,maxW:wA+1});
-    x+=wA+g;
-    const barH=fs1*0.70; bars.push({role:"sep",x,y:y1-barH/2,w:bw,h:barH});
+    const wU=ubcWordmarkWidth("UBC",cap1), wS=ubcWordmarkWidth("SBS",cap1);
+    const g=UBC_WORDMARK_BAR_GAP*cap1/100, bw=UBC_WORDMARK_BAR_W*cap1/100;
+    let x=topLeft;
+    rows.push({role:"top",text:"UBC",x:x+wU/2,y:y1,fontSize:fs1,weight:900,align:"center",alpha:1,wordmark:true,left:x,capH:cap1,maxW:wU+1});
+    x+=wU+g;
+    const barH=UBC_WORDMARK_BAR_H*cap1/100;
+    bars.push({role:"sep",x,y:y1-barH/2,w:bw,h:barH});
     x+=bw+g;
-    rows.push({role:"top",text:"SBS",x:x+wB/2,y:y1,fontSize:fs1,weight:900,align:"center",alpha:1,maxW:wB+1});
+    rows.push({role:"top",text:"SBS",x:x+wS/2,y:y1,fontSize:fs1,weight:900,align:"center",alpha:1,wordmark:true,left:x,capH:cap1,maxW:wS+1});
   }else{
-    rows.push({role:"top",text:"UBC",x:cx,y:y1,fontSize:fs1,weight:900,align:"center",alpha:1,maxW:maxW});
+    rows.push({role:"top",text:"UBC",x:topLeft+topW/2,y:y1,fontSize:fs1,weight:900,align:"center",alpha:1,wordmark:true,left:topLeft,capH:cap1,maxW:topW+1});
   }
   if(clock){
-    const off=topY+ink1()+gap;
-    const cl=ubcClockLineLayout({w,h:ink2(),fs:fs2,now:o.now,live,measure,maxW});
-    fs2=cl.fs;
+    const off=topY+cap1+gap;
+    const cl=ubcClockLineLayout({w,h:cap2,fs:fs2,now:o.now,live,measure,maxW,sx,align:"right",right:R,y:cap2/2});
     for(const r of cl.rows)rows.push(Object.assign({},r,{y:r.y+off}));
     for(const b of cl.bars)bars.push(Object.assign({},b,{y:b.y+off}));
   }
   const ck=clock?ubcClockTexts(o.now):null;
   const text=words.join(" | ")+(ck?"  "+ck.dayText+" | "+ck.timeText+(live?" LIVE":""):"");
-  return {w,h,topMode,clock,live,fs1,fs2,rows,bars,text};
+  return {w,h,topMode,clock,live,fs1,fs2,cap1,cap2,padX,right:R,topLeft,topW,rows,bars,text};
 }
 
 var THUMB_RATIOS=[
