@@ -3057,6 +3057,9 @@ class Handler(SimpleHTTPRequestHandler):
         except OSError:
             self.send_error(404)
             return
+        # v1.6.18: index.html 의 ?v=__APP_VERSION__ 플레이스홀더를 항상 실행 중 VERSION 으로 치환한다
+        # (버전을 올릴 때 스크립트 쿼리를 수동으로 고치다 빠뜨리는 일을 막는다).
+        html = html.replace("__APP_VERSION__", VERSION)
         inject = '<script>window.__LIVECG_TOKEN__=' + json.dumps(SESSION_TOKEN) + ';</script>'
         if "<!--LIVECG_TOKEN-->" in html:
             html = html.replace("<!--LIVECG_TOKEN-->", inject, 1)

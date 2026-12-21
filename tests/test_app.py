@@ -6564,7 +6564,7 @@ class TestV168StaticAndServer(unittest.TestCase):
                       'id="cutLibCat"', 'id="cutLibGrid"', 'id="setTemplateConvert"', '📦 템플릿 변환 · 폰트 다운로드',
                       'id="settingsTplTarget"', 'id="settingsTplGo"', 'id="settingsTplFile"',
                       'id="autoShortcutKeepChk"', 'id="nElRotate"', 'id="fElRotate"', '바 길이', '바 높이', '회전(각도 °)',
-                      '<script src="stickers.js?v=1.6.17"></script>', '<!--LIVECG_TOKEN-->']:
+                      '<script src="stickers.js?v=__APP_VERSION__"></script>', '<!--LIVECG_TOKEN-->']:
             self.assertIn(token, html, token)
         # 제작 탭 중복 템플릿 변환 버튼 제거
         self.assertNotIn('btnTplConvert', html)
@@ -10060,8 +10060,9 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
         self.assertIn('id="settingsVersion">현재 v1.6.17', html)
         self.assertEqual(js.count('version:"1.6.17"'), 2)
         self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.17"', js)
-        self.assertIn('<script src="stickers.js?v=1.6.17"></script>', html)
-        self.assertIn('<script src="app.js?v=1.6.17"></script>', html)
+        # v1.6.18: index.html 은 ?v= 플레이스홀더를 쓰고 서버가 VERSION 으로 치환한다
+        self.assertIn('<script src="stickers.js?v=__APP_VERSION__"></script>', html)
+        self.assertIn('<script src="app.js?v=__APP_VERSION__"></script>', html)
         for tok in ['NO_CACHE_HEADER = "no-store, no-cache, must-revalidate, max-age=0"',
                     'super().send_header("Cache-Control", NO_CACHE_HEADER)',
                     'super().send_header("Pragma", "no-cache")', 'super().send_header("Expires", "0")',
@@ -10682,3 +10683,38 @@ class TestV1618LogoOffRobustness(unittest.TestCase):
             self.assertFalse(r["onAir"]); self.assertFalse(r["sending"]); self.assertFalse(r["toggling"])
             self.assertEqual(r["btn"], "LOGO 송출 OFF")
             self.assertEqual(errs, [])
+
+    def test_v1618_index_version_placeholder_matches_server_version(self):
+        """index.html 의 ?v= 는 플레이스홀더이고, 서버가 VERSION 으로 치환해 내보내 항상 일치한다."""
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<script src="stickers.js?v=__APP_VERSION__"></script>', html)
+        self.assertIn('<script src="app.js?v=__APP_VERSION__"></script>', html)
+        self.assertNotIn('?v=1.6.17', html)
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        self.assertIn('__APP_VERSION__', src)
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        orig = server.VERSION
+        try:
+            def scripts(path):
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}") as r:
+                    body = r.read().decode("utf-8")
+                self.assertNotIn("__APP_VERSION__", body)
+                out = {}
+                for name in ("stickers.js", "app.js"):
+                    m = re.search(r'<script src="' + re.escape(name) + r'\?v=([^"]+)"></script>', body)
+                    self.assertIsNotNone(m, name)
+                    out[name] = m.group(1)
+                return out
+            for path in ("/", "/index.html"):
+                q = scripts(path)
+                self.assertEqual(q, {"stickers.js": server.VERSION, "app.js": server.VERSION}, path)
+            # VERSION 을 바꿔도 응답 쿼리가 항상 따라간다 (수동 관리 빠짐 방지)
+            server.VERSION = "9.9.9"
+            q = scripts("/")
+            self.assertEqual(q, {"stickers.js": "9.9.9", "app.js": "9.9.9"})
+        finally:
+            server.VERSION = orig
+            srv.shutdown()
+            srv.server_close()
