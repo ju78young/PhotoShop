@@ -3133,21 +3133,29 @@ function logoStyleSave(){saveStore("photoshop-logo-style",state.logoStyle||{});}
    겹침 표시(logoOverlap)는 명시적으로 켤 때만 사용한다. */
 state.logoPgmId=null;
 state.logoOverlap=loadStore("photoshop-logo-overlap",false)===true;
-state.logoOut={running:false,onAir:false,busy:false,toggling:false,sending:false,dirty:true,lastError:"",fill:"",key:"",format:"1080i59.94",nextAt:0,fadeUntil:0,forceAir:false,busyAt:0,togglingAt:0};
+state.logoOut={running:false,onAir:false,busy:false,toggling:false,sending:false,dirty:true,lastError:"",fill:"",key:"",format:"1080i59.94",nextAt:0,fadeUntil:0,forceAir:false,busyAt:0,togglingAt:0,lockSeq:0,busyToken:0,togglingToken:0};
 /* v1.6.16: PGM 미리보기 페이드(로고 송출 OFF·개별 페이드 전환) 상태와 RAF 핸들 */
 state.logoPgmFade=null;state.logoPgmFadeRaf=0;
 /* v1.6.17: busy/toggling 잠금 방어 — 네트워크 요청이 응답 없이 멈춰 잠금이 굳어도
    잠금은 LOGO_LOCK_STALE_MS(8초)가 지나면 저절로 풀리고, LOGO 송출 OFF 는 잠금과 무관하게 우선 처리된다. */
 const LOGO_LOCK_STALE_MS=8000;
 function logoOutBusyFresh(){
-  if(state.logoOut.busy&&Date.now()-(+state.logoOut.busyAt||0)>LOGO_LOCK_STALE_MS)state.logoOut.busy=false;
+  if(state.logoOut.busy&&Date.now()-(+state.logoOut.busyAt||0)>LOGO_LOCK_STALE_MS){state.logoOut.busy=false;state.logoOut.busyToken=0;}
   return !!state.logoOut.busy;
 }
 function logoOutTogglingFresh(){
-  if(state.logoOut.toggling&&Date.now()-(+state.logoOut.togglingAt||0)>LOGO_LOCK_STALE_MS)state.logoOut.toggling=false;
+  if(state.logoOut.toggling&&Date.now()-(+state.logoOut.togglingAt||0)>LOGO_LOCK_STALE_MS){state.logoOut.toggling=false;state.logoOut.togglingToken=0;}
   return !!state.logoOut.toggling;
 }
 function logoOutLocked(){return logoOutBusyFresh()||logoOutTogglingFresh();}
+/* v1.6.18: 잠금 소유권 토큰 — 잠금을 잡을 때마다 증가하는 번호를 저장하고,
+   finally 에서는 "내 토큰일 때만" 해제한다. 스테일 해제 뒤 새 작업이 잡은 잠금을
+   먼저 멈춰 있던 요청의 finally 가 나중에 풀어버리는 충돌을 막는다. */
+function logoOutNextLockToken(){state.logoOut.lockSeq=(+state.logoOut.lockSeq||0)+1;return state.logoOut.lockSeq;}
+function logoOutMarkBusy(){state.logoOut.busy=true;state.logoOut.busyAt=Date.now();state.logoOut.busyToken=logoOutNextLockToken();return state.logoOut.busyToken;}
+function logoOutReleaseBusy(token){if(token==null||state.logoOut.busyToken===token)state.logoOut.busy=false;}
+function logoOutMarkToggling(){state.logoOut.toggling=true;state.logoOut.togglingAt=Date.now();state.logoOut.togglingToken=logoOutNextLockToken();return state.logoOut.togglingToken;}
+function logoOutReleaseToggling(token){if(token==null||state.logoOut.togglingToken===token)state.logoOut.toggling=false;}
 function overlaySettings(){
   return {clockOn:$("ovClockOn").checked,clockPos:$("ovClockPos").value,
     weatherOn:!!($("ovWeatherOn")&&$("ovWeatherOn").checked),
@@ -7095,7 +7103,7 @@ function drawLogoOutputPreviews(now){
 async function logoOutStart(quiet,skipPush){
   if(logoOutBusyFresh())return false;
   logoOutSaveSettings();
-  state.logoOut.busy=true;state.logoOut.busyAt=Date.now();
+  const busyToken=logoOutMarkBusy();
   try{
     const st=$("logoOutStatus");if(st)st.textContent="로고송출 켜는 중…";
     const fill=($("logoOutFill")||{}).value?$("logoOutFill").value.trim():"";
@@ -7108,7 +7116,7 @@ async function logoOutStart(quiet,skipPush){
     if(d&&d.ok){state.logoOut.forceAir=false;ensureLogoMasterOn();state.logoOut.dirty=true;if(!skipPush&&state.logoOut.onAir)await logoOutPush(0);renderLogoList();}
     return !!(d&&d.ok);
   }catch(err){if(!quiet)toast("로고송출 시작 실패: "+err.message);return false;}
-  finally{state.logoOut.busy=false;}
+  finally{logoOutReleaseBusy(busyToken);}
 }
 /* v1.6.16: 덱링크 장치 실제 정지 — 하단 [🔌 덱링크 장치 끄기] 전용. LOGO 송출 OFF 와는 별개 */
 async function logoOutStop(quiet){
@@ -7162,7 +7170,7 @@ async function logoOutClearDeckWithRetry(){
 }
 async function logoOutDeckStop(){
   if(logoOutTogglingFresh())return false;
-  state.logoOut.toggling=true;state.logoOut.togglingAt=Date.now();
+  const toggleToken=logoOutMarkToggling();
   try{
     state.logoOut.onAir=false;
     state.logoPgmId=null;state.logoFade=null;state.logoPgmFade=null;
@@ -7171,20 +7179,20 @@ async function logoOutDeckStop(){
     state.logoOut.running=false;state.logoOut.forceAir=false;
     return true;
   }finally{
-    state.logoOut.toggling=false;
+    logoOutReleaseToggling(toggleToken);
     updateLogoRemoteUI();renderLogoList();
     if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
   }
 }
 async function logoOutClear(){
   if(logoOutLocked())return false;
-  state.logoOut.toggling=true;state.logoOut.togglingAt=Date.now();
+  const toggleToken=logoOutMarkToggling();
   try{
     const cleared=await logoFadeOutOnly();
     if(cleared!==false)toast("로고 화면을 페이드 아웃했습니다 (투명 · DeckLink 출력 유지)");
     return cleared!==false;
   }finally{
-    state.logoOut.toggling=false;
+    logoOutReleaseToggling(toggleToken);
     updateLogoRemoteUI();
     if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
   }
@@ -7305,7 +7313,7 @@ function logoAutoPlaylistStart(){
    DeckLink 미연결·장치 미설정 환경에서도 UI/PGM 상태는 ON AIR로 동작한다. */
 async function logoBroadcastOn(){
   if(logoOutLocked())return false;
-  state.logoOut.toggling=true;state.logoOut.togglingAt=Date.now();
+  const toggleToken=logoOutMarkToggling();
   try{
     let ok=false;
     const already=!!state.logoOut.running&&!state.logoOut.forceAir;
@@ -7334,7 +7342,7 @@ async function logoBroadcastOn(){
     if(state.logoOut.running&&!state.logoOut.forceAir){await logoOutPush(LOGO_FADE_MS);}
     return true;
   }finally{
-    state.logoOut.toggling=false;
+    logoOutReleaseToggling(toggleToken);
     updateLogoRemoteUI();
     if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
   }
@@ -7342,13 +7350,13 @@ async function logoBroadcastOn(){
 async function logoBroadcastOff(force){
   /* v1.6.17: OFF 는 잠금 중에도 우선 처리 — 네트워크가 멈춰 toggling/busy 가 굳어도 송출은 반드시 꺼진다 */
   if(!force&&logoOutLocked())return false;
-  state.logoOut.toggling=true;state.logoOut.togglingAt=Date.now();
+  const toggleToken=logoOutMarkToggling();
   try{
     const cleared=await logoFadeOutOnly();
     if(cleared!==false)toast("● LOGO 송출 OFF — 로고를 페이드 아웃했습니다 (DeckLink 출력은 유지)");
     return cleared!==false;
   }finally{
-    state.logoOut.toggling=false;
+    logoOutReleaseToggling(toggleToken);
     updateLogoRemoteUI();
     if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
   }
@@ -8551,7 +8559,7 @@ function wireLogoUI(){
   if($("logoMasterOn"))$("logoMasterOn").addEventListener("change",()=>{
     const next=!!$("logoMasterOn").checked;
     const from=logoCaptureOutputCanvas();
-    state.logoOut.toggling=true;state.logoOut.togglingAt=Date.now();
+    const masterToken=logoOutMarkToggling();
     try{
       state.logoMaster=next;saveStore("photoshop-logo-master",state.logoMaster);
       const to=logoCaptureOutputCanvas();
@@ -8559,7 +8567,7 @@ function wireLogoUI(){
       state.logoOut.fadeUntil=Date.now()+LOGO_FADE_MS;
       logoRedrawAll();renderLogoList();
       if(state.logoOut.onAir&&state.logoOut.running&&!state.logoOut.forceAir&&!state.logoOut.sending){try{logoOutPush(LOGO_FADE_MS);}catch(e){}}
-    }finally{state.logoOut.toggling=false;}
+    }finally{logoOutReleaseToggling(masterToken);}
     updateLogoRemoteUI();
     toast(next?"로고 표시 ON — 로고송출 출력에 포함됩니다":"로고 표시 OFF — 로고송출 출력에서 페이드 아웃됩니다");
   });

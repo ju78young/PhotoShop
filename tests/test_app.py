@@ -10552,3 +10552,71 @@ class TestV1618LogoOffRobustness(unittest.TestCase):
             self.assertFalse(twice["onAir"])
             self.assertIn("DeckLink 출력 정리 실패 — 화면과 실제 송출이 다를 수 있음", twice["toast"])
             self.assertEqual(errs, [])
+
+    def test_v1618_lock_tokens_stale_owner_finally_does_not_release_new_lock(self):
+        """8초 스테일 해제 뒤 새 작업이 잡은 busy/toggling 잠금을 늦게 끝난 이전 요청의 finally 가 풀지 않는다."""
+        with _pw_page(viewport=(1280, 720)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(250);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoPresets=[]; state.logoOverlap=false;
+              state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null;
+              $('logoMasterOn').checked=true; $('ovClockOn').checked=false; $('ovWeatherOn').checked=false;
+              $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              const realFetch=window.fetch.bind(window);
+              const js=(obj)=>Promise.resolve({ok:true,json:async()=>obj});
+              const okStart=()=>({ok:true,message:'시작',running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''});
+              const okClear=()=>({ok:true,message:'비움',fade:450,running:true,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});
+              let deferStart=true, deferClear=true, startDefs=[], clearDefs=[];
+              window.fetch=(u,o)=>{ const s=String(u);
+                if(s.startsWith('/api/logo-out/start')){return deferStart?new Promise(res=>startDefs.push(res)):js(okStart());}
+                if(s.startsWith('/api/logo-out/frame')){return js({ok:true,running:true,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                if(s.startsWith('/api/logo-out/clear')){return deferClear?new Promise(res=>clearDefs.push(res)):js(okClear());}
+                if(s.startsWith('/api/logo-out/stop')){return js({ok:true,running:false});}
+                if(s.startsWith('/api/logo-out/status')){return js({ok:true,running:true,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                if(s.startsWith('/api/logo-out/devices')){return js({ok:true,devices:[],note:''});}
+                return realFetch(u,o);
+              };
+              // A) busy 잠금 — logoOutStart 두 요청이 겹칠 때
+              state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false;
+              state.logoOut.toggling=false; state.logoOut.busy=false; state.logoOut.togglingAt=0; state.logoOut.busyAt=0; state.logoOut.sending=false;
+              const p1=logoOutStart(true,true); await wait(30);
+              const busyFirst=state.logoOut.busy;
+              state.logoOut.busyAt=Date.now()-9000;
+              const staleBusyFree=logoOutBusyFresh();          // 8초 지나 잠금 해제
+              const p2=logoOutStart(true,true); await wait(30);
+              const busySecond=state.logoOut.busy;
+              startDefs[0]&&startDefs[0]({ok:true,json:async()=>okStart()});
+              await p1; await wait(30);
+              const busyAfterOldFinally=state.logoOut.busy;   // 두 번째 요청이 아직 잡고 있어야 true
+              startDefs[1]&&startDefs[1]({ok:true,json:async()=>okStart()});
+              await p2; await wait(30);
+              const busyFinal=state.logoOut.busy;
+              // B) toggling 잠금 — ON(start 대기) 이 스테일로 풀린 뒤 OFF(clear 대기)가 잡은 잠금
+              state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false;
+              state.logoOut.toggling=false; state.logoOut.busy=false; state.logoOut.togglingAt=0; state.logoOut.busyAt=0; state.logoOut.sending=false; state.logoPgmFade=null;
+              startDefs=[]; clearDefs=[];
+              const pOn=logoBroadcastOn(); await wait(30);
+              const togglingFirst=state.logoOut.toggling;
+              state.logoOut.togglingAt=Date.now()-9000;
+              const staleToggleFree=logoOutTogglingFresh();    // 8초 지나 잠금 해제
+              state.logoOut.running=true;                      // OFF 가 clear(DeckLink 유지) 경로를 타도록
+              const pOff=logoBroadcastOff(true); await wait(30);
+              const togglingSecond=state.logoOut.toggling;
+              startDefs[0]&&startDefs[0]({ok:true,json:async()=>okStart()});
+              await pOn; await wait(30);
+              const togglingAfterOldFinally=state.logoOut.toggling;   // OFF 가 clear 응답을 기다리는 중이라 true 여야 함
+              clearDefs[0]&&clearDefs[0]({ok:true,json:async()=>okClear()});
+              await pOff; await wait(30);
+              const togglingFinal=state.logoOut.toggling;
+              return {busyFirst,staleBusyFree,busySecond,busyAfterOldFinally,busyFinal,
+                      togglingFirst,staleToggleFree,togglingSecond,togglingAfterOldFinally,togglingFinal};
+            }""")
+            self.assertTrue(r["busyFirst"]); self.assertFalse(r["staleBusyFree"]); self.assertTrue(r["busySecond"])
+            self.assertTrue(r["busyAfterOldFinally"], "늦게 끝난 이전 busy 요청이 새 잠금을 풀어버림")
+            self.assertFalse(r["busyFinal"])
+            self.assertTrue(r["togglingFirst"]); self.assertFalse(r["staleToggleFree"]); self.assertTrue(r["togglingSecond"])
+            self.assertTrue(r["togglingAfterOldFinally"], "늦게 끝난 이전 toggling 요청이 새 잠금을 풀어버림")
+            self.assertFalse(r["togglingFinal"])
+            self.assertEqual(errs, [])
