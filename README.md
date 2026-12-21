@@ -40,6 +40,15 @@
 
 ## 버전
 
+### v1.6.18 — 🛡️ LOGO 송출 OFF 잔여 버그 4건 검증·수정(요청 타임아웃 · 잠금 소유권 토큰 · OFF/ON 프레임 경합 · `?v=` 플레이스홀더)
+- **요청 타임아웃 (`app.js`)**: `cgPost` 와 `sendLogoFrame` 에 `AbortController` 타임아웃을 걸어 서버가 응답 없이 멈춰도 `logoOutStart`/`logoFadeOutOnly`/`logoOutPush` 가 영구 대기하지 않습니다. 기본 8초(`CG_POST_TIMEOUT_MS`), OFF 경로(`/api/logo-out/clear`·`/api/logo-out/stop`)는 3초(`CG_POST_SHORT_TIMEOUT_MS`)로 더 짧게 기다리고 타임아웃 시 `{ok:false,error:"timeout"}` 을 돌려줍니다. `logoOutPush` 는 타임아웃이면 `null` 을 반환하고 `sending` 을 풉니다.
+- **DeckLink clear 실패 재시도·경고**: `LOGO 송출 OFF` 의 `/api/logo-out/clear` 가 실패하면 `logoOutClearDeckWithRetry` 가 한 번 재시도하고, 두 번 모두 실패하면 `DeckLink 출력 정리 실패 — 화면과 실제 송출이 다를 수 있음` 토스트를 띄웁니다.
+- **잠금 소유권 토큰 (`app.js`)**: `busy`/`toggling` 잠금을 잡을 때마다 증가하는 토큰(`logoOutMarkBusy`/`logoOutMarkToggling`)을 저장하고 `finally` 에서는 자기 토큰일 때만 해제(`logoOutReleaseBusy`/`logoOutReleaseToggling`)합니다. 8초 스테일 해제 뒤 새 작업이 잡은 잠금을 늦게 끝난 이전 요청의 `finally` 가 풀지 못합니다.
+- **OFF·ON 마지막 프레임 경합**: `state.logoOut.generation` 세대 번호를 ON/OFF 때마다 올리고, `logoOutPush` 가 전송을 시작할 때의 세대와 응답 시점 세대가 다르면 그 결과를 무시합니다. OFF 상태였다면 `clear` 를 한 번 더 보내, clear 보다 늦게 도착한 ON 프레임 뒤에 로고가 남지 않게 합니다.
+- **버전 쿼리 플레이스홀더**: `index.html` 은 `<script src="app.js?v=__APP_VERSION__"></script>` 처럼 플레이스홀더를 쓰고 `_serve_index_with_token` 이 매 요청마다 `VERSION` 으로 치환합니다. 버전을 올릴 때 `?v=` 를 손으로 고치다 빠뜨릴 일이 없습니다.
+- **버전 표기·내보내기 JSON**: 화면 버전 표시와 장면 목록/제작 목록·로고 세트 내보내기 JSON의 `version`을 `1.6.18`로 올렸습니다.
+- **테스트**: `TestV1618LogoOffRobustness` 신규 추가 — cgPost 기본 8초·clear/stop 3초 타임아웃과 AbortController 중단, 프레임 타임아웃 시 `sending` 해제, clear 실패 1회 재시도와 2회 실패 경고 토스트, 스테일 해제 뒤 잠금 토큰 소유권(busy/toggling), ON 마지막 프레임이 clear 보다 늦게 반영돼도 추가 clear 로 정리되는지, `?v=__APP_VERSION__` 가 응답에서 항상 `VERSION` 과 일치하는지를 검증합니다.
+
 ### v1.6.17 — 🔄 업데이트 후 옛 스크립트 캐시로 `LOGO 송출 OFF`가 먹통 되던 문제 해결(캐시 금지 헤더 · `?v=1.6.17`) · 모든 영역 우클릭 메뉴(PGM 포함) · 목록 화면 상시 `＋ 파일 추가`
 - **원인 규명**: v1.6.16 실사용에서 `LOGO 송출 OFF`를 눌러도 반응이 없던 것은 화면(`index.html` 새 단일 토글 버튼·ON AIR 탈리)은 새 버전인데 브라우저/WebView가 옛 `app.js`를 HTTP 캐시로 계속 쓰면서 클릭 이벤트가 새 버튼에 연결되지 않았던 것입니다. `Ctrl+Shift+R`로 캐시를 비우자 즉시 정상 동작했습니다.
 - **정적 파일 캐시 원천 차단 (`server.py`)**: `Handler`가 HTML·JS·CSS(`/`, `/index.html`, `*.js`, `*.css`, `/static/` 아래 같은 확장자) 응답에 항상 `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`, `Pragma: no-cache`, `Expires: 0`을 강제합니다. `_serve_index_with_token`·`SimpleHTTPRequestHandler` 어느 경로로 나가든 `send_header`/`end_headers`에서 덮어씁니다. 글꼴(`/fonts/`)·로고 원본(`/logos/`)·API JSON의 캐시 정책은 그대로입니다.
