@@ -4542,7 +4542,7 @@ function sceneListFileName(){
 }
 function saveSceneListFile(){
   const shapes=(typeof customShapesList==="function"?customShapesList():[]);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.14",savedAt:new Date().toISOString(),
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.15",savedAt:new Date().toISOString(),
     scenes:state.scenes,customShapes:shapes,customShapesVersion:(typeof CUSTOM_SHAPES_BACKUP_VERSION==="number"?CUSTOM_SHAPES_BACKUP_VERSION:1)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),sceneListFileName());
   toast("💾 페이지 목록 "+state.scenes.length+"장을 저장했습니다 (뉴스·예능·스크롤·변환 · 프리셋 "+shapes.length+"개 · backupVersion 1)");
@@ -6440,9 +6440,9 @@ function logoAspectFromSrc(src,cb){
   if(g){if(g.w&&g.h)fin(g.w/g.h);if(g.img&&g.img.naturalWidth&&g.img.naturalHeight)fin(g.img.naturalWidth/g.img.naturalHeight);}
   const img=new Image();img.onload=()=>fin((img.naturalWidth||0)/(img.naturalHeight||1));img.src=src;
 }
-function addLogoItem(src,name,opt){
+/* v1.6.15: 항목 객체 생성만 분리 — 기본 로고·기본 세트 시드와 파일 불러오기에서도 같은 규칙을 쓴다 */
+function makeLogoItem(src,name,opt){
   opt=opt||{};
-  const n=(state.logoItems||[]).length;
   const w=Math.max(20,+opt.w||220);
   const kind=opt.kind||"";
   const defPos=logoDefaultPos(w);
@@ -6487,10 +6487,16 @@ function addLogoItem(src,name,opt){
     it.border=opt.border===true;it.borderColor=opt.borderColor||it.color;it.borderW=Math.max(0,+opt.borderW||3);
     it.align=opt.align==="center"?"center":"left";
   }
+  return it;
+}
+function addLogoItem(src,name,opt){
+  opt=opt||{};
+  const it=makeLogoItem(src,name,opt);
+  const kind=it.kind||"";
   state.logoItems.push(it);state.logoSelected=it.id;logoItemsSave();
   if(!kind)logoAspectFromSrc(src,a=>{
     if(!(state.logoItems||[]).some(v=>v&&v.id===it.id))return;
-    if(!opt.w&&!opt.h&&a){it.h=Math.max(10,Math.round(w/a));logoItemsSave();}
+    if(!opt.w&&!opt.h&&a){it.h=Math.max(10,Math.round((+it.w||220)/a));logoItemsSave();}
     renderLogoList();loadLogoEditor();logoRedrawAll();
   });
   renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();
@@ -6591,6 +6597,85 @@ function addAllDefaultLogos(){
   ensureLogoMasterOn();
   toast(n?("⭐ 기본 로고 "+n+"종을 한 번에 추가했습니다 (우상단 배치)"):("기본 로고 "+DEFAULT_LOGO_PRESETS.length+"종이 이미 모두 있습니다"));
   return n;
+}
+/* =====================================================================
+   v1.6.15: 기본 로고 6종 · 실무형 기본 로고 세트 3개 자동 시드 (1회성)
+   · 깨끗한 localStorage 에서 처음 열면 바로 채워져 보여야 한다(목록·세트가 비어 있지 않게).
+   · photoshop-logo-seeded = "v1.6.15" 플래그로 1회만 — 사용자가 지우면 다시 생기지 않는다.
+   · 실수로 전부 지웠을 때는 [⭐ 기본 세트 채우기] 버튼으로 빠진 것만 되살린다.
+   ===================================================================== */
+const LOGO_SEED_KEY="photoshop-logo-seeded", LOGO_SEED_VERSION="v1.6.15";
+const LOGO_SEED_ORDER=["hdnotice","ubc","ubcsbs","ubcclock","ubcsbsclocklive","ubcweather"];
+const DEFAULT_LOGO_SET_SPECS=[
+  {name:"1→2 화면해설 · UBC",keys:["hdnotice","ubc"]},
+  {name:"3→4 화면해설 · UBC|SBS",keys:["hdnotice","ubcsbs"]},
+  {name:"5→6 화면해설 · UBC+시계 LIVE",keys:["hdnotice","ubcsbsclocklive"]},
+];
+function logoSeedTemplateItem(key){
+  const p=logoDefaultTemplate(key);if(!p)return null;
+  const pos=logoDefaultPos(p.w);
+  return makeLogoItem("",p.name,Object.assign({},p,{x:pos.x,y:pos.y,w:p.w,h:p.h,duration:p.duration,presetKey:p.key}));
+}
+function buildDefaultLogoPresets(){
+  const out=[];
+  for(const spec of DEFAULT_LOGO_SET_SPECS){
+    const items=spec.keys.map(k=>logoSeedTemplateItem(k)).filter(Boolean);
+    if(!items.length)continue;
+    out.push({id:"lps"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:spec.name,
+      items:items,savedAt:Date.now(),mode:items.length>1?"section":"all",sectionIds:items.map(it=>it.id)});
+  }
+  return out;
+}
+function logoSeedDefaultsOnce(){
+  if(loadStore(LOGO_SEED_KEY,""))return false;
+  let seeded=0;
+  if(!Array.isArray(state.logoItems))state.logoItems=[];
+  if(!Array.isArray(state.logoPresets))state.logoPresets=[];
+  if(!state.logoItems.length){
+    for(const key of LOGO_SEED_ORDER){
+      const it=logoSeedTemplateItem(key);
+      if(it){state.logoItems.push(it);seeded++;}
+    }
+    if(state.logoItems.length){
+      state.logoSelected=state.logoItems[0].id;
+      logoItemsSave();
+      ensureLogoMasterOn();
+    }
+  }
+  let presetSeeded=0;
+  if(!state.logoPresets.length){
+    state.logoPresets=buildDefaultLogoPresets();
+    presetSeeded=state.logoPresets.length;
+    if(presetSeeded)logoPresetsSave();
+  }
+  saveStore(LOGO_SEED_KEY,LOGO_SEED_VERSION);
+  return !!(seeded||presetSeeded);
+}
+/* 실수로 지웠을 때 빠진 기본 로고·기본 세트만 다시 채우기 (기존 사용자 항목·세트는 보존) */
+function restoreDefaultLogoSets(){
+  if(!Array.isArray(state.logoItems))state.logoItems=[];
+  if(!Array.isArray(state.logoPresets))state.logoPresets=[];
+  let addedItems=0,addedPresets=0;
+  for(const key of LOGO_SEED_ORDER){
+    const p=logoDefaultTemplate(key);if(!p)continue;
+    if(state.logoItems.some(it=>it&&(it.presetKey===key||it.name===p.name)))continue;
+    const it=logoSeedTemplateItem(key);
+    if(it){state.logoItems.push(it);addedItems++;}
+  }
+  if(addedItems){
+    if(!state.logoItems.some(it=>it&&it.id===state.logoSelected))state.logoSelected=state.logoItems[0].id;
+    logoItemsSave();ensureLogoMasterOn();
+  }
+  const defaults=buildDefaultLogoPresets();
+  for(const pr of defaults){
+    if(state.logoPresets.some(x=>x&&x.name===pr.name))continue;
+    state.logoPresets.push(pr);addedPresets++;
+  }
+  if(addedPresets)logoPresetsSave();
+  saveStore(LOGO_SEED_KEY,LOGO_SEED_VERSION);
+  renderLogoList();loadLogoEditor();renderLogoPresets();logoRedrawAll();updateOverlayDataStatusUI();
+  toast((addedItems||addedPresets)?("⭐ 기본 세트를 채웠습니다 — 로고 "+addedItems+"개 · 세트 "+addedPresets+"개 추가"):"기본 로고와 기본 세트가 이미 모두 있습니다");
+  return {items:addedItems,presets:addedPresets};
 }
 /* ---------- v1.6.13: v1.6.11 파란 박스 기본 로고 → 투명·우상단 기본 로고 자동 마이그레이션 ----------
    · 사용자가 직접 임포트(PNG/SVG/GIF/영상, origin:"import")한 슬롯과 직접 옮긴 위치·크기는 건드리지 않는다.
@@ -7200,7 +7285,21 @@ function renderLogoList(){
       cb.addEventListener("click",e=>e.stopPropagation());
       cb.addEventListener("change",()=>{it.on=cb.checked;if(state.logoPlay.playing&&!it.on)state.logoPlay.playing=false;logoItemsSave();renderLogoList();logoRedrawAll();updateOverlayDataStatusUI();loadLogoEditor();});
       const nm=document.createElement("span");nm.className="lg-nm";nm.textContent=(i+1)+". "+(it.name||"로고");
-      const du=document.createElement("span");du.className="lg-du";du.textContent=(onPgm?"PGM · ":"")+(isBlank?"빈 페이지·"+((+it.duration>0)?it.duration+"초":"계속"):((+it.duration>0)?it.duration+"초":"계속"));
+      const du=document.createElement("span");du.className="lg-du lg-badge";du.dataset.id=it.id;
+      const durTxt=((+it.duration>0)?it.duration+"초":"계속");
+      du.textContent=(onPgm?"PGM · ":"")+(isBlank?"빈 페이지·"+durTxt:durTxt);
+      du.title="클릭: 표시 시간 순환 (계속 → 3초 → 5초 → 10초) · 우클릭: 메뉴";
+      du.setAttribute("role","button");du.tabIndex=-1;
+      du.addEventListener("click",e=>{
+        e.stopPropagation();
+        state.logoSelected=it.id;
+        const cur=Math.max(0,+it.duration||0);
+        const next=cur===0?3:(cur<5?5:(cur<10?10:0));
+        it.duration=next;
+        if(state.logoPlay.playing&&!it.on)state.logoPlay.playing=false;
+        logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();
+        toast("⏱ 표시 시간 — "+(it.name||"로고")+" · "+(next>0?next+"초":"계속(0초)"));
+      });
       row.append(no,cb,nm,du);
       if(onPgm){const tag=document.createElement("span");tag.className="lg-pgm";tag.textContent="ON";row.insertBefore(tag,du);}
       row.addEventListener("click",()=>{state.logoSelected=it.id;renderLogoList();loadLogoEditor();drawLogoStage();});
@@ -7346,7 +7445,7 @@ function syncLogoToolButtons(){
   const lc=$("btnLayerClock"),lw=$("btnLayerWeather");
   if(lc){const on=logoClockLayerOn();lc.classList.toggle("on",on);lc.setAttribute("aria-pressed",on?"true":"false");}
   if(lw){const on=logoWeatherLayerOn();lw.classList.toggle("on",on);lw.setAttribute("aria-pressed",on?"true":"false");}
-  const eb=$("btnLogoEditMode");if(eb){const on=!!state.logoEditMode;eb.classList.toggle("on",on);eb.setAttribute("aria-pressed",on?"true":"false");eb.textContent=on?"✏ 편집모드 ON":"✏ 편집모드";}
+  const eb=$("btnLogoEditMode");if(eb){const on=!!state.logoEditMode;eb.classList.toggle("on",on);eb.setAttribute("aria-pressed",on?"true":"false");eb.textContent=on?"📡 송출모드로 돌아가기 (편집모드 ON)":"✏ 편집모드";eb.title=on?"지금은 편집모드입니다 — 누르면 편집을 마치고 송출모드(순수 리모컨)로 돌아갑니다":"편집모드 ON — 로고·시계·날씨를 끌어 고치고 하단 편집 패널·기본 템플릿 편집기를 엽니다";}
 }
 /* v1.6.14: 편집기 대상 — 기본 템플릿 편집 중이면 초안(draft), 아니면 선택 슬롯 */
 function logoEditorItem(){
@@ -7411,6 +7510,7 @@ function loadLogoEditor(){
   chk("lgWxBorder",it.wxBorder!=null?!!it.wxBorder:true);
   const hint=$("lgEditHint");
   if(hint)hint.textContent=tpl?"기본 템플릿 속성을 고친 뒤 [💾 기본 템플릿에 덮어쓰기 저장]을 누르세요.":(isNotice?"고지·공지 배너의 문구·폰트·크기·줄간격·색·배경·둥글기·테두리를 바로 편집합니다.":(isWx?"UBC 날씨 로고는 배치·테두리·시계 옵션을 바로 편집합니다.":(isUbc?"UBC 로고는 1줄 문구·시계/LIVE 문구·크기·글자색을 바로 바꿉니다.":"PNG·SVG·GIF·영상 로고는 위치·크기·투명도·표시 시간을 편집합니다.")));
+  syncLogoDurationChips();
   syncLogoToolButtons();
 }
 /* v1.6.14: 편집기 입력값을 대상(슬롯 또는 템플릿 초안)에 반영 */
@@ -7528,34 +7628,158 @@ function moveLogoItem(dir){
   logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();
   toast("로고 순서를 옮겼습니다 ("+(j+1)+"번)");
 }
+function logoPresetItemSummary(it){if(!it)return "";const d=+it.duration||0;return (it.name||"로고")+"("+(d>0?d+"초":"계속")+")";}
 function logoPresetModeText(t){
   const items=Array.isArray(t.items)?t.items:[];
   if(t.mode==="section"&&Array.isArray(t.sectionIds)){
     const idx=t.sectionIds.map(id=>items.findIndex(it=>it&&it.id===id)).filter(i=>i>=0);
-    if(idx.length)return "구간 "+idx.map(i=>i+1).join("→");
+    /* v1.6.15: 숫자만 있는 구간 대신 실제 로고 이름과 표시 시간을 그대로 보여 준다 */
+    if(idx.length)return "구간 "+idx.map(i=>i+1).join("→")+" · "+idx.map(i=>logoPresetItemSummary(items[i])).join(" → ");
   }
-  return "전체 "+items.filter(it=>it&&it.on!==false).length+"개";
+  const onItems=items.filter(it=>it&&it.on!==false);
+  return "전체 "+onItems.length+"개"+(onItems.length?" · "+onItems.slice(0,4).map(logoPresetItemSummary).join(" → ")+(onItems.length>4?" …":""):"");
 }
 function renderLogoPresets(){
   const box=$("logoPresetList");if(!box)return;box.innerHTML="";
   const list=Array.isArray(state.logoPresets)?state.logoPresets:[];
-  if(!list.length){const e=document.createElement("div");e.className="logo-empty";e.textContent="저장한 로고 세트가 없습니다. 구간 버튼(1→2)을 누르거나 이름을 적고 [💾 세트 저장]을 누르세요.";box.appendChild(e);return;}
+  if(!list.length){const e=document.createElement("div");e.className="logo-empty";e.textContent="저장된 로고 세트가 없습니다. 로고 순서 행을 우클릭 → [＋ 현재 구성으로 새 세트 추가]";box.appendChild(e);return;}
   list.forEach(t=>{
-    const row=document.createElement("div");row.className="logo-preset-row";
-    const use=document.createElement("button");use.type="button";use.className="mytpl-use";use.textContent=(t.name||"세트")+" ("+logoPresetModeText(t)+")";
-    use.title="누르면 이 로고 세트를 적용하고 자동으로 LOGO 송출 ON + 바로 송출합니다";
+    const row=document.createElement("div");row.className="logo-preset-row";row.dataset.name=t.name||"";
+    const use=document.createElement("button");use.type="button";use.className="mytpl-use";
+    const nm=document.createElement("span");nm.className="lps-nm";nm.textContent=(t.name||"세트");
+    const mt=document.createElement("span");mt.className="lps-meta";mt.textContent=logoPresetModeText(t);
+    use.append(nm,mt);
+    use.title="누르면 이 로고 세트를 적용하고 자동으로 LOGO 송출 ON + 바로 송출합니다 · 우클릭: 이름 변경·덮어쓰기·삭제";
     use.addEventListener("click",()=>{applyLogoPreset(t,{powerOn:true});});
     const del=document.createElement("button");del.type="button";del.className="mytpl-del";del.textContent="×";del.title="세트 삭제";
     del.addEventListener("click",async e=>{
       e.stopPropagation();
-      const ok=await appModalConfirm({title:"로고 세트 삭제",message:"로고 세트 '"+(t.name||"")+"'을(를) 삭제할까요?",okText:"삭제",danger:true});
-      if(!ok)return;
-      state.logoPresets=(state.logoPresets||[]).filter(x=>x&&x!==t);logoPresetsSave();renderLogoPresets();toast("로고 세트 삭제: "+(t.name||""));
+      await deleteLogoSavedPreset(t);
     });
     row.append(use,del);box.appendChild(row);
   });
 }
 function snapshotLogoItems(){return JSON.parse(JSON.stringify(state.logoItems||[]));}
+/* =====================================================================
+   v1.6.15: 로고 세트 내보내기 / 불러오기 (.json)
+   · 내보내기: 현재 로고 세트(logoPresets)와 로고 목록(logoItems)을 JSON 파일로 내려받기
+   · 불러오기: JSON 파일의 세트/슬롯을 안전하게 추가(이름 중복 시 자동 새 이름) + 첫 세트 적용
+   ===================================================================== */
+const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.6.15";
+function logoPresetExportPayload(){
+  return {app:"PhotoShop",appName:"LiveCG Studio",kind:LOGO_PRESET_EXPORT_KIND,backupVersion:1,version:LOGO_PRESET_EXPORT_VERSION,
+    exportedAt:new Date().toISOString(),
+    presets:JSON.parse(JSON.stringify(state.logoPresets||[])),
+    items:JSON.parse(JSON.stringify(state.logoItems||[]))};
+}
+function exportLogoSets(){
+  const payload=logoPresetExportPayload();
+  const name="LiveCG-로고세트.json";
+  try{
+    const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>{try{URL.revokeObjectURL(url);}catch(e){}},1000);
+    toast("📤 로고 세트 내보내기 — "+name+" (세트 "+payload.presets.length+"개 · 슬롯 "+payload.items.length+"개)");
+  }catch(e){toast("로고 세트 내보내기 실패: "+e.message);}
+  return payload;
+}
+function isImportedLogoItemLike(x){return !!(x&&typeof x==="object"&&("src" in x||"kind" in x||"presetKey" in x||"blank" in x));}
+function sanitizeImportedLogoItem(raw){
+  if(!raw||typeof raw!=="object")return null;
+  const src=typeof raw.src==="string"?raw.src:"";
+  const kind=["ubc","ubcweather","notice"].includes(raw.kind)?raw.kind:"";
+  if(!kind&&!src&&!raw.blank)return null;
+  const w=Math.max(20,+raw.w||220),h=Math.max(10,+raw.h||120);
+  const it=Object.assign({},raw,{id:newLogoId(),name:String(raw.name||"로고"),on:raw.on!==false,src,kind,w,h,
+    x:Math.round(+raw.x||logoDefaultPos(w).x),y:Math.round(+raw.y||logoDefaultPos(w).y),
+    alpha:raw.alpha==null?1:Math.max(0,Math.min(1,+raw.alpha)),
+    duration:Math.max(0,Math.min(600,Math.round(+raw.duration||0)))});
+  if(!kind&&!src&&!it.blank)return null;
+  return it;
+}
+function sanitizeImportedLogoPreset(raw){
+  if(!raw||typeof raw!=="object"||typeof raw.name!=="string"||!raw.name.trim())return null;
+  const rawItems=Array.isArray(raw.items)?raw.items:[];
+  const items=[],idMap={};
+  for(const ri of rawItems){
+    const it=sanitizeImportedLogoItem(ri);if(!it)continue;
+    if(ri&&ri.id)idMap[ri.id]=it.id;
+    items.push(it);
+  }
+  if(!items.length)return null;
+  let sectionIds=null;
+  if(Array.isArray(raw.sectionIds)&&raw.sectionIds.length)sectionIds=raw.sectionIds.map(id=>idMap[id]).filter(Boolean);
+  const mode=(raw.mode==="section"&&sectionIds&&sectionIds.length)?"section":"all";
+  if(mode!=="section")sectionIds=null;
+  return {id:"lps"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:raw.name.trim(),items:items,
+    savedAt:+raw.savedAt||Date.now(),mode:mode,sectionIds:sectionIds};
+}
+function uniqueLogoPresetName(name){
+  const used=new Set((state.logoPresets||[]).map(x=>x&&x.name));
+  if(!used.has(name))return name;
+  for(let i=2;i<1000;i++){const n=name+" ("+i+")";if(!used.has(n))return n;}
+  return name+" "+Date.now();
+}
+function importLogoSetsFromText(text,fileName){
+  if(!Array.isArray(state.logoItems))state.logoItems=[];
+  if(!Array.isArray(state.logoPresets))state.logoPresets=[];
+  let data;
+  try{data=JSON.parse(String(text||""));}
+  catch(e){toast("로고 세트 불러오기 실패 — JSON 파일이 아닙니다");return {ok:false,error:"json",presets:0,items:0};}
+  let rawPresets=[],rawItems=[];
+  if(Array.isArray(data)){
+    const looksPreset=data.some(x=>x&&typeof x==="object"&&Array.isArray(x.items)&&x.items.some(isImportedLogoItemLike)&&!isImportedLogoItemLike(x));
+    if(looksPreset)rawPresets=data;else rawItems=data;
+  }else if(data&&typeof data==="object"){
+    if(typeof data.name==="string"&&Array.isArray(data.items)&&data.items.length&&data.items.every(isImportedLogoItemLike)&&!Array.isArray(data.presets)){
+      rawPresets=[data];
+    }else{
+      if(Array.isArray(data.presets))rawPresets=data.presets;
+      if(Array.isArray(data.items)&&(data.kind===LOGO_PRESET_EXPORT_KIND||!rawPresets.length||data.items.some(isImportedLogoItemLike)))rawItems=data.items;
+    }
+  }
+  const newPresets=[];
+  for(const rp of rawPresets){
+    const p=sanitizeImportedLogoPreset(rp);if(!p)continue;
+    p.name=uniqueLogoPresetName(p.name);
+    newPresets.push(p);
+  }
+  let applied=null;
+  if(newPresets.length){
+    state.logoPresets.push(...newPresets);
+    logoPresetsSave();
+    applied=newPresets[0].name;
+    /* 첫 번째 불러온 세트를 먼저 적용(로고 목록이 그 세트 구성으로 바뀜) → 그 다음에 따로 담긴 슬롯(items)을 뒤에 추가 */
+    try{applyLogoPreset(newPresets[0]);}catch(e){}
+  }
+  let addedItems=0,firstItemId=null;
+  for(const ri of rawItems){
+    const it=sanitizeImportedLogoItem(ri);if(!it)continue;
+    if(state.logoItems.some(x=>x&&x.name===it.name&&(x.kind||"")===(it.kind||"")&&(x.presetKey||"")===(it.presetKey||"")))continue;
+    if(state.logoItems.some(x=>x&&x.name===it.name))it.name=it.name+" (불러옴)";
+    if(!firstItemId)firstItemId=it.id;
+    state.logoItems.push(it);addedItems++;
+  }
+  if(addedItems){
+    if(!state.logoSelected||!state.logoItems.some(x=>x&&x.id===state.logoSelected))state.logoSelected=firstItemId;
+    logoItemsSave();ensureLogoMasterOn();
+  }
+  renderLogoList();loadLogoEditor();renderLogoPresets();logoRedrawAll();updateOverlayDataStatusUI();
+  if(newPresets.length||addedItems){
+    toast("📥 로고 세트 불러오기"+(fileName?" ("+fileName+")":"")+" — 세트 "+newPresets.length+"개 · 슬롯 "+addedItems+"개 추가"+(applied?" · 첫 세트 '"+applied+"' 적용":""));
+  }else toast("불러올 수 있는 로고 세트·슬롯이 없습니다");
+  return {ok:newPresets.length+addedItems>0,presets:newPresets.length,items:addedItems,applied:applied,presetNames:newPresets.map(p=>p.name)};
+}
+async function importLogoPresetFile(file){
+  if(!file)return {ok:false,error:"nofile",presets:0,items:0};
+  let text="";
+  try{
+    if(typeof file.text==="function")text=await file.text();
+    else text=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result||""));fr.onerror=()=>rej(fr.error||new Error("읽기 실패"));fr.readAsText(file);});
+  }catch(e){toast("로고 세트 파일을 읽지 못했습니다: "+e.message);return {ok:false,error:"read",presets:0,items:0};}
+  return importLogoSetsFromText(text,file.name||"");
+}
 async function saveLogoPreset(){
   const nm=(($("logoPresetName")&&$("logoPresetName").value)||"").trim();
   if(!nm){toast("로고 세트 이름을 입력하세요 (예: 1→2 화면해설·UBC)");return false;}
@@ -7594,6 +7818,216 @@ async function applyLogoPreset(t,opts){
   }
   return true;
 }
+/* =====================================================================
+   v1.6.15: 로고 목록·세트·PVW 우클릭 컨텍스트 메뉴 · 이름 변경 · 표시 시간 빠른 선택
+   ===================================================================== */
+function logoDeleteItem(it){
+  if(!it)return false;
+  const items=state.logoItems||[];const i=items.indexOf(it);if(i<0)return false;
+  items.splice(i,1);
+  if(state.logoPgmId===it.id)state.logoPgmId=null;
+  state.logoSelected=items.length?items[Math.min(i,items.length-1)].id:null;
+  state.logoPlay.playing=false;
+  logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();
+  toast("로고 항목 삭제: "+(it.name||"로고"));
+  return true;
+}
+function logoDeleteSelected(){return logoDeleteItem(logoSelected());}
+function resetLogoItemPos(it){
+  if(!it)return false;
+  const p=logoDefaultPos(it.w);it.x=p.x;it.y=p.y;
+  logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();
+  toast("📍 기본 위치(우상단)로 되돌렸습니다 — "+(it.name||"로고"));
+  return true;
+}
+async function renameLogoItem(it){
+  if(!it)return null;
+  const v=await appModalPrompt({title:"로고 이름 변경",message:"새 이름을 입력하세요",value:it.name||"",okText:"변경"});
+  if(v==null)return null;
+  const nm=String(v).trim();if(!nm)return null;
+  it.name=nm;logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();
+  toast("🏷️ 로고 이름 변경 — "+nm);
+  return nm;
+}
+function currentLogoPresetSnapshot(name){
+  const inSection=state.logoPlay&&state.logoPlay.mode==="section"&&Array.isArray(state.logoPlay.sectionIds)&&state.logoPlay.sectionIds.length>0;
+  const items=snapshotLogoItems();
+  const sectionIds=inSection?state.logoPlay.sectionIds.filter(id=>items.some(it=>it&&it.id===id)):null;
+  return {id:"lps"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:name,items:items,savedAt:Date.now(),
+    mode:(sectionIds&&sectionIds.length)?"section":"all",sectionIds:sectionIds};
+}
+async function addCurrentLogoSets(){
+  if(!(state.logoItems||[]).length){toast("먼저 로고 솔롯을 추가하세요");return null;}
+  let nm=await appModalPrompt({title:"새 로고 세트 추가",message:"현재 로고 구성으로 새 세트를 저장합니다 — 세트 이름을 입력하세요",value:"내 로고 세트",okText:"세트 추가"});
+  if(nm==null)return null;
+  nm=uniqueLogoPresetName(String(nm).trim()||"내 로고 세트");
+  state.logoPresets=Array.isArray(state.logoPresets)?state.logoPresets:[];
+  const item=currentLogoPresetSnapshot(nm);
+  state.logoPresets.push(item);logoPresetsSave();renderLogoPresets();
+  toast("＋ 새 로고 세트 추가 — "+nm+" ("+logoPresetModeText(item)+", "+item.items.length+"개)");
+  return item;
+}
+async function renameLogoSavedPreset(t){
+  if(!t)return null;
+  const v=await appModalPrompt({title:"로고 세트 이름 변경",message:"새 세트 이름을 입력하세요",value:t.name||"",okText:"변경"});
+  if(v==null)return null;
+  let nm=String(v).trim();if(!nm)return null;
+  if((state.logoPresets||[]).some(x=>x&&x!==t&&x.name===nm))nm=uniqueLogoPresetName(nm);
+  t.name=nm;logoPresetsSave();renderLogoPresets();
+  toast("🏷️ 로고 세트 이름 변경 — "+nm);
+  return nm;
+}
+async function overwriteLogoPreset(t){
+  if(!t)return false;
+  const ok=await appModalConfirm({title:"로고 세트 덮어쓰기",message:"세트 '"+(t.name||"")+"'을(를) 현재 로고 목록 구성으로 덮어쓸까요?",okText:"덮어쓰기",danger:true});
+  if(!ok)return false;
+  const snap=currentLogoPresetSnapshot(t.name);
+  t.items=snap.items;t.savedAt=snap.savedAt;t.mode=snap.mode;t.sectionIds=snap.sectionIds;
+  logoPresetsSave();renderLogoPresets();
+  toast("💾 세트 덮어쓰기 — "+t.name+" ("+logoPresetModeText(t)+", "+t.items.length+"개)");
+  return true;
+}
+async function deleteLogoSavedPreset(t){
+  if(!t)return false;
+  const ok=await appModalConfirm({title:"로고 세트 삭제",message:"로고 세트 '"+(t.name||"")+"'을(를) 삭제할까요?",okText:"삭제",danger:true});
+  if(!ok)return false;
+  state.logoPresets=(state.logoPresets||[]).filter(x=>x&&x!==t);logoPresetsSave();renderLogoPresets();
+  toast("로고 세트 삭제: "+(t.name||""));
+  return true;
+}
+function logoDurationQuickText(sec){return sec===0?"계속(0초)":sec+"초";}
+function setLogoDurationQuick(sec,durOpts){
+  durOpts=durOpts||{};
+  const d=Math.max(0,Math.min(600,Math.round(+sec||0)));
+  const useEditor=!durOpts.item;
+  const target=durOpts.item||logoEditorItem();
+  if(!target)return false;
+  target.duration=d;
+  const tplMode=useEditor&&loggerTplEditingSafe();
+  if(!tplMode){
+    logoItemsSave();state.logoOut.dirty=true;
+    renderLogoList();logoRedrawAll();updateOverlayDataStatusUI();
+    if(useEditor)loadLogoEditor();
+  }
+  const el=$("lgDuration");if(el&&useEditor)el.value=d;
+  syncLogoDurationChips();
+  if(!durOpts.quiet)toast("⏱ 표시 시간 — "+(target.name||"로고")+" · "+(d>0?d+"초":"계속(0초)"));
+  return d;
+}
+function loggerTplEditingSafe(){try{return !!logoEditorLoadingTpl();}catch(e){return false;}}
+function syncLogoDurationChips(){
+  const chips=$("lgDurationChips");if(!chips)return;
+  let d=null;
+  try{const it=logoEditorItem();if(it)d=Math.max(0,+it.duration||0);}catch(e){}
+  chips.querySelectorAll(".lg-dur-chip").forEach(b=>b.classList.toggle("on",d!=null&&+b.dataset.dur===d));
+}
+/* ---------- 공용 우클릭 컨텍스트 메뉴 (화면 밖 클램핑 · 바깥 클릭/Esc 닫기) ---------- */
+let logoCtxCloser=null;
+function closeLogoContextMenu(){
+  const m=$("logoCtxMenu");if(m){m.hidden=true;m.innerHTML="";}
+  if(logoCtxCloser){
+    try{document.removeEventListener("pointerdown",logoCtxCloser,true);document.removeEventListener("keydown",logoCtxCloser,true);document.removeEventListener("mousedown",logoCtxCloser,true);window.removeEventListener("blur",logoCtxCloser);}catch(e){}
+    logoCtxCloser=null;
+  }
+}
+function showLogoContextMenu(items,x,y){
+  const m=$("logoCtxMenu");if(!m)return null;
+  closeLogoContextMenu();
+  m.innerHTML="";
+  for(const it of (items||[])){
+    if(!it)continue;
+    if(it.sep){const s=document.createElement("div");s.className="ctx-sep";m.appendChild(s);continue;}
+    if(it.chips){
+      const row=document.createElement("div");row.className="ctx-chips-row";
+      const lb=document.createElement("span");lb.className="ctx-chips-label";lb.textContent=it.chips.label||"";row.appendChild(lb);
+      for(const op of (it.chips.options||[])){
+        const b=document.createElement("button");b.type="button";b.className="ctx-chip"+(it.chips.current===op.value?" on":"");
+        b.textContent=op.label;b.dataset.dur=String(op.value);
+        b.addEventListener("click",async e=>{e.preventDefault();e.stopPropagation();closeLogoContextMenu();try{await it.chips.run(op.value);}catch(err){console.error(err);}});
+        row.appendChild(b);
+      }
+      m.appendChild(row);continue;
+    }
+    const b=document.createElement("button");b.type="button";b.className="ctx-item"+(it.danger?" danger":"")+(it.disabled?" dis":"");
+    b.textContent=it.label;b.dataset.act=it.act||"";b.disabled=!!it.disabled;
+    b.addEventListener("click",async e=>{e.preventDefault();e.stopPropagation();closeLogoContextMenu();try{await it.run();}catch(err){console.error(err);}});
+    m.appendChild(b);
+  }
+  m.hidden=false;m.style.visibility="hidden";m.style.left="0px";m.style.top="0px";
+  const r=m.getBoundingClientRect();
+  const vw=window.innerWidth||1920, vh=window.innerHeight||1080;
+  const nx=Math.max(4,Math.min(Math.max(4,vw-r.width-4),Math.round(+x||0)));
+  const ny=Math.max(4,Math.min(Math.max(4,vh-r.height-4),Math.round(+y||0)));
+  m.style.left=nx+"px";m.style.top=ny+"px";m.style.visibility="";
+  m.dataset.x=String(nx);m.dataset.y=String(ny);
+  logoCtxCloser=e=>{
+    if(e.type==="keydown"){if(e.key==="Escape"){try{e.preventDefault();e.stopPropagation();}catch(err){}closeLogoContextMenu();}return;}
+    const el=$("logoCtxMenu");if(el&&!el.contains(e.target))closeLogoContextMenu();
+  };
+  setTimeout(()=>{document.addEventListener("pointerdown",logoCtxCloser,true);document.addEventListener("mousedown",logoCtxCloser,true);document.addEventListener("keydown",logoCtxCloser,true);window.addEventListener("blur",logoCtxCloser);},0);
+  return m;
+}
+function openLogoItemContextMenu(it,x,y){
+  if(!it)return null;
+  const items=state.logoItems||[];const idx=items.indexOf(it);
+  return showLogoContextMenu([
+    {label:"👁️ PVW 스탠바이",act:"standby",run:()=>{state.logoSelected=it.id;return logoStandbyPvw();}},
+    {label:"🔴 PGM TAKE",act:"take",run:()=>{state.logoSelected=it.id;return logoTakeSlot(it.id,false);}},
+    {label:"⏱ 표시시간",chips:{label:"⏱ 표시시간",options:[0,3,5,10].map(v=>({label:logoDurationQuickText(v),value:v})),current:Math.max(0,+it.duration||0),run:v=>{state.logoSelected=it.id;return setLogoDurationQuick(v,{item:it});}}},
+    {sep:true},
+    {label:"✏ 편집모드에서 변경",act:"edit",run:()=>{state.logoSelected=it.id;renderLogoList();loadLogoEditor();return setLogoEditMode(true);}},
+    {label:"🏷️ 이름 바꾸기",act:"rename",run:()=>renameLogoItem(it)},
+    {label:"📍 기본 위치(우상단)로",act:"resetpos",run:()=>resetLogoItemPos(it)},
+    {label:"⬆ 위로 이동",act:"up",disabled:idx<=0,run:()=>{state.logoSelected=it.id;return moveLogoItem(-1);}},
+    {label:"⬇ 아래로 이동",act:"down",disabled:idx>=items.length-1,run:()=>{state.logoSelected=it.id;return moveLogoItem(1);}},
+    {sep:true},
+    {label:"＋ 새 항목 추가 (복제)",act:"dup",run:()=>{state.logoSelected=it.id;loadLogoEditor();return logoDuplicateSlot();}},
+    {label:"＋ 빈 페이지 추가",act:"blank",run:()=>addBlankLogoPage()},
+    {sep:true},
+    {label:"🗑 삭제",act:"del",danger:true,run:()=>logoDeleteItem(it)},
+  ],x,y);
+}
+function openLogoPresetContextMenu(t,x,y){
+  if(!t)return null;
+  return showLogoContextMenu([
+    {label:"＋ 현재 구성으로 새 세트 추가",act:"add",run:()=>addCurrentLogoSets()},
+    {label:"🏷️ 세트 이름 변경",act:"rename",run:()=>renameLogoSavedPreset(t)},
+    {label:"💾 현재 목록으로 세트 덮어쓰기",act:"overwrite",run:()=>overwriteLogoPreset(t)},
+    {sep:true},
+    {label:"🗑 세트 삭제",act:"del",danger:true,run:()=>deleteLogoSavedPreset(t)},
+  ],x,y);
+}
+function resetLogoEditTargetPos(){
+  const tgt=state.logoEditTarget||"logo";
+  if(tgt==="clock"||tgt==="weather"){
+    clearOverlayRect(tgt);saveOverlay();syncLogoOverlayRectInputs();drawLogoStage();
+    toast("📍 "+(tgt==="clock"?"시계":"날씨")+" 기본 위치로 되돌렸습니다");
+    return true;
+  }
+  const it=logoSelected();
+  if(!it){toast("기본 위치로 되돌릴 로고 솔롯이 없습니다");return false;}
+  return resetLogoItemPos(it);
+}
+function openLogoPvwContextMenu(x,y){
+  const edit=!!state.logoEditMode;
+  const list=[
+    {label:"🔴 PGM TAKE",act:"take",run:()=>logoTakePvw()},
+    {label:edit?"📡 송출모드로 전환":"✏ 편집모드 켜기",act:"mode",run:()=>setLogoEditMode(!edit)},
+  ];
+  if(edit){
+    list.push({sep:true},
+      {label:"🏷️ 로고 편집",act:"tgt-logo",run:()=>setLogoEditTarget("logo")},
+      {label:"⏱ 시계 편집",act:"tgt-clock",run:()=>setLogoEditTarget("clock")},
+      {label:"🌤 날씨 편집",act:"tgt-weather",run:()=>setLogoEditTarget("weather")});
+  }
+  list.push({sep:true},
+    {label:"＋ 복제해 새 슬롯 추가",act:"dup",run:()=>logoDuplicateSlot()},
+    {label:"📍 선택 대상 기본 위치로",act:"resetpos",run:()=>resetLogoEditTargetPos()},
+    {sep:true},
+    {label:"🗑 현재 슬롯 삭제",act:"del",danger:true,run:()=>logoDeleteSelected()},
+    {label:"⬛ 로고 화면 비우기",act:"clear",run:()=>logoClearPgm()});
+  return showLogoContextMenu(list,x,y);
+}
 function logoPlayStart(){
   state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoFade=null;
   const seq=logoPlaySeq();
@@ -7620,6 +8054,16 @@ function logoPlayNext(){
   if(!state.logoPlay.playing){state.logoPlay.playing=true;ensureLogoMasterOn();}
   logoRedrawAll();renderLogoList();toast("⏭ 다음: "+(newIt.name||"로고"));
 }
+/* v1.6.15: 편집 패널 안 [📡 편집 완료 · 송출모드로] — 저장 안 된 변경이 있으면 자동 저장 후 바로 송출모드로 */
+async function logoFinishEditToBroadcast(){
+  let saved=false;
+  try{
+    if(state.logoEditDirty||state.logoTplEditKey){saved=!!(await logoSaveEdit());}
+  }catch(e){}
+  setLogoEditMode(false);
+  toast(saved?"송출모드로 전환했습니다 (편집 내용 반영됨)":"송출모드로 전환했습니다");
+  return saved;
+}
 /* v1.6.14: 📡 송출모드(기본·순수 리모컨) / ✏ 편집모드 + 편집 대상(로고/시계/날씨) */
 function setLogoEditMode(on){
   state.logoEditMode=!!on;saveStore("photoshop-logo-edit-mode",state.logoEditMode);
@@ -7639,7 +8083,7 @@ function syncLogoModeUI(){
   pg.classList.toggle("mode-edit",edit);pg.classList.toggle("mode-broadcast",!edit);
   pg.classList.toggle("edit-logo",edit&&tgt==="logo");pg.classList.toggle("edit-clock",edit&&tgt==="clock");pg.classList.toggle("edit-weather",edit&&tgt==="weather");
   document.querySelectorAll("#logoEditTargets button").forEach(b=>{b.classList.toggle("on",b.dataset.logoTarget===tgt);});
-  if($("logoCenterTip"))$("logoCenterTip").textContent=edit?"편집모드 — PVW에서 선택 대상을 끌어 이동 · 모서리로 크기 · 휠로 투명도/글자 크기":"PVW를 끌어 이동 · 모서리를 끌면 크기 · 휠로 투명도 · TAKE로 PGM 절체";
+  if($("logoCenterTip"))$("logoCenterTip").textContent=edit?"편집모드 — PVW에서 끌어 이동 · 모서리로 크기 조절":"PVW 끌어 이동 · 모서리 크기 · TAKE로 PGM 절체 · 우클릭 메뉴";
   syncLogoToolButtons();
 }
 function syncLogoOverlayRectInputs(){
@@ -7785,6 +8229,8 @@ function wireLogoUI(){
   state.logoItems.forEach(it=>{if(!it.id)it.id=newLogoId();if(it.alpha==null)it.alpha=1;if(it.duration==null)it.duration=0;});
   /* v1.6.13: 예전 v1.6.11 파란 박스 기본 로고·옛 좌상단 기본 위치를 우상단 투명 기본 로고로 1회 자동 이전 */
   try{logoMigrateLegacyDefaults();}catch(e){}
+  /* v1.6.15: 깨끗한 첫 실행 — 기본 로고 6종·기본 세트 3개 1회 자동 시드 */
+  try{logoSeedDefaultsOnce();}catch(e){}
   if(!state.logoItems.some(it=>it.id===state.logoSelected))state.logoSelected=state.logoItems.length?state.logoItems[0].id:null;
   if(!$("logoAddFile")||$("logoAddFile").dataset.lgWired)return;
   $("logoAddFile").dataset.lgWired="1";
@@ -7875,17 +8321,45 @@ function wireLogoUI(){
   bind("lgWxLayout",(it,el)=>{it.wxLayout=el.value||"ubc2col";},"change");
   bind("lgWxBorder",(it,el)=>{it.wxBorder=!!el.checked;},"change");
   if($("btnLogoSaveEdit"))$("btnLogoSaveEdit").addEventListener("click",()=>logoSaveEdit());
+  if($("btnLogoEditDone"))$("btnLogoEditDone").addEventListener("click",()=>logoFinishEditToBroadcast());
   if($("btnLogoDuplicate"))$("btnLogoDuplicate").addEventListener("click",logoDuplicateSlot);
   if($("lgOn"))$("lgOn").addEventListener("change",()=>{const it=logoSelected();if(!it)return;it.on=$("lgOn").checked;if(state.logoPlay.playing&&!it.on)state.logoPlay.playing=false;upd();});
   if($("btnLogoUp"))$("btnLogoUp").addEventListener("click",()=>moveLogoItem(-1));
   if($("btnLogoDown"))$("btnLogoDown").addEventListener("click",()=>moveLogoItem(1));
   if($("btnLogoResetPos"))$("btnLogoResetPos").addEventListener("click",()=>{const it=logoSelected();if(!it)return;const p=logoDefaultPos(it.w);it.x=p.x;it.y=p.y;logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();toast("기본 위치(우상단)로 되돌렸습니다");});
-  if($("btnLogoDelete"))$("btnLogoDelete").addEventListener("click",()=>{const it=logoSelected();if(!it)return;const items=state.logoItems||[];const i=items.indexOf(it);if(i<0)return;items.splice(i,1);if(state.logoPgmId===it.id)state.logoPgmId=null;state.logoSelected=items.length?items[Math.min(i,items.length-1)].id:null;state.logoPlay.playing=false;logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();toast("로고 항목 삭제: "+(it.name||"로고"));});
+  if($("btnLogoDelete"))$("btnLogoDelete").addEventListener("click",()=>logoDeleteSelected());
   if($("btnLogoPlay"))$("btnLogoPlay").addEventListener("click",logoPlayStart);
   if($("btnLogoStop"))$("btnLogoStop").addEventListener("click",()=>logoPlayStop());
   if($("btnLogoNext"))$("btnLogoNext").addEventListener("click",logoPlayNext);
   if($("lgLoop")){$("lgLoop").checked=state.logoPlay.loop!==false;$("lgLoop").addEventListener("change",()=>{state.logoPlay.loop=$("lgLoop").checked;saveStore(LOGO_LOOP_KEY,state.logoPlay.loop);});}
   if($("btnLogoSavePreset"))$("btnLogoSavePreset").addEventListener("click",saveLogoPreset);
+  /* v1.6.15: 표시 시간 빠른 버튼 (계속/3초/5초/10초) */
+  document.querySelectorAll("#lgDurationChips .lg-dur-chip").forEach(b=>b.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();setLogoDurationQuick(+b.dataset.dur);}));
+  /* v1.6.15: 우클릭 컨텍스트 메뉴 — 로고 목록 행 · 로고 세트 행 · PVW 캔버스 */
+  if($("logoItemList"))$("logoItemList").addEventListener("contextmenu",e=>{
+    const row=e.target.closest&&e.target.closest(".logo-item");if(!row)return;
+    e.preventDefault();
+    const it=logoItemById(row.dataset.id);if(!it)return;
+    state.logoSelected=it.id;renderLogoList();loadLogoEditor();drawLogoStage();
+    openLogoItemContextMenu(it,e.clientX,e.clientY);
+  });
+  if($("logoPresetList"))$("logoPresetList").addEventListener("contextmenu",e=>{
+    const row=e.target.closest&&e.target.closest(".logo-preset-row");if(!row)return;
+    e.preventDefault();
+    const rows=[...$("logoPresetList").querySelectorAll(".logo-preset-row")];
+    const idx=rows.indexOf(row);const t=(state.logoPresets||[])[idx];
+    if(!t)return;
+    openLogoPresetContextMenu(t,e.clientX,e.clientY);
+  });
+  if($("cvLogoPvw"))$("cvLogoPvw").addEventListener("contextmenu",e=>{
+    e.preventDefault();
+    openLogoPvwContextMenu(e.clientX,e.clientY);
+  });
+  if($("btnLogoSeedDefaults"))$("btnLogoSeedDefaults").addEventListener("click",restoreDefaultLogoSets);
+  /* v1.6.15: 로고 세트 내보내기/불러오기 (.json) */
+  if($("btnLogoPresetExport"))$("btnLogoPresetExport").addEventListener("click",exportLogoSets);
+  if($("btnLogoPresetImport"))$("btnLogoPresetImport").addEventListener("click",()=>{const f=$("logoPresetFile");if(f){f.value="";f.click();}});
+  if($("logoPresetFile"))$("logoPresetFile").addEventListener("change",async e=>{const f=(e.target.files||[])[0];e.target.value="";if(f)await importLogoPresetFile(f);});
   attachLogoCanvas();
   syncLogoMasterUI();renderLogoDefaultButtons();syncLogoModeUI();renderLogoList();loadLogoEditor();renderLogoPresets();syncLogoToolButtons();syncLogoOverlayRectInputs();drawLogoStage();
   updateLogoRemoteUI();
@@ -10711,7 +11185,7 @@ function workListFileName(kind){
 }
 function saveWorkListFile(kind){
   const list=workListOf(kind);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.14",
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.15",
     savedAt:new Date().toISOString(),scenes:deepCloneV168(list)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),workListFileName(kind));
   toast("💾 "+kindLabelV168(kind)+" 제작 목록 "+list.length+"장을 저장했습니다 — 방송송출 탭 [📂 목록 불러오기]로도 그대로 불러올 수 있습니다");

@@ -48,7 +48,7 @@ from pathlib import Path
 # (.github/workflows/build-windows.yml)는 8791의 /api/health를 확인하므로
 # CI(GITHUB_ACTIONS=true)에서만 8791을 쓰고, 사용자의 Windows PC(exe)에서는
 # 항상 8795로 뜬다. PHOTOSHOP_PORT 환경변수로 언제든 덮어쓸 수 있다.
-VERSION = "1.6.14"
+VERSION = "1.6.15"
 DEFAULT_PORT = 8795
 CI_COMPAT_PORT = 8791
 
