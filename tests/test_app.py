@@ -275,7 +275,7 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
         self.assertIn("v1.6.7", html)
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -1007,7 +1007,7 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
@@ -1166,7 +1166,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.16")
+            self.assertEqual(h["version"], "1.6.17")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -2605,7 +2605,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, backupVersion: p.backupVersion, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.16")
+            self.assertEqual(r["version"], "1.6.17")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["backupVersion"], 1)
             self.assertEqual(r["n"], 3)
@@ -2908,7 +2908,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
@@ -3513,7 +3513,7 @@ class TestV165Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
@@ -4873,7 +4873,7 @@ class TestV166Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.6", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="appModal"', 'id="appModalInput"', 'id="btnScrollStop"', 'id="scrollSeqStatus"',
@@ -5987,7 +5987,7 @@ class TestV167Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="btnShortcutTop"', 'id="btnUpdateCheckTop"', 'id="btnCgClearAll"', "⏹ 전체 비우기",
@@ -6547,7 +6547,7 @@ class TestV168StaticAndServer(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.8", readme)
         self.assertIn('v1.6.8', html)
         self.assertTrue((ROOT / "static" / "stickers.js").exists())
@@ -6564,7 +6564,7 @@ class TestV168StaticAndServer(unittest.TestCase):
                       'id="cutLibCat"', 'id="cutLibGrid"', 'id="setTemplateConvert"', '📦 템플릿 변환 · 폰트 다운로드',
                       'id="settingsTplTarget"', 'id="settingsTplGo"', 'id="settingsTplFile"',
                       'id="autoShortcutKeepChk"', 'id="nElRotate"', 'id="fElRotate"', '바 길이', '바 높이', '회전(각도 °)',
-                      '<script src="stickers.js"></script>', '<!--LIVECG_TOKEN-->']:
+                      '<script src="stickers.js?v=1.6.17"></script>', '<!--LIVECG_TOKEN-->']:
             self.assertIn(token, html, token)
         # 제작 탭 중복 템플릿 변환 버튼 제거
         self.assertNotIn('btnTplConvert', html)
@@ -7368,12 +7368,12 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.9", readme)
         self.assertIn("8795", readme)
-        self.assertIn('id="verNow">v1.6.16', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.16', html)
-        self.assertEqual(js.count('version:"1.6.16"'), 2)
+        self.assertIn('id="verNow">v1.6.17', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.17', html)
+        self.assertEqual(js.count('version:"1.6.17"'), 2)
         # server.py: 8795 기본 · CI 8791 호환 · PHOTOSHOP_PORT
         for token in ["DEFAULT_PORT = 8795", "CI_COMPAT_PORT = 8791", "PHOTOSHOP_PORT",
                       'os.environ.get("GITHUB_ACTIONS") == "true"', "PORT = _resolve_port()"]:
@@ -7394,7 +7394,7 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
-            self.assertEqual(h["version"], "1.6.16")
+            self.assertEqual(h["version"], "1.6.17")
         finally:
             srv.shutdown()
             srv.server_close()
@@ -7411,11 +7411,11 @@ class TestV1610CompactUI(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.10", readme)
-        self.assertIn('id="verNow">v1.6.16', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.16', html)
-        self.assertEqual(js.count('version:"1.6.16"'), 2)
+        self.assertIn('id="verNow">v1.6.17', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.17', html)
+        self.assertEqual(js.count('version:"1.6.17"'), 2)
         # 헤더·탭·툴바·본문 기본 크기 슬림화
         for token in [
             ".logo{font-size:22px",
@@ -7526,11 +7526,11 @@ class TestV1611LogoBroadcast(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.11", readme)
-        self.assertIn('id="verNow">v1.6.16', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.16', html)
-        self.assertEqual(js.count('version:"1.6.16"'), 2)
+        self.assertIn('id="verNow">v1.6.17', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.17', html)
+        self.assertEqual(js.count('version:"1.6.17"'), 2)
         # 1) 탭 이름·위치: 🏷️ 로고송출 은 📡 방송송출 바로 오른쪽(2번째)
         tabs = re.findall(r'<button data-page="(\w+)"', html)
         self.assertEqual(tabs[:3], ["broadcast", "logo", "cut"])
@@ -7991,11 +7991,11 @@ class TestV1612LogoPvw(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.12", readme)
-        self.assertIn('id="verNow">v1.6.16', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.16', html)
-        self.assertEqual(js.count('version:"1.6.16"'), 2)
+        self.assertIn('id="verNow">v1.6.17', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.17', html)
+        self.assertEqual(js.count('version:"1.6.17"'), 2)
         # 1) 로고송출 탭이 방송송출과 같은 툴바 + 목록 + 2분할 PVW/PGM 구조
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
@@ -8256,11 +8256,11 @@ class TestV1613LogoUpright(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.13", readme)
-        self.assertIn('id="verNow">v1.6.16', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.16', html)
-        self.assertEqual(js.count('version:"1.6.16"'), 2)
+        self.assertIn('id="verNow">v1.6.17', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.17', html)
+        self.assertEqual(js.count('version:"1.6.17"'), 2)
         # 1) CORE: UBC·SBS 벡터 워드마크 글리프 + 우상단 정렬 레이아웃
         for tok in ["UBC_WORDMARK_GLYPHS", "UBC_CLOCK_SX", "function ubcWordmarkUnits", "function ubcWordmarkWidth",
                     "function ubcWordmarkPaths", "function ubcClockLineLayout", "function ubcLogoPlan"]:
@@ -8477,7 +8477,7 @@ class TestV1613LogoShortcutPower(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -8766,11 +8766,11 @@ class TestV1614LogoEditModes(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.14", readme)
-        self.assertIn('id="verNow">v1.6.16', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.16', html)
-        self.assertEqual(js.count('version:"1.6.16"'), 2)
+        self.assertIn('id="verNow">v1.6.17', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.17', html)
+        self.assertEqual(js.count('version:"1.6.17"'), 2)
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -9251,11 +9251,11 @@ class TestV1615DefaultLogoSeeds(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.15", readme)
-        self.assertIn('id="verNow">v1.6.16', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.16', html)
-        self.assertEqual(js.count('version:"1.6.16"'), 2)
+        self.assertIn('id="verNow">v1.6.17', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.17', html)
+        self.assertEqual(js.count('version:"1.6.17"'), 2)
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -9651,7 +9651,7 @@ class TestV1615DefaultLogoSeeds(unittest.TestCase):
                 d.save_as(dl_path)
                 payload = json.loads(Path(dl_path).read_text(encoding="utf-8"))
                 self.assertEqual(payload["kind"], "logo-presets")
-                self.assertEqual(payload["version"], "1.6.16")
+                self.assertEqual(payload["version"], "1.6.17")
                 self.assertEqual([p["name"] for p in payload["presets"]],
                                  ["1→2 화면해설 · UBC", "3→4 화면해설 · UBC|SBS", "5→6 화면해설 · UBC+시계 LIVE"])
                 self.assertEqual(len(payload["items"]), 6)
@@ -9660,7 +9660,7 @@ class TestV1615DefaultLogoSeeds(unittest.TestCase):
 
                 # 2) 📥 세트 불러오기 — JSON 파일 업로드 후 목록·세트 반영 + 첫 세트 적용
                 imp = {
-                    "kind": "logo-presets", "version": "1.6.16",
+                    "kind": "logo-presets", "version": "1.6.17",
                     "presets": [{
                         "id": "imp1", "name": "가져온 화면해설 세트", "mode": "section", "sectionIds": ["oldA", "oldB"],
                         "items": [
@@ -9729,11 +9729,11 @@ class TestV1616LogoOffFadeOut(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.16")
+        self.assertEqual(server.VERSION, "1.6.17")
         self.assertIn("### v1.6.16", readme)
-        self.assertIn('id="verNow">v1.6.16', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.16', html)
-        self.assertEqual(js.count('version:"1.6.16"'), 2)
+        self.assertIn('id="verNow">v1.6.17', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.17', html)
+        self.assertEqual(js.count('version:"1.6.17"'), 2)
         # 1) 상단/미니 리모컨 단일 토글 버튼 + 하단 덱링크 장치 끄기 버튼
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
@@ -10042,4 +10042,368 @@ class TestV1616LogoOffFadeOut(unittest.TestCase):
             self.assertEqual(r["onAgain"]["toggle"], "● LOGO 송출 ON")
             self.assertTrue(r["master"])
             self.assertEqual(r["spliters"], {"v": 1, "h": 1})
+            self.assertEqual(errs, [])
+
+
+# v1.6.17 테스트 — 업데이트 직후 정적 파일 캐시 금지(no-store) + ?v=1.6.17 · LOGO 송출 OFF 잠금 방어 ·
+# PGM 미리보기 페이드 아웃(t=0/200/550ms) · 전 영역 우클릭 메뉴(PGM 포함) · 목록 화면 상시 [＋ 파일 추가]
+class TestV1617CacheAndLogoMenu(unittest.TestCase):
+    """v1.6.17 캐시 금지 헤더 · PGM 페이드 아웃 · 우클릭 메뉴 전 영역 · 상시 파일 추가 버튼."""
+
+    def test_v1617_cache_no_store_headers_and_assets_version(self):
+        self.assertEqual(server.VERSION, "1.6.17")
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn('id="verNow">v1.6.17', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.17', html)
+        self.assertEqual(js.count('version:"1.6.17"'), 2)
+        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.17"', js)
+        self.assertIn('<script src="stickers.js?v=1.6.17"></script>', html)
+        self.assertIn('<script src="app.js?v=1.6.17"></script>', html)
+        for tok in ['NO_CACHE_HEADER = "no-store, no-cache, must-revalidate, max-age=0"',
+                    'super().send_header("Cache-Control", NO_CACHE_HEADER)',
+                    'super().send_header("Pragma", "no-cache")', 'super().send_header("Expires", "0")',
+                    "def _no_cache_asset", "def send_header(self, keyword, value):", "NO_CACHE_SUFFIXES"]:
+            self.assertIn(tok, src, tok)
+        for tok in ["LOGO_LOCK_STALE_MS", "function logoOutBusyFresh", "function logoOutTogglingFresh", "function logoOutLocked",
+                    "async function logoBroadcastOff(force)", "logoBroadcastOff(true)", "state.logoOut.togglingAt=Date.now()",
+                    "state.logoOut.busyAt=Date.now()", "function triggerLogoFilePick", "function openLogoListContextMenu",
+                    "function openLogoPresetListContextMenu", "function openLogoPgmContextMenu",
+                    "btnLogoListAddFile", "btnLogoListAddBlank", "📁 파일에서 로고 추가...",
+                    '$("cvLogoPgm").addEventListener("contextmenu"', '$("logoItemList").addEventListener("contextmenu"',
+                    '$("logoPresetList").addEventListener("contextmenu"', '$("logoPlaySection").addEventListener("contextmenu"']:
+            self.assertIn(tok, js, tok)
+        for tok in ['id="btnLogoListAddFile"', 'id="btnLogoListAddBlank"', '＋ 파일 추가', '＋ 빈 페이지',
+                    'logo-list-add-row', '#page-logo.mode-broadcast .logo-list-add-row{display:flex!important}']:
+            self.assertIn(tok, html, tok)
+        sec = readme[readme.index("### v1.6.17"):readme.index("### v1.6.16")]
+        for tok in ["no-store", "?v=1.6.17", "LOGO_LOCK_STALE_MS", "cvLogoPgm", "＋ 파일 추가", "TestV1617CacheAndLogoMenu"]:
+            self.assertIn(tok, sec, tok)
+
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            def head(path, method="GET"):
+                req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", method=method)
+                with urllib.request.urlopen(req) as r:
+                    r.read()
+                    return r.headers
+
+            cc = "no-store, no-cache, must-revalidate, max-age=0"
+            for path in ["/", "/index.html", "/app.js?v=1.6.17", "/app.js", "/stickers.js"]:
+                h = head(path)
+                self.assertEqual(h.get("Cache-Control"), cc, path)
+                self.assertEqual(h.get("Pragma"), "no-cache", path)
+                self.assertEqual(h.get("Expires"), "0", path)
+            for path in ["/", "/app.js"]:
+                h = head(path, "HEAD")
+                self.assertEqual(h.get("Cache-Control"), cc, path)
+                self.assertEqual(h.get("Pragma"), "no-cache", path)
+            # 글꼴 캐시는 그대로, API JSON 은 기존 no-store 유지
+            fh = head("/fonts/Pretendard-Bold.woff2")
+            self.assertIn("max-age=31536000", fh.get("Cache-Control") or "")
+            self.assertNotIn("no-store", fh.get("Cache-Control") or "")
+            self.assertIsNone(fh.get("Pragma"))
+            self.assertEqual(head("/api/health").get("Cache-Control"), "no-store")
+        finally:
+            srv.shutdown()
+
+    def test_v1617_pgm_preview_fades_out_on_toggle_off(self):
+        """LOGO 송출 OFF 직후 #cvLogoPgm 이 t=0 → 200ms → 550ms 로 단계적으로 투명해지고 PGM 없음으로 떨어진다."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(300);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoOverlap=false; state.logoPresets=[];
+              state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoFade=null;
+              state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false;
+              state.logoOut.togglingAt=0; state.logoOut.busyAt=0; state.logoOut.sending=false;
+              state.logoPgmFade=null; state.logoMaster=true;
+              $('logoMasterOn').checked=true; $('ovClockOn').checked=false; $('ovWeatherOn').checked=false;
+              $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              let running=false; const clears=[];
+              const realFetch=window.fetch.bind(window);
+              window.fetch=(u,o)=>{ const s=String(u);
+                if(s.startsWith('/api/logo-out/')){ const js=(obj)=>Promise.resolve({ok:true,json:async()=>obj});
+                  if(s.startsWith('/api/logo-out/start')){running=true;return js({ok:true,message:'로고송출 시작',running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/frame')){return js({ok:true,running,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/clear')){const b=o&&o.body?JSON.parse(o.body):{};clears.push(+b.fade||0);return js({ok:true,fade:+b.fade||0,running,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/stop')){running=false;return js({ok:true,running:false,frames:1,error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/status')){return js({ok:true,running,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/devices')){return js({ok:true,devices:[],note:''});}
+                }
+                return realFetch(u,o);
+              };
+              const mk=c=>makeLogoDataUrl(80,60,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              const a=addLogoItem(mk('#ff2a2a'),'페이드A',{x:111,y:222,w:333,h:144,duration:0});
+              a.on=true; logoItemsSave(); renderLogoList(); loadLogoEditor(); await wait(60);
+              const g=$('cvLogoPgm').getContext('2d');
+              const px=()=>Array.from(g.getImageData(111+166,222+72,1,1).data);
+              const tb=$('btnLogoOutToggle');
+              tb.click(); await wait(700);      // ON + 450ms 페이드 인 완료
+              const onPx=px();
+              tb.click();                        // OFF 클릭: 여기서 동기적으로 페이드 아웃이 시작된다
+              const t0px=px(), t0Fade=state.logoPgmFade&&state.logoPgmFade.kind, t0onAir=state.logoOut.onAir, t0raf=state.logoPgmFadeRaf;
+              await wait(200);
+              const t200px=px(), t200Fade=state.logoPgmFade&&state.logoPgmFade.kind;
+              await wait(350);
+              const t550px=px(), t550Fade=state.logoPgmFade;
+              const done={pgmName:$('logoPgmName').textContent,lamp:$('logoPgmLamp').textContent,playing:state.logoPlay.playing,
+                onAir:state.logoOut.onAir,running:state.logoOut.running,clears:clears.slice(),btn:tb.textContent.trim()};
+              const scripts=[...document.querySelectorAll('script[src]')].map(s=>s.getAttribute('src'));
+              return {onPx,t0px,t0Fade,t0onAir,t0raf,t200px,t200Fade,t550px,t550Fade,done,scripts};
+            }""")
+            # 실행 중 스크립트는 ?v=1.6.17 쿼리로 불러온다
+            self.assertIn("app.js?v=1.6.17", r["scripts"])
+            self.assertIn("stickers.js?v=1.6.17", r["scripts"])
+            # ON 완료 뒤에는 로고가 진하게 보인다
+            self.assertGreater(r["onPx"][0], 240); self.assertLess(r["onPx"][1], 80)
+            # t=0ms 직후: 페이드 아웃 시작(out), 아직 거의 원래 색
+            self.assertEqual(r["t0Fade"], "out")
+            self.assertFalse(r["t0onAir"])
+            self.assertGreater(r["t0raf"], 0)
+            self.assertGreaterEqual(r["t0px"][0], 235)
+            # t=200ms: 페이드 진행 중 — 원래보다 옅어짐 (ease 2p^2 ≈ 0.395 → 알파 ≈ 0.60 → r ≈ 154)
+            self.assertEqual(r["t200Fade"], "out")
+            self.assertLess(r["t200px"][0], r["t0px"][0] - 30)
+            self.assertGreater(r["t200px"][0], 10)
+            self.assertAlmostEqual(r["t200px"][0], 154, delta=45)
+            # t=550ms: 페이드 종료 — 흔적 없이 빈 화면(PGM 없음)
+            self.assertIsNone(r["t550Fade"])
+            self.assertEqual(r["t550px"], [0, 0, 0, 255])
+            d = r["done"]
+            self.assertFalse(d["onAir"]); self.assertTrue(d["running"])
+            self.assertFalse(d["playing"])
+            self.assertEqual(d["clears"], [450])
+            self.assertEqual(d["btn"], "LOGO 송출 OFF")
+            self.assertEqual(d["lamp"], "OFF")
+            self.assertIn("송출 로고 없음", d["pgmName"])
+            self.assertEqual(errs, [])
+
+    def test_v1617_off_wins_over_stuck_lock_and_stale_lock_expires(self):
+        """clear 응답이 멈춰 잠금이 굳어도 ON AIR 면 OFF 우선 처리, 잠금은 8초 뒤 스스로 풀린다."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(300);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoOverlap=false; state.logoPresets=[];
+              state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null;
+              state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false;
+              state.logoOut.togglingAt=0; state.logoOut.busyAt=0; state.logoPgmFade=null; state.logoMaster=true;
+              $('logoMasterOn').checked=true; $('ovClockOn').checked=false; $('ovWeatherOn').checked=false;
+              let running=false;
+              const realFetch=window.fetch.bind(window);
+              window.fetch=(u,o)=>{ const s=String(u);
+                if(s.startsWith('/api/logo-out/')){ const js=(obj)=>Promise.resolve({ok:true,json:async()=>obj});
+                  if(s.startsWith('/api/logo-out/start')){running=true;return js({ok:true,running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/frame')){return js({ok:true,running,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/clear')){return new Promise(()=>{});}   // 응답 없이 멈춘 서버
+                  if(s.startsWith('/api/logo-out/stop')){running=false;return js({ok:true,running:false});}
+                  if(s.startsWith('/api/logo-out/status')){return js({ok:true,running,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/devices')){return js({ok:true,devices:[],note:''});}
+                }
+                return realFetch(u,o);
+              };
+              const mk=c=>makeLogoDataUrl(60,40,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              addLogoItem(mk('#00c853'),'초록',{x:400,y:300,w:200,h:120,duration:0}); logoItemsSave(); renderLogoList(); await wait(50);
+              const tb=$('btnLogoOutToggle');
+              const out={};
+              tb.click(); await wait(400);
+              out.on={onAir:state.logoOut.onAir,running:state.logoOut.running,btn:tb.textContent.trim()};
+              // 1) clear 가 멈춘 상태에서 OFF → UI 는 즉시 OFF, toggling 은 멈춘 요청에 묶인 채 남는다
+              tb.click(); await wait(60);
+              out.hungOff={onAir:state.logoOut.onAir,btn:tb.textContent.trim(),toggling:state.logoOut.toggling,locked:logoOutLocked()};
+              // 2) ON AIR 로 되돌린 뒤 잠금이 굳어 있어도(방금 시작된 잠금) OFF 는 우선 처리
+              state.logoOut.onAir=true; state.logoOut.toggling=true; state.logoOut.togglingAt=Date.now();
+              tb.click(); await wait(30);
+              out.forceOff={onAir:state.logoOut.onAir,btn:tb.textContent.trim()};
+              // 3) 잠금이 오래되면(8초 초과) 스스로 풀려 ON 이 다시 동작
+              state.logoOut.onAir=false; state.logoOut.running=false; state.logoOut.forceAir=false;
+              state.logoOut.toggling=true; state.logoOut.togglingAt=Date.now()-9000;
+              state.logoOut.busy=true; state.logoOut.busyAt=Date.now()-9000;
+              out.staleLocked=logoOutLocked();
+              tb.click(); await wait(400);
+              out.afterStale={onAir:state.logoOut.onAir,running:state.logoOut.running,btn:tb.textContent.trim(),toggling:state.logoOut.toggling,busy:state.logoOut.busy};
+              // 4) 아직 신선한 잠금 중에는 ON 무시(OFF 상태)
+              state.logoOut.onAir=false; state.logoOut.running=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false;
+              updateLogoRemoteUI(); await wait(20);
+              state.logoOut.toggling=true; state.logoOut.togglingAt=Date.now();
+              tb.click(); await wait(120);
+              out.freshBlocked={onAir:state.logoOut.onAir,running:state.logoOut.running,locked:logoOutLocked()};
+              state.logoOut.toggling=false;
+              return out;
+            }""")
+            self.assertEqual(r["on"], {"onAir": True, "running": True, "btn": "● LOGO 송출 ON"})
+            hf = r["hungOff"]
+            self.assertFalse(hf["onAir"]); self.assertEqual(hf["btn"], "LOGO 송출 OFF")
+            self.assertTrue(hf["toggling"]); self.assertTrue(hf["locked"])
+            fo = r["forceOff"]
+            self.assertFalse(fo["onAir"]); self.assertEqual(fo["btn"], "LOGO 송출 OFF")
+            self.assertFalse(r["staleLocked"])
+            a = r["afterStale"]
+            self.assertTrue(a["onAir"]); self.assertTrue(a["running"])
+            self.assertEqual(a["btn"], "● LOGO 송출 ON")
+            self.assertFalse(a["toggling"]); self.assertFalse(a["busy"])
+            fb = r["freshBlocked"]
+            self.assertFalse(fb["onAir"]); self.assertFalse(fb["running"]); self.assertTrue(fb["locked"])
+            self.assertEqual(errs, [])
+
+    def test_v1617_right_click_menu_every_area_and_always_file_add_button(self):
+        """실제 마우스 우클릭으로 목록 행·빈 영역·세트 행·세트 영역·PVW·PGM 메뉴가 화면 위에 뜨고 항목이 동작한다."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            info = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(350);
+              state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false;
+              state.logoPgmFade=null; state.logoMaster=true;
+              $('logoMasterOn').checked=true;
+              setLogoEditMode(false); await wait(60);
+              let running=false;
+              const realFetch=window.fetch.bind(window);
+              window.fetch=(u,o)=>{const s=String(u);
+                if(s.startsWith('/api/logo-out/')){
+                  const js=(obj)=>Promise.resolve({ok:true,json:async()=>obj});
+                  if(s.startsWith('/api/logo-out/start')){running=true;return js({ok:true,message:'로고송출 시작',running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/frame')){return js({ok:true,running,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/clear')){return js({ok:true,fade:450,running,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/stop')){running=false;return js({ok:true,running:false,frames:1,error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/status')){return js({ok:true,running,frames:1,fill:'D3',key:'D4',format:'1080i59.94',error:'',last_error:''});}
+                  if(s.startsWith('/api/logo-out/devices')){return js({ok:true,devices:[],note:''});}
+                }
+                return realFetch(u,o);
+              };
+              $('logoOutFill').value='D3'; $('logoOutKey').value='D4'; logoOutSaveSettings();
+              window.__picked=0; const inp=$('logoAddFile'); inp.click=()=>{window.__picked++;};
+              window.__ctxPrevented=null;
+              /* 실제 우클릭에서 preventDefault 가 불렸는지 — capture 단계에서 초기화하고 preventDefault 호출을 기록한다 */
+              window.addEventListener('contextmenu',()=>{window.__ctxPrevented=false;},true);
+              const __origPD=Event.prototype.preventDefault;
+              Event.prototype.preventDefault=function(){if(this&&this.type==='contextmenu')window.__ctxPrevented=true;return __origPD.apply(this,arguments);};
+              window.__menuInfo=()=>{const m=$('logoCtxMenu');const r=m.getBoundingClientRect();const cx=r.left+Math.max(1,r.width/2),cy=r.top+Math.max(1,r.height/2);const hit=document.elementFromPoint(cx,cy);
+                return {hidden:m.hidden,z:getComputedStyle(m).zIndex,vis:getComputedStyle(m).visibility,display:getComputedStyle(m).display,
+                  labels:[...m.querySelectorAll('.ctx-item')].map(b=>b.textContent),acts:[...m.querySelectorAll('.ctx-item')].map(b=>b.dataset.act),
+                  chips:[...m.querySelectorAll('.ctx-chip')].map(b=>b.textContent),
+                  rect:{x:r.left,y:r.top,w:r.width,h:r.height},inView:r.left>=0&&r.top>=0&&r.right<=window.innerWidth+1&&r.bottom<=window.innerHeight+1,
+                  onTop:!!hit&&(hit===m||m.contains(hit)),prevented:window.__ctxPrevented};};
+              window.__center=(el)=>{const r=el.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),w:Math.round(r.width),h:Math.round(r.height)};};
+              window.__btn=(sel)=>{const b=document.querySelector(sel);if(!b)return null;const r=b.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};};
+              // 목록에 여유 공간이 생기도록 1개만 남긴다
+              const keep=state.logoItems.slice(0,1); state.logoItems=keep; state.logoSelected=keep[0]&&keep[0].id; logoItemsSave(); renderLogoList(); loadLogoEditor(); await wait(60);
+              const listEl=$('logoItemList'); const lr=listEl.getBoundingClientRect();
+              const ex=Math.round(lr.left+lr.width/2), ey=Math.round(lr.bottom-12);
+              const ehit=document.elementFromPoint(ex,ey);
+              const ab=$('btnLogoListAddFile'), abr=ab.getBoundingClientRect();
+              const ahit=document.elementFromPoint(abr.left+abr.width/2,abr.top+abr.height/2);
+              const bb=$('btnLogoListAddBlank');
+              return {
+                pageCls:$('page-logo').className,
+                addBtn:{display:getComputedStyle(ab).display,vis:getComputedStyle(ab).visibility,w:Math.round(abr.width),h:Math.round(abr.height),text:ab.textContent.trim(),onTop:!!ahit&&(ahit===ab||ab.contains(ahit)),x:Math.round(abr.left+abr.width/2),y:Math.round(abr.top+abr.height/2)},
+                blankBtn:{display:getComputedStyle(bb).display,text:bb.textContent.trim()},
+                row:window.__center(document.querySelector('#logoItemList .logo-item')),
+                empty:{x:ex,y:ey,hitId:ehit?ehit.id:''},
+                presetRow:window.__center(document.querySelector('#logoPresetList .logo-preset-row')),
+                setTitle:window.__center(document.querySelector('#logoPlaySection .ts-sub2')),
+                pvw:window.__center($('cvLogoPvw')),
+                pgm:window.__center($('cvLogoPgm')),
+                itemCount:state.logoItems.length,
+              };
+            }""")
+            # 0) 송출모드에서도 목록 화면 [＋ 파일 추가] 버튼이 보이고 클릭이 파일 선택창(#logoAddFile.click)을 부른다
+            self.assertIn("mode-broadcast", info["pageCls"])
+            ab = info["addBtn"]
+            self.assertNotEqual(ab["display"], "none"); self.assertNotEqual(ab["vis"], "hidden")
+            self.assertGreaterEqual(ab["w"], 60); self.assertGreaterEqual(ab["h"], 28)
+            self.assertEqual(ab["text"], "＋ 파일 추가"); self.assertTrue(ab["onTop"])
+            self.assertNotEqual(info["blankBtn"]["display"], "none"); self.assertEqual(info["blankBtn"]["text"], "＋ 빈 페이지")
+            self.assertEqual(info["empty"]["hitId"], "logoItemList")
+            page.mouse.click(ab["x"], ab["y"]); page.wait_for_timeout(60)
+            self.assertEqual(page.evaluate("window.__picked"), 1)
+
+            def rclick(pt):
+                page.mouse.click(pt["x"], pt["y"], button="right")
+                page.wait_for_timeout(90)
+                return page.evaluate("window.__menuInfo()")
+
+            def mclick(sel):
+                pt = page.evaluate("window.__btn(%s)" % json.dumps(sel))
+                self.assertIsNotNone(pt, sel)
+                page.mouse.click(pt["x"], pt["y"]); page.wait_for_timeout(120)
+
+            def visible_menu(mi):
+                self.assertFalse(mi["hidden"])
+                self.assertEqual(mi["z"], "99999"); self.assertEqual(mi["vis"], "visible"); self.assertEqual(mi["display"], "flex")
+                self.assertTrue(mi["inView"], mi["rect"]); self.assertTrue(mi["onTop"], mi["rect"])
+                self.assertTrue(mi["prevented"])
+
+            # 1) 로고 목록 행 우클릭 → 로고 항목 메뉴 (전파 막힘 + 기본 메뉴 차단)
+            mi = rclick(info["row"]); visible_menu(mi)
+            for lab in ["👁️ PVW 스탠바이", "🔴 PGM TAKE", "📁 파일에서 로고 추가...", "＋ 빈 페이지 추가", "🗑 삭제"]:
+                self.assertIn(lab, mi["labels"], lab)
+            self.assertEqual(mi["chips"], ["계속(0초)", "3초", "5초", "10초"])
+            mclick('#logoCtxMenu .ctx-item[data-act="addfile"]')
+            self.assertEqual(page.evaluate("window.__picked"), 2)
+            self.assertTrue(page.evaluate("document.getElementById('logoCtxMenu').hidden"))
+
+            # 2) 로고 목록 빈 영역 우클릭 → 목록 메뉴 (파일 추가·빈 페이지·기본 로고·전체 순환·기본 세트 채우기)
+            mi = rclick(info["empty"]); visible_menu(mi)
+            for lab in ["📁 파일에서 로고 추가...", "＋ 빈 페이지 추가", "＋ UBC 기본 로고 추가", "▶ 전체 순환", "■ 플레이리스트 정지", "⭐ 기본 세트 채우기"]:
+                self.assertIn(lab, mi["labels"], lab)
+            mclick('#logoCtxMenu .ctx-item[data-act="blank"]')
+            self.assertEqual(page.evaluate("state.logoItems.length"), info["itemCount"] + 1)
+            self.assertTrue(page.evaluate("!!state.logoItems[state.logoItems.length-1].blank"))
+            mi = rclick(info["empty"]); visible_menu(mi)
+            mclick('#logoCtxMenu .ctx-item[data-act="addfile"]')
+            self.assertEqual(page.evaluate("window.__picked"), 3)
+
+            # 3) 로고 세트 행 우클릭 → 세트 메뉴, Esc 닫기
+            mi = rclick(info["presetRow"]); visible_menu(mi)
+            for lab in ["＋ 현재 구성으로 새 세트 추가", "🏷️ 세트 이름 변경", "💾 현재 목록으로 세트 덮어쓰기", "🗑 세트 삭제"]:
+                self.assertIn(lab, mi["labels"], lab)
+            page.keyboard.press("Escape"); page.wait_for_timeout(60)
+            self.assertTrue(page.evaluate("document.getElementById('logoCtxMenu').hidden"))
+
+            # 4) 로고 세트 영역 빈 곳(제목) 우클릭 → 세트 목록 메뉴, ⭐ 기본 세트 채우기 동작
+            mi = rclick(info["setTitle"]); visible_menu(mi)
+            for lab in ["＋ 현재 구성으로 새 세트 추가", "📤 로고 세트 내보내기", "📥 로고 세트 불러오기...", "⭐ 기본 세트 채우기"]:
+                self.assertIn(lab, mi["labels"], lab)
+            before = page.evaluate("state.logoItems.length")
+            mclick('#logoCtxMenu .ctx-item[data-act="seed"]')
+            self.assertGreaterEqual(page.evaluate("state.logoItems.length"), before + 3)
+            self.assertIn("기본 세트를 채웠습니다", page.evaluate("document.getElementById('toast').textContent"))
+
+            # 5) PVW 캔버스 우클릭 → PVW 메뉴, 편집모드 켜기
+            mi = rclick(info["pvw"]); visible_menu(mi)
+            for lab in ["🔴 PGM TAKE", "✏ 편집모드 켜기", "📁 파일에서 로고 추가...", "⬛ 로고 화면 비우기"]:
+                self.assertIn(lab, mi["labels"], lab)
+            mclick('#logoCtxMenu .ctx-item[data-act="mode"]')
+            self.assertTrue(page.evaluate("state.logoEditMode"))
+            self.assertIn("mode-edit", page.evaluate("document.getElementById('page-logo').className"))
+
+            # 6) PGM 캔버스 우클릭 → PGM 메뉴 (편집모드: 대상 전환 포함) → 로고 편집 대상 중 시계 선택 → 송출모드 복귀
+            mi = rclick(info["pgm"]); visible_menu(mi)
+            for lab in ["● LOGO 송출 ON (페이드 인)", "⬛ 로고 화면 비우기", "📡 송출모드로 전환", "🏷 로고 편집", "⏱ 시계 편집", "🌤 날씨 편집", "📁 파일에서 로고 추가...", "🔌 덱링크 장치 끄기"]:
+                self.assertIn(lab, mi["labels"], lab)
+            mclick('#logoCtxMenu .ctx-item[data-act="tgt-clock"]')
+            self.assertEqual(page.evaluate("state.logoEditTarget"), "clock")
+            mi = rclick(info["pgm"]); visible_menu(mi)
+            mclick('#logoCtxMenu .ctx-item[data-act="mode"]')
+            self.assertFalse(page.evaluate("state.logoEditMode"))
+            # 7) PGM 메뉴에서 LOGO 송출 ON → 다시 PGM 메뉴에서 OFF
+            mi = rclick(info["pgm"]); visible_menu(mi)
+            mclick('#logoCtxMenu .ctx-item[data-act="toggle"]')
+            page.wait_for_timeout(600)
+            st = page.evaluate("({onAir:state.logoOut.onAir,running:state.logoOut.running,btn:document.getElementById('btnLogoOutToggle').textContent.trim()})")
+            self.assertTrue(st["onAir"]); self.assertTrue(st["running"]); self.assertEqual(st["btn"], "● LOGO 송출 ON")
+            mi = rclick(info["pgm"]); visible_menu(mi)
+            self.assertIn("● LOGO 송출 OFF (페이드 아웃)", mi["labels"])
+            mclick('#logoCtxMenu .ctx-item[data-act="toggle"]')
+            page.wait_for_timeout(600)
+            st = page.evaluate("({onAir:state.logoOut.onAir,btn:document.getElementById('btnLogoOutToggle').textContent.trim()})")
+            self.assertFalse(st["onAir"]); self.assertEqual(st["btn"], "LOGO 송출 OFF")
             self.assertEqual(errs, [])

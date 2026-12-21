@@ -48,7 +48,7 @@ from pathlib import Path
 # (.github/workflows/build-windows.yml)는 8791의 /api/health를 확인하므로
 # CI(GITHUB_ACTIONS=true)에서만 8791을 쓰고, 사용자의 Windows PC(exe)에서는
 # 항상 8795로 뜬다. PHOTOSHOP_PORT 환경변수로 언제든 덮어쓸 수 있다.
-VERSION = "1.6.16"
+VERSION = "1.6.17"
 DEFAULT_PORT = 8795
 CI_COMPAT_PORT = 8791
 
@@ -2912,9 +2912,46 @@ def close_app_window_hook():
     return closed
 
 
+# v1.6.17: 업데이트 직후 브라우저/WebView 가 구버전 app.js·index.html 을 HTTP 캐시로
+# 재사용하면 화면(index.html)은 새 버튼인데 옛 스크립트가 붙어 LOGO 송출 토글이 먹통이 된다.
+# HTML·JS·CSS 응답에는 캐시 금지 헤더를 강제하고, index.html 은 ?v=버전 쿼리로 파일을 부른다.
+NO_CACHE_SUFFIXES = (".html", ".htm", ".js", ".mjs", ".css")
+NO_CACHE_HEADER = "no-store, no-cache, must-revalidate, max-age=0"
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(STATIC_DIR), **kwargs)
+
+    def _no_cache_asset(self):
+        """v1.6.17: 캐시 금지 헤더를 강제할 정적 자산(HTML·JS·CSS)인지.
+        글꼴(/fonts/)·로고 원본(/logos/)·API JSON 은 각자 캐시 정책을 유지한다."""
+        try:
+            path = urllib.parse.unquote(urllib.parse.urlparse(getattr(self, "path", "") or "").path)
+        except Exception:
+            return False
+        if path in ("", "/", "/index.html"):
+            return True
+        low = path.lower()
+        if low.startswith(("/api/", "/fonts/", "/logos/")):
+            return False
+        if low.startswith("/static/"):
+            return low.endswith(NO_CACHE_SUFFIXES) or low in ("/static", "/static/")
+        return low.endswith(NO_CACHE_SUFFIXES)
+
+    def send_header(self, keyword, value):
+        # v1.6.17: HTML·JS·CSS 에 다른 Cache-Control 이 붙어도 아래 end_headers 의 강제 헤더만 나간다
+        if str(keyword).lower() == "cache-control" and self._no_cache_asset():
+            return
+        super().send_header(keyword, value)
+
+    def end_headers(self):
+        if self._no_cache_asset() and not getattr(self, "_no_cache_headers_sent", False):
+            self._no_cache_headers_sent = True
+            super().send_header("Cache-Control", NO_CACHE_HEADER)
+            super().send_header("Pragma", "no-cache")
+            super().send_header("Expires", "0")
+        super().end_headers()
 
     @property
     def owner(self) -> WindowOwner:
@@ -3104,6 +3141,7 @@ class Handler(SimpleHTTPRequestHandler):
             pass
 
     def do_HEAD(self):
+        self._no_cache_headers_sent = False
         if not self._origin_host_ok():
             self._send_json({"ok": False, "error": "허용되지 않은 Origin/Host 요청입니다"}, status=403)
             return
@@ -3116,6 +3154,7 @@ class Handler(SimpleHTTPRequestHandler):
         super().do_HEAD()
 
     def do_GET(self):
+        self._no_cache_headers_sent = False
         if not self._origin_host_ok():
             self._send_json({"ok": False, "error": "허용되지 않은 Origin/Host 요청입니다"}, status=403)
             return
