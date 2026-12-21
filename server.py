@@ -48,7 +48,7 @@ from pathlib import Path
 # (.github/workflows/build-windows.yml)는 8791의 /api/health를 확인하므로
 # CI(GITHUB_ACTIONS=true)에서만 8791을 쓰고, 사용자의 Windows PC(exe)에서는
 # 항상 8795로 뜬다. PHOTOSHOP_PORT 환경변수로 언제든 덮어쓸 수 있다.
-VERSION = "1.6.15"
+VERSION = "1.6.16"
 DEFAULT_PORT = 8795
 CI_COMPAT_PORT = 8791
 
@@ -437,6 +437,7 @@ class CgOutput:
         self.pending = None                    # 페이드 뒤 바꿀 프레임
         self.fade_total = 0.0
         self.fade_start = 0.0
+        self.fade_kind = "cross"
         self.frames = 0
         self.error = ""
         self.last_error = ""
@@ -527,6 +528,7 @@ class CgOutput:
                 self.pending = None
                 self.fade_total = 0.0
                 self.fade_start = 0.0
+                self.fade_kind = "cross"
                 self._run = True
                 self.alive = True
                 self.started_at = time.time()
@@ -610,7 +612,12 @@ class CgOutput:
             if t >= 1:
                 return self.pending if self.pending is not None else self.frame
             if self.pending is not None:
-                # 앞 절반: 지금 화면 페이드아웃, 뒤 절반: 새 화면 페이드인
+                # v1.6.16: 빈 화면으로 지우면(out) 전체 시간 동안 페이드아웃,
+                # 빈 화면에서 새 화면이면(in) 전체 시간 동안 페이드인, 그 외(cross)는 앞뒤 절반씩
+                if self.fade_kind == "out":
+                    return scale_alpha(self.frame, 1 - t)
+                if self.fade_kind == "in":
+                    return scale_alpha(self.pending, t)
                 if t < 0.5:
                     return scale_alpha(self.frame, 1 - t * 2)
                 return scale_alpha(self.pending, (t - 0.5) * 2)
@@ -630,6 +637,10 @@ class CgOutput:
                 if t < 0:
                     t = 0.0
                 if self.pending is not None:
+                    if self.fade_kind == "out":
+                        return scale_alpha(self.frame, 1 - t)
+                    if self.fade_kind == "in":
+                        return scale_alpha(self.pending, t)
                     if t < 0.5:
                         return scale_alpha(self.frame, 1 - t * 2)
                     return scale_alpha(self.pending, (t - 0.5) * 2)
@@ -690,6 +701,14 @@ class CgOutput:
             elif delay < -0.5:
                 next_t = time.monotonic()
 
+    @staticmethod
+    def _frame_is_blank(frame: bytes) -> bool:
+        """v1.6.16: 모든 픽셀이 투명(알파 0)인 프레임인지 확인."""
+        try:
+            return not any(frame[3::4])
+        except Exception:
+            return False
+
     def set_frame(self, frame: bytes, fade_ms: int = 0):
         if len(frame) != CG_W * CG_H * 4:
             return False, f"프레임 크기가 다릅니다 ({len(frame)}바이트)"
@@ -702,6 +721,13 @@ class CgOutput:
                     self.pending = None
                     self.fade_total = 0.0
                 data = bytes(frame)
+                # v1.6.16: 목표가 투명 프레임이면 페이드아웃(out), 출발점이 투명이면 페이드인(in)
+                if self._frame_is_blank(data):
+                    self.fade_kind = "out"
+                elif self._frame_is_blank(self.frame):
+                    self.fade_kind = "in"
+                else:
+                    self.fade_kind = "cross"
                 self.pending = data
                 self.fade_total = fade_ms / 1000.0
                 self.fade_start = time.monotonic()      # 전처리 뒤부터 페이드 시간을 센다
@@ -709,6 +735,7 @@ class CgOutput:
                 self.frame = bytes(frame)
                 self.pending = None
                 self.fade_total = 0.0
+                self.fade_kind = "cross"
         return True, "송출 화면을 바꿨습니다"
 
     def clear(self, fade_ms: int = 0):
@@ -755,6 +782,7 @@ class CgOutput:
                 self.pending = None
                 self.fade_total = 0.0
                 self.fade_start = 0.0
+                self.fade_kind = "cross"
                 self.alive = False
 
     def status(self):
@@ -3518,8 +3546,13 @@ class Handler(SimpleHTTPRequestHandler):
                 LOGO_OUT.stop()
                 self._send_json({"ok": True, "message": "로고송출을 껐습니다", **logo_out_status()})
             elif self.path == "/api/logo-out/clear":
-                ok, msg = LOGO_OUT.clear(fade_ms=int(data.get("fade") or 0))
-                self._send_json({"ok": ok, "message": "로고 화면을 비웠습니다 (투명)", **logo_out_status()})
+                try:
+                    fade_ms = max(0, min(int(data.get("fade") or 0), 5000))
+                except (TypeError, ValueError):
+                    fade_ms = 0
+                ok, msg = LOGO_OUT.clear(fade_ms=fade_ms)
+                self._send_json({"ok": ok, "message": "로고 화면을 비웠습니다 (투명)",
+                                 "fade": fade_ms, **logo_out_status()})
             return
         if self.path == "/api/webpage":
             url = data.get("url") if isinstance(data, dict) else ""

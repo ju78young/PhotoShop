@@ -461,6 +461,11 @@ window.fitProdStageCanvases=fitProdStageCanvases;
      hVar:"--bcast-bottomh", hKey:"bcastBottomh",
      wMin:280,wMax:1300,wReserve:620,hMin:120,hMax:1100,
      panelSel:".t-left", bottomSel:".bottombar"},
+    /* v1.6.16: 🏷️ 로고송출 탭에도 방송송출과 똑같은 미리보기 크기 조절(경계 드래그 + ◀ 좁게/넓게 ▶) */
+    {sel:"#logoLayout", name:"logo", wVar:"--playlistw", wKey:"logoplaylistw",
+     hVar:"--bcast-bottomh", hKey:"logobcastbottomh",
+     wMin:280,wMax:1300,wReserve:620,hMin:120,hMax:1100,
+     panelSel:".t-left", bottomSel:".bottombar"},
     {sel:".layout.prod3", name:"prod3", wVar:"--prodlistw", wKey:"prodlistw",
      hVar:"--prodbottomh", hKey:"prodbottomh",
      wMin:260,wMax:1000,wReserve:520,hMin:120,hMax:900,
@@ -495,8 +500,9 @@ window.fitProdStageCanvases=fitProdStageCanvases;
         item.defaultH=parseFloat(cs.getPropertyValue(spec.hVar))||spec.hMin;
       }
       item.refreshDefaults=refreshDefaults;
+      const isBcastLike=()=>spec.name==="tornado"||spec.name==="logo";
       function reserveW(lr){
-        if(spec.name==="tornado")return Math.max(spec.wReserve,Math.round(Math.min(620,lr.width*0.45)));
+        if(isBcastLike())return Math.max(spec.wReserve,Math.round(Math.min(620,lr.width*0.45)));
         return spec.wReserve;
       }
       function centerMinHeight(lr,listW){
@@ -511,7 +517,7 @@ window.fitProdStageCanvases=fitProdStageCanvases;
       function maxHFor(lr,listW){
         const cs=getComputedStyle(layout);
         let reserve=180;
-        if(spec.name==="tornado"){
+        if(isBcastLike()){
           const tbar=parseFloat(cs.getPropertyValue("--tbarh"))||0;
           const gap=parseFloat(cs.rowGap)||8;
           reserve=tbar+gap*2+Math.round(centerMinHeight(lr,listW)*0.86);
@@ -545,7 +551,8 @@ window.fitProdStageCanvases=fitProdStageCanvases;
         if(bottom&&sh){const br=bottom.getBoundingClientRect();
           sh.style.top=(br.top-lr.top)+"px";sh.style.left=(br.left-lr.left)+"px";
           sh.style.width=br.width+"px";sh.style.right="auto";}
-        if(spec.name==="tornado")fitCgMonitors();
+        if(spec.name==="tornado")fitCgMonitors($("bcastCenter"));
+        else if(spec.name==="logo")fitCgMonitors($("logoCenter"));
         if(typeof fitProdStageCanvases==="function")fitProdStageCanvases();
       };
       item.reposition=reposition;
@@ -605,6 +612,7 @@ window.fitProdStageCanvases=fitProdStageCanvases;
       refreshDefaults();
       reposition();
       if(spec.name==="tornado")window.listWidthAPI.tornado=layout;
+      if(spec.name==="logo")window.listWidthAPI.logo=layout;
       if(spec.name==="prod3"&&!window.listWidthAPI.prod3)window.listWidthAPI.prod3=layout;
     });
   }
@@ -615,16 +623,21 @@ window.fitProdStageCanvases=fitProdStageCanvases;
   document.querySelectorAll("#tabs button[data-page]").forEach(b=>{
     b.addEventListener("click",()=>setTimeout(()=>window.repositionSplitters(),30));
   });
-  // 페이지 목록 상단 ◀ 좁게 / 넓게 ▶ 빠른 폭 조절
-  function nudgeList(delta){
-    const layout=window.listWidthAPI.tornado;if(!layout||!layout._psListWidth)return;
+  // 페이지 목록 · 로고 목록 상단 ◀ 좁게 / 넓게 ▶ 빠른 폭 조절
+  function nudgeList(kind,delta){
+    const layout=window.listWidthAPI[kind];if(!layout||!layout._psListWidth)return;
     const w=layout._psSetListWidth(layout._psListWidth()+delta,true);
-    if(typeof fitSceneRows==="function")fitSceneRows();
-    toast("페이지 목록 폭 "+w+"px");
+    if(kind==="tornado"&&typeof fitSceneRows==="function")fitSceneRows();
+    if(kind==="logo"&&typeof drawLogoStage==="function"&&$("page-logo")&&$("page-logo").classList.contains("on"))drawLogoStage();
+    toast((kind==="logo"?"로고 목록":"페이지 목록")+" 폭 "+w+"px — PVW/PGM 미리보기 크기가 조절됩니다");
+    try{localStorage.setItem(KEY,JSON.stringify(saved));}catch(e){}
   }
   const nb=$("btnListNarrow"),wb=$("btnListWide");
-  if(nb)nb.addEventListener("click",()=>nudgeList(-60));
-  if(wb)wb.addEventListener("click",()=>nudgeList(60));
+  if(nb)nb.addEventListener("click",()=>nudgeList("tornado",-60));
+  if(wb)wb.addEventListener("click",()=>nudgeList("tornado",60));
+  const lnb=$("btnLogoListNarrow"),lwb=$("btnLogoListWide");
+  if(lnb)lnb.addEventListener("click",()=>nudgeList("logo",-60));
+  if(lwb)lwb.addEventListener("click",()=>nudgeList("logo",60));
 })();
 
 /* ---------- 아래 기본 설정메뉴로 색상·폰트·크기 이동 ---------- */
@@ -3120,7 +3133,9 @@ function logoStyleSave(){saveStore("photoshop-logo-style",state.logoStyle||{});}
    겹침 표시(logoOverlap)는 명시적으로 켤 때만 사용한다. */
 state.logoPgmId=null;
 state.logoOverlap=loadStore("photoshop-logo-overlap",false)===true;
-state.logoOut={running:false,busy:false,sending:false,dirty:true,lastError:"",fill:"",key:"",format:"1080i59.94",nextAt:0,forceAir:false};
+state.logoOut={running:false,onAir:false,busy:false,toggling:false,sending:false,dirty:true,lastError:"",fill:"",key:"",format:"1080i59.94",nextAt:0,fadeUntil:0,forceAir:false};
+/* v1.6.16: PGM 미리보기 페이드(로고 송출 OFF·개별 페이드 전환) 상태와 RAF 핸들 */
+state.logoPgmFade=null;state.logoPgmFadeRaf=0;
 function overlaySettings(){
   return {clockOn:$("ovClockOn").checked,clockPos:$("ovClockPos").value,
     weatherOn:!!($("ovWeatherOn")&&$("ovWeatherOn").checked),
@@ -4542,7 +4557,7 @@ function sceneListFileName(){
 }
 function saveSceneListFile(){
   const shapes=(typeof customShapesList==="function"?customShapesList():[]);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.15",savedAt:new Date().toISOString(),
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.16",savedAt:new Date().toISOString(),
     scenes:state.scenes,customShapes:shapes,customShapesVersion:(typeof CUSTOM_SHAPES_BACKUP_VERSION==="number"?CUSTOM_SHAPES_BACKUP_VERSION:1)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),sceneListFileName());
   toast("💾 페이지 목록 "+state.scenes.length+"장을 저장했습니다 (뉴스·예능·스크롤·변환 · 프리셋 "+shapes.length+"개 · backupVersion 1)");
@@ -6377,6 +6392,21 @@ function drawLogoItemAt(x,it,now){
 }
 /* v1.6.14: 로고 전환 크로스페이드(기본 0.45초) — PVW/PGM 미리보기와 LOGO_OUT 송출 프레임에 동일 적용 */
 const LOGO_FADE_MS=450;
+/* v1.6.16: PGM 미리보기 페이드 — 서버 LOGO_OUT 페이드와 같은 시간으로 부드럽게 그린다.
+   kind: "out"(from→투명) · "in"(투명→to) · "cross"(from→to) */
+function logoPgmFadeStart(fadeObj){
+  state.logoPgmFade=Object.assign({kind:"out",startAt:Date.now(),dur:LOGO_FADE_MS},fadeObj||{});
+  if(state.logoPgmFadeRaf)return;
+  if(typeof requestAnimationFrame!=="function"){state.logoPgmFade=null;return;}
+  const step=()=>{
+    state.logoPgmFadeRaf=0;
+    const f=state.logoPgmFade;if(!f){try{drawLogoStage();}catch(e){}return;}
+    try{if($("page-logo")&&$("page-logo").classList.contains("on"))drawLogoOutputPreviews(Date.now());}catch(e){}
+    if(Date.now()-f.startAt>=f.dur){state.logoPgmFade=null;try{drawLogoStage();}catch(e){}return;}
+    state.logoPgmFadeRaf=requestAnimationFrame(step);
+  };
+  state.logoPgmFadeRaf=requestAnimationFrame(step);
+}
 function logoFadeBegin(fromId,toId,at){
   if(!fromId||!toId||fromId===toId){state.logoFade=null;return;}
   state.logoFade={fromId,toId,startAt:at==null?Date.now():+at,dur:LOGO_FADE_MS};
@@ -6755,7 +6785,7 @@ async function logoMigrateLegacyDefaults(force){
     /* 1) v1.6.12 기본 동적 로고가 옛 좌상단 기본값(48,40)에 그대로 있으면 우상단 기본 위치로 */
     for(const it of items){
       if(!it)continue;
-      if((it.kind==="ubc"||it.kind==="ubcweather")&&!it.origin&&it.x===48&&it.y===40){
+      if((it.kind==="ubc"||it.kind==="ubcweather")&&!it.origin&&!it.builtin&&!it.presetKey&&it.x===48&&it.y===40){
         const p=logoDefaultPos(it.w);it.x=p.x;it.y=p.y;it.builtin=true;changed=true;
       }
     }
@@ -6796,29 +6826,39 @@ function logoOutSaveSettings(){
 })();
 function logoOutStatusText(d){
   if(!d)return;
-  const was=state.logoOut.running;
+  const was=!!state.logoOut.running;
   const err=String(d.last_error||d.error||"").trim();
   /* v1.6.13: DeckLink 미연결 환경에서도 LOGO 송출 ON 시 UI·PGM 상태를 ON AIR로 유지한다 */
   if(state.logoOut.forceAir&&!d.running){
     state.logoOut.running=true;
     if(err)state.logoOut.lastError=err;
-    const chip=$("logoOutChip");if(chip){chip.textContent="로고송출: ● ON AIR";chip.dataset.state="on";}
-    const st=$("logoOutStatus");if(st)st.textContent="● 로고송출 ON AIR · DeckLink 미연결 — 화면(PGM) 미리보기로 동작 중"+(err?" · "+err:"");
-    updateLogoRemoteUI();drawLogoOutputPreviews();
+    updateLogoRemoteUI();try{drawLogoOutputPreviews();}catch(e){}
     return;
   }
   state.logoOut.running=!!d.running;
-  if(d.running){state.logoOut.forceAir=false;state.logoOut.lastError="";}
+  if(d.running){state.logoOut.forceAir=false;if(!err)state.logoOut.lastError="";}
+  else if(was&&!state.logoOut.toggling){state.logoOut.onAir=false;}
   if(err)state.logoOut.lastError=err;
   if(d.fill!=null&&d.fill)state.logoOut.fill=d.fill;
   if(d.key!=null&&d.key)state.logoOut.key=d.key;
   const chip=$("logoOutChip");
-  if(chip){chip.textContent=d.running?"로고송출: ● ON AIR":"로고송출: 꺼짐";chip.dataset.state=d.running?"on":"off";}
+  if(chip){
+    if(d.running&&state.logoOut.onAir){chip.textContent="로고송출: ● ON AIR";chip.dataset.state="on";}
+    else if(d.running){chip.textContent="로고송출: 대기 (DeckLink ON)";chip.dataset.state="idle";}
+    else{chip.textContent="로고송출: 꺼짐";chip.dataset.state="off";}
+  }
   const st=$("logoOutStatus");
-  if(st)st.textContent=d.running?("● 로고송출 ON AIR · Fill="+(d.fill||d.logo_fill_device||state.logoOut.fill||"")+" / Key="+(d.key||d.logo_key_device||state.logoOut.key||"")+" / "+(d.format||state.logoOut.format||"")+" · "+(d.frames!=null?d.frames+"프레임":"")+(err?" · 경고: "+err:"")):("로고송출: 꺼짐"+(err?" · "+err:"")+" · 방송송출과 별도 장치(DeckLink 4출력 기준 3·4번 포트)로 내보냅니다.");
+  if(st){
+    const dev="Fill="+(d.fill||d.logo_fill_device||state.logoOut.fill||"")+" / Key="+(d.key||d.logo_key_device||state.logoOut.key||"")+" / "+(d.format||state.logoOut.format||"")+(d.frames!=null?" · "+d.frames+"프레임":"");
+    if(d.running){
+      st.textContent=(state.logoOut.onAir?"● 로고송출 ON AIR · ":"로고 DeckLink ON · 로고 OFF 대기 · ")+dev+(err?" · 경고: "+err:"")+(!state.logoOut.onAir?" · 장치 유지 중 — LOGO 송출 ON 시 바로 페이드 인":"");
+    }else{
+      st.textContent="로고송출: 꺼짐"+(err?" · "+err:"")+" · 방송송출과 별도 장치(DeckLink 4출력 기준 3·4번 포트)로 내보냅니다.";
+    }
+  }
   if(was&&!d.running&&err){try{toast("로고송출이 중단되었습니다 — "+err);}catch(e){}}
   updateLogoRemoteUI();
-  drawLogoOutputPreviews();
+  try{drawLogoOutputPreviews();}catch(e){}
 }
 async function refreshLogoOutStatus(){try{logoOutStatusText(await (await fetch("/api/logo-out/status")).json());}catch(e){}}
 function logoOutCurrentSlot(now){
@@ -6831,14 +6871,23 @@ function logoOutCurrentSlot(now){
 }
 function updateLogoRemoteUI(){
   const items=state.logoItems||[];
-  const running=!!state.logoOut.running;
+  const deck=!!state.logoOut.running;
+  const air=!!state.logoOut.onAir&&(deck||!!state.logoOut.forceAir);
+  const chipText=air?"로고송출: ● ON AIR":(deck?"로고송출: 대기 (DeckLink ON)":"로고송출: 꺼짐");
+  const chipState=air?"on":(deck?"idle":"off");
   const chip=$("logoDataChip");
-  if(chip){chip.textContent=running?"로고송출: ● ON AIR":"로고송출: 꺼짐";chip.dataset.state=running?"on":"off";}
-  /* v1.6.13: 상단 LOGO 송출 ON/OFF 버튼·탈리와 방송송출 미니 리모컨을 같은 상태로 동기화 */
-  const pg=$("logoPowerGroup");if(pg)pg.classList.toggle("onair",running);
-  const tally=$("logoAirTally");if(tally){tally.classList.toggle("onair",running);tally.classList.toggle("live",running);const tb=tally.querySelector("b");if(tb)tb.textContent=running?"ON AIR":"OFF";}
-  for(const id of ["btnLogoOutStart","btnRemoteLogoOutStart"]){const b=$(id);if(b){b.classList.toggle("onair",running);b.classList.toggle("live",running);b.setAttribute("aria-pressed",running?"true":"false");}}
-  for(const id of ["btnLogoOutStop","btnRemoteLogoOutStop"]){const b=$(id);if(b)b.setAttribute("aria-pressed",running?"false":"true");}
+  if(chip){chip.textContent=chipText;chip.dataset.state=chipState;}
+  const oc=$("logoOutChip");if(oc){oc.textContent=chipText;oc.dataset.state=chipState;}
+  /* v1.6.13: 상단 LOGO 송출 토글·탈리와 방송송출 미니 리모컨을 같은 상태로 동기화 */
+  const pg=$("logoPowerGroup");if(pg)pg.classList.toggle("onair",air);
+  const tally=$("logoAirTally");if(tally){tally.classList.toggle("onair",air);tally.classList.toggle("live",air);const tb=tally.querySelector("b");if(tb)tb.textContent=air?"ON AIR":"OFF";}
+  for(const id of ["btnLogoOutToggle","btnRemoteLogoOutToggle"]){
+    const b=$(id);if(!b)continue;
+    b.classList.toggle("onair",air);b.classList.remove("live");
+    b.setAttribute("aria-pressed",air?"true":"false");
+    b.textContent=air?"● LOGO 송출 ON":"LOGO 송출 OFF";
+    b.title=air?"LOGO 송출 ON — 누르면 로고만 페이드 아웃합니다 (DeckLink 출력은 유지)":"LOGO 송출 OFF — 누르면 로고를 페이드 인 송출합니다 (DeckLink는 필요할 때만 켜기)";
+  }
   const cur=logoOutCurrentSlot();
   const nowEl=$("logoRemoteNow");
   if(nowEl){
@@ -6848,12 +6897,9 @@ function updateLogoRemoteUI(){
     else nowEl.textContent="현재 슬롯: 없음";
   }
   const rs=$("logoRemoteStatus");
-  if(rs)rs.textContent=running?("● ON AIR · Fill="+(state.logoOut.fill||"—")+" / Key="+(state.logoOut.key||"—")):"별도 DeckLink Fill/Key · 꺼짐";
-  for(const [id,dis] of [["btnRemoteLogoOutStart",running],["btnRemoteLogoOutStop",!running],["btnLogoOutStart",running],["btnLogoOutStop",!running]]){
-    const b=$(id);if(b)b.disabled=dis;
-  }
-  const pill=$("logoOutPill");if(pill){pill.innerHTML="로고 DeckLink <b>"+(running?"ON":"OFF")+"</b>";pill.classList.toggle("live",running);}
-  const lamp=$("logoPgmLamp");if(lamp){lamp.textContent=running?"ON AIR":"OFF";lamp.classList.toggle("live",running);}
+  if(rs)rs.textContent=air?("● ON AIR · Fill="+(state.logoOut.fill||"—")+" / Key="+(state.logoOut.key||"—")):(deck?("대기(로고 OFF) · DeckLink ON · Fill="+(state.logoOut.fill||"—")+" / Key="+(state.logoOut.key||"—")):"별도 DeckLink Fill/Key · 꺼짐");
+  const pill=$("logoOutPill");if(pill){pill.innerHTML="로고 DeckLink <b>"+(deck?"ON":"OFF")+"</b>";pill.classList.toggle("live",deck);}
+  const lamp=$("logoPgmLamp");if(lamp){lamp.textContent=air?"ON AIR":"OFF";lamp.classList.toggle("live",air);}
 }
 function composeLogoOutput(now){
   const c=mkCanvas(1920,1080),x=c.getContext("2d");
@@ -6875,6 +6921,8 @@ async function sendLogoFrame(canvas,fade){
 }
 async function logoOutPush(fade){
   if(state.logoOut.forceAir)return null;   /* v1.6.13: DeckLink 미연결 화면 미리보기 모드는 서버로 프레임을 보내지 않는다 */
+  if(!state.logoOut.onAir)return null;     /* v1.6.16: LOGO 송출 OFF 상태에서는 프레임을 보내지 않는다(서버 clear 페이드 유지) */
+  if(state.logoOut.toggling&&!(fade>0))return null;
   if(!state.logoOut.running||state.logoOut.sending)return null;
   state.logoOut.sending=true;
   try{
@@ -6897,7 +6945,8 @@ function logoPreviewAnimated(){
   return logoOutAnimated()||logoItemFastAnimated(sel)||logoItemLiveAnimated(sel);
 }
 function logoOutTick(){
-  if(!state.logoOut.running||state.logoOut.sending)return;
+  if(!state.logoOut.onAir||!state.logoOut.running||state.logoOut.sending||state.logoOut.toggling||state.logoOut.forceAir)return;
+  if(Date.now()<(state.logoOut.fadeUntil||0))return;   /* v1.6.16: 페이드 인 도중 틱 프레임(fade 0)이 서버 페이드를 덮지 않게 */
   if(state.logoOut.dirty){logoOutPush(0);return;}
   const active=logoActiveList(Date.now());
   if(active.some(logoItemFastAnimated)){logoOutPush(0);return;}
@@ -6909,7 +6958,7 @@ function logoOutTick(){
 function logoOutSync(){
   state.logoOut.dirty=true;
   updateLogoRemoteUI();
-  if(state.logoOut.running&&!state.logoOut.sending)logoOutPush(0);
+  if(state.logoOut.onAir&&state.logoOut.running&&!state.logoOut.sending&&!state.logoOut.toggling&&!state.logoOut.forceAir)logoOutPush(0);
 }
 function logoDrawSelectionBox(x,r,label,color){
   if(!r)return;
@@ -6967,14 +7016,37 @@ function drawLogoOutputPreviews(now){
     if(pg.width!==1920)pg.width=1920;if(pg.height!==1080)pg.height=1080;
     const x=pg.getContext("2d");
     /* v1.6.12: TAKE 절체 때 이전 로고를 clearRect로 깨끗이 지운 뒤 새 로고만 그린다
-       v1.6.14: 플레이리스트/구간 전환 중에는 크로스페이드 · 시계·날씨 레이어 함께 합성 */
+       v1.6.14: 플레이리스트/구간 전환 중에는 크로스페이드 · 시계·날씨 레이어 함께 합성
+       v1.6.16: LOGO 송출 OFF/ON 시 PGM 미리보기도 부드럽게 페이드 아웃/인 */
     x.clearRect(0,0,1920,1080);drawStudioBg(x);
-    const list=(state.logoMaster!==false)?logoActiveList(t):[];
-    if(state.logoMaster!==false)drawLogoActiveFrame(x,t);
-    drawLogoClockWeatherLayers(x,t);
-    if(!list.length&&!logoClockLayerOn()&&!logoWeatherLayerOn()){
-      x.fillStyle="#6d7f95";x.font=`700 40px ${fontFamily("Pretendard")}`;x.textAlign="center";x.textBaseline="middle";
-      x.fillText(state.logoMaster===false?"로고 표시 OFF":"PGM 없음 — [TAKE]를 누르면 여기로 나갑니다",960,540);
+    let fading=false;
+    const pf=state.logoPgmFade;
+    if(pf){
+      const p=Math.max(0,Math.min(1,(t-(+pf.startAt||0))/Math.max(1,+pf.dur||LOGO_FADE_MS)));
+      if(p>=1){
+        state.logoPgmFade=null;
+      }else{
+        fading=true;
+        const e=p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2;
+        if(pf.kind==="out"&&pf.from){x.save();x.globalAlpha=Math.max(0,1-e);x.drawImage(pf.from,0,0);x.restore();}
+        else if(pf.kind==="in"&&pf.to){x.save();x.globalAlpha=e;x.drawImage(pf.to,0,0);x.restore();}
+        else{
+          if(pf.from){x.save();x.globalAlpha=Math.max(0,1-e);x.drawImage(pf.from,0,0);x.restore();}
+          if(pf.to){x.save();x.globalAlpha=e;x.drawImage(pf.to,0,0);x.restore();}
+        }
+      }
+    }
+    let list=[];
+    if(!fading){
+      list=(state.logoMaster!==false)?logoActiveList(t):[];
+      if(state.logoMaster!==false)drawLogoActiveFrame(x,t);
+      drawLogoClockWeatherLayers(x,t);
+      if(!list.length&&!logoClockLayerOn()&&!logoWeatherLayerOn()){
+        x.fillStyle="#6d7f95";x.font=`700 40px ${fontFamily("Pretendard")}`;x.textAlign="center";x.textBaseline="middle";
+        x.fillText(state.logoMaster===false?"로고 표시 OFF":"PGM 없음 — [TAKE]를 누르면 여기로 나갑니다",960,540);
+      }
+    }else{
+      try{list=(state.logoMaster!==false)?logoActiveList(t):[];}catch(e){list=[];}
     }
     drawSafeAreaGuide(x,1920,1080);
     const nm=$("logoPgmName");
@@ -6984,9 +7056,9 @@ function drawLogoOutputPreviews(now){
       else nm.textContent=list.map(it=>{const i=items.indexOf(it);return (i>=0?(i+1)+"번 ":"")+(it.name||"로고");}).join(" · ")+((logoClockLayerOn()||logoWeatherLayerOn())?" + "+[logoClockLayerOn()?"시계":null,logoWeatherLayerOn()?"날씨":null].filter(Boolean).join("·"):"");
     }
   }
-  const lamp=$("logoPgmLamp");if(lamp){const on=!!state.logoOut.running;lamp.textContent=on?"ON AIR":"OFF";lamp.classList.toggle("live",on);}
+  const lamp=$("logoPgmLamp");if(lamp){const on=!!state.logoOut.onAir&&(!!state.logoOut.running||!!state.logoOut.forceAir);lamp.textContent=on?"ON AIR":"OFF";lamp.classList.toggle("live",on);}
 }
-async function logoOutStart(quiet){
+async function logoOutStart(quiet,skipPush){
   if(state.logoOut.busy)return false;
   logoOutSaveSettings();
   state.logoOut.busy=true;
@@ -6999,23 +7071,78 @@ async function logoOutStart(quiet){
       shaped:($("logoOutShaped")||{}).value!=="straight",invert:!!($("logoOutInvert")||{}).checked});
     logoOutStatusText(d);
     if(!quiet)toast((d&&d.message)||(d&&d.ok?"로고송출을 켰습니다":"로고송출을 켜지 못했습니다"));
-    if(d&&d.ok){state.logoOut.forceAir=false;ensureLogoMasterOn();state.logoOut.dirty=true;await logoOutPush(0);renderLogoList();}
+    if(d&&d.ok){state.logoOut.forceAir=false;ensureLogoMasterOn();state.logoOut.dirty=true;if(!skipPush&&state.logoOut.onAir)await logoOutPush(0);renderLogoList();}
     return !!(d&&d.ok);
   }catch(err){if(!quiet)toast("로고송출 시작 실패: "+err.message);return false;}
   finally{state.logoOut.busy=false;}
 }
-async function logoOutStop(){
+/* v1.6.16: 덱링크 장치 실제 정지 — 하단 [🔌 덱링크 장치 끄기] 전용. LOGO 송출 OFF 와는 별개 */
+async function logoOutStop(quiet){
   state.logoOut.forceAir=false;
-  try{const d=await cgPost("/api/logo-out/stop",{});logoOutStatusText(d);toast("로고송출을 껐습니다");return true;}
-  catch(err){toast("로고송출 끄기 실패: "+err.message);return false;}
+  state.logoOut.onAir=false;
+  try{
+    const d=await cgPost("/api/logo-out/stop",{});
+    state.logoOut.running=false;
+    logoOutStatusText(d);
+    if(quiet!==true)toast("덱링크 장치를 껐습니다");
+    return true;
+  }catch(err){if(quiet!==true)toast("덱링크 장치 끄기 실패: "+err.message);return false;}
+}
+function logoCaptureOutputCanvas(){
+  try{const g=composeLogoOutput();const c=mkCanvas(1920,1080);c.getContext("2d").drawImage(g,0,0);return c;}catch(e){return null;}
+}
+/* v1.6.16: LOGO 송출 OFF — DeckLink 장치(/api/logo-out/stop)는 건드리지 않고
+   플레이리스트만 멈춘 뒤 /api/logo-out/clear?fade=450 으로 투명하게 페이드 아웃한다. */
+async function logoFadeOutOnly(){
+  const ghost=(state.logoOut.onAir||state.logoPgmId||state.logoPlay.playing)?logoCaptureOutputCanvas():null;
+  state.logoOut.onAir=false;
+  state.logoPgmId=null;state.logoFade=null;
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoPlay.startedAt=0;
+  state.logoOut.dirty=true;
+  if(ghost)logoPgmFadeStart({kind:"out",from:ghost,to:null,dur:LOGO_FADE_MS});
+  const hadDeck=!!state.logoOut.running&&!state.logoOut.forceAir;
+  if(state.logoOut.forceAir){state.logoOut.running=false;state.logoOut.forceAir=false;}
+  updateLogoRemoteUI();renderLogoList();
+  if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
+  if(hadDeck){
+    try{
+      const d=await cgPost("/api/logo-out/clear",{fade:LOGO_FADE_MS});
+      if(d&&typeof d.running==="boolean")state.logoOut.running=d.running;
+      logoOutStatusText(d);
+    }catch(e){}
+  }
+  updateLogoRemoteUI();
+  if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
+  return true;
+}
+async function logoOutDeckStop(){
+  if(state.logoOut.toggling)return false;
+  state.logoOut.toggling=true;
+  try{
+    state.logoOut.onAir=false;
+    state.logoPgmId=null;state.logoFade=null;state.logoPgmFade=null;
+    state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
+    try{await logoOutStop(false);}catch(e){}
+    state.logoOut.running=false;state.logoOut.forceAir=false;
+    return true;
+  }finally{
+    state.logoOut.toggling=false;
+    updateLogoRemoteUI();renderLogoList();
+    if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
+  }
 }
 async function logoOutClear(){
-  state.logoPgmId=null;
-  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
-  state.logoOut.dirty=true;
-  try{renderLogoList();drawLogoStage();}catch(e){}
-  try{const d=await cgPost("/api/logo-out/clear",{fade:0});logoOutStatusText(d);toast("로고 화면을 비웠습니다 (투명)");return true;}
-  catch(err){toast("로고 화면 비우기 실패: "+err.message);return false;}
+  if(state.logoOut.toggling||state.logoOut.busy)return false;
+  state.logoOut.toggling=true;
+  try{
+    await logoFadeOutOnly();
+    toast("로고 화면을 페이드 아웃했습니다 (투명 · DeckLink 출력 유지)");
+    return true;
+  }finally{
+    state.logoOut.toggling=false;
+    updateLogoRemoteUI();
+    if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
+  }
 }
 async function logoOutDevices(){
   const st=$("logoOutStatus");if(st)st.textContent="덱링크 장치 찾는 중…";
@@ -7128,36 +7255,60 @@ function logoAutoPlaylistStart(){
   logoPlayStart();
   return true;
 }
-/* v1.6.13: 상단 LOGO 송출 ON / OFF — 로고 DeckLink 출력과 플레이리스트 자동 송출을 함께 제어한다.
+/* v1.6.16: 단일 토글 LOGO 송출 ON/OFF — ON 이면 (장치가 꺼져 있을 때만 1회 start) 체크된 로고/세트를
+   페이드 인으로 송출하고, OFF 는 DeckLink 장치를 유지한 채 로고만 페이드 아웃한다.
    DeckLink 미연결·장치 미설정 환경에서도 UI/PGM 상태는 ON AIR로 동작한다. */
 async function logoBroadcastOn(){
-  if(state.logoOut.busy)return false;
-  let ok=false;
-  try{ok=await logoOutStart(true);}catch(e){}
-  if(ok&&state.logoOut.running){
-    state.logoOut.forceAir=false;
-    toast("● LOGO 송출 ON — 로고송출을 켰습니다");
-  }else{
-    state.logoOut.running=true;state.logoOut.forceAir=true;state.logoOut.lastError="";
+  if(state.logoOut.busy||state.logoOut.toggling)return false;
+  state.logoOut.toggling=true;
+  try{
+    let ok=false;
+    const already=!!state.logoOut.running&&!state.logoOut.forceAir;
+    if(already)ok=true;
+    else{try{ok=await logoOutStart(true,true);}catch(e){}}
+    if(ok&&state.logoOut.running&&!state.logoOut.forceAir){
+      state.logoOut.forceAir=false;
+      toast("● LOGO 송출 ON — 로고송출 ON AIR");
+    }else{
+      state.logoOut.running=true;state.logoOut.forceAir=true;state.logoOut.lastError="";
+      toast("● LOGO 송출 ON — DeckLink 미연결로 화면(PGM) ON AIR로 동작합니다");
+    }
+    state.logoOut.onAir=true;
+    state.logoOut.fadeUntil=Date.now()+LOGO_FADE_MS;
+    ensureLogoMasterOn();
+    logoAutoPlaylistStart();
+    state.logoOut.dirty=true;
+    /* PGM 미리보기 페이드 인 — 새로 나갈 화면을 캡처해 투명에서 페이드 인 */
+    try{
+      const target=composeLogoOutput();
+      const tc=mkCanvas(1920,1080);tc.getContext("2d").drawImage(target,0,0);
+      logoPgmFadeStart({kind:"in",from:null,to:tc,dur:LOGO_FADE_MS});
+    }catch(e){}
     updateLogoRemoteUI();
-    try{const st=$("logoOutStatus");if(st)st.textContent="● 로고송출 ON AIR · DeckLink 미연결 — 화면(PGM) 미리보기로 동작 중";}catch(e){}
-    try{drawLogoOutputPreviews();}catch(e){}
-    toast("● LOGO 송출 ON — DeckLink 미연결로 화면(PGM) ON AIR로 동작합니다");
+    if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
+    if(state.logoOut.running&&!state.logoOut.forceAir){await logoOutPush(LOGO_FADE_MS);}
+    return true;
+  }finally{
+    state.logoOut.toggling=false;
+    updateLogoRemoteUI();
+    if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
   }
-  logoAutoPlaylistStart();
-  updateLogoRemoteUI();
-  if($("page-logo")&&$("page-logo").classList.contains("on"))drawLogoStage();
-  return true;
 }
 async function logoBroadcastOff(){
-  state.logoOut.forceAir=false;
-  try{logoPlayStop(true);}catch(e){}
-  state.logoOut.running=false;
-  try{await logoOutStop();}catch(e){}
-  state.logoOut.running=false;
-  updateLogoRemoteUI();
-  if($("page-logo")&&$("page-logo").classList.contains("on"))drawLogoStage();
-  return true;
+  if(state.logoOut.busy||state.logoOut.toggling)return false;
+  state.logoOut.toggling=true;
+  try{
+    await logoFadeOutOnly();
+    toast("● LOGO 송출 OFF — 로고를 페이드 아웃했습니다 (DeckLink 출력은 유지)");
+    return true;
+  }finally{
+    state.logoOut.toggling=false;
+    updateLogoRemoteUI();
+    if($("page-logo")&&$("page-logo").classList.contains("on")){try{drawLogoStage();}catch(e){}}
+  }
+}
+async function logoBroadcastToggle(){
+  return state.logoOut.onAir?logoBroadcastOff():logoBroadcastOn();
 }
 /* v1.6.13: 🏷️ 로고송출 탭 키보드 단축키 — 📡 방송송출과 동일하게 동작
    ↑↓·PageUp/Down·Home/End 선택 이동 · Enter PVW 스탠바이 · Space PGM TAKE · Esc 화면 비우기 */
@@ -7665,7 +7816,7 @@ function snapshotLogoItems(){return JSON.parse(JSON.stringify(state.logoItems||[
    · 내보내기: 현재 로고 세트(logoPresets)와 로고 목록(logoItems)을 JSON 파일로 내려받기
    · 불러오기: JSON 파일의 세트/슬롯을 안전하게 추가(이름 중복 시 자동 새 이름) + 첫 세트 적용
    ===================================================================== */
-const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.6.15";
+const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.6.16";
 function logoPresetExportPayload(){
   return {app:"PhotoShop",appName:"LiveCG Studio",kind:LOGO_PRESET_EXPORT_KIND,backupVersion:1,version:LOGO_PRESET_EXPORT_VERSION,
     exportedAt:new Date().toISOString(),
@@ -7797,11 +7948,26 @@ async function saveLogoPreset(){
   logoPresetsSave();renderLogoPresets();toast("💾 로고 세트 저장: "+nm+" ("+logoPresetModeText(item)+", "+item.items.length+"개)");
   return true;
 }
+/* v1.6.16: 세트를 적용해도 사용자가 맞춰 둔 로고 위치·크기(x,y,w,h)는 절대 덮어쓰지 않는다.
+   같은 슬롯(id → presetKey → 이름+종류 순)이 현재 목록에 있으면 현재 좌표를 그대로 유지한다. */
+function logoPreserveGeometryFromCurrent(incoming){
+  const prev=Array.isArray(state.logoItems)?state.logoItems:[];
+  const keys=["x","y","w","h"];
+  for(const it of incoming){
+    if(!it)continue;
+    const cur=prev.find(p=>p&&it.id&&p.id===it.id)
+      ||prev.find(p=>p&&it.presetKey&&p.presetKey===it.presetKey)
+      ||prev.find(p=>p&&(p.name||"")===(it.name||"")&&(p.kind||"")===(it.kind||""));
+    if(!cur)continue;
+    for(const k of keys){if(cur[k]!=null&&cur[k]!==""&&isFinite(+cur[k]))it[k]=+cur[k];}
+  }
+  return incoming;
+}
 /* v1.6.14: 저장된 세트 클릭 → 적용 + 자동 LOGO 송출 ON + 바로 플레이리스트/구간 송출 */
 async function applyLogoPreset(t,opts){
   opts=opts||{};
   if(!t||!Array.isArray(t.items))return false;
-  state.logoItems=JSON.parse(JSON.stringify(t.items));
+  state.logoItems=logoPreserveGeometryFromCurrent(JSON.parse(JSON.stringify(t.items)));
   state.logoSelected=state.logoItems.length?state.logoItems[0].id:null;
   state.logoPgmId=null;state.logoFade=null;
   state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
@@ -8247,9 +8413,9 @@ function wireLogoUI(){
   if($("btnLogoPresetHdNotice"))$("btnLogoPresetHdNotice").addEventListener("click",()=>addDefaultLogoPreset("hdnotice"));
   if($("btnLogoPresetAll"))$("btnLogoPresetAll").addEventListener("click",addAllDefaultLogos);
   /* v1.6.11: 로고 전용 DeckLink Fill/Key 별도 송출 제어 */
-  if($("btnLogoOutStart"))$("btnLogoOutStart").addEventListener("click",()=>logoBroadcastOn());
-  if($("btnLogoOutStop"))$("btnLogoOutStop").addEventListener("click",()=>logoBroadcastOff());
+  if($("btnLogoOutToggle"))$("btnLogoOutToggle").addEventListener("click",()=>logoBroadcastToggle());
   if($("btnLogoOutClear"))$("btnLogoOutClear").addEventListener("click",()=>logoOutClear());
+  if($("btnLogoOutDeckStop"))$("btnLogoOutDeckStop").addEventListener("click",()=>logoOutDeckStop());
   if($("btnLogoOutDevices"))$("btnLogoOutDevices").addEventListener("click",logoOutDevices);
   /* v1.6.12: 방송송출식 PVW→PGM 절체 · 시계/LIVE 토글 · 겹침 옵션 */
   if($("btnLogoStandby"))$("btnLogoStandby").addEventListener("click",logoStandbyPvw);
@@ -8264,8 +8430,7 @@ function wireLogoUI(){
   }
   ["logoOutFill","logoOutKey","logoOutFormat","logoOutShaped","logoOutInvert"].forEach(id=>{const el=$(id);if(el)el.addEventListener("input",()=>{logoOutSaveSettings();updateLogoRemoteUI();});});
   /* 방송송출 탭 로고송출 미니 리모컨 (v1.6.11 — 제어만 여기서, 파이프라인은 별개) */
-  if($("btnRemoteLogoOutStart"))$("btnRemoteLogoOutStart").addEventListener("click",()=>logoBroadcastOn());
-  if($("btnRemoteLogoOutStop"))$("btnRemoteLogoOutStop").addEventListener("click",()=>logoBroadcastOff());
+  if($("btnRemoteLogoOutToggle"))$("btnRemoteLogoOutToggle").addEventListener("click",()=>logoBroadcastToggle());
   if($("btnRemoteOpenLogo"))$("btnRemoteOpenLogo").addEventListener("click",()=>openPage("logo"));
   if($("btnRemoteLogoPrev"))$("btnRemoteLogoPrev").addEventListener("click",()=>logoRemoteStep(-1));
   if($("btnRemoteLogoNext"))$("btnRemoteLogoNext").addEventListener("click",()=>logoRemoteStep(1));
@@ -8277,7 +8442,22 @@ function wireLogoUI(){
   if($("btnOvLogoQuickSection"))$("btnOvLogoQuickSection").addEventListener("click",()=>logoSectionStart(($("ovLogoQuickSlot")||{}).value));
   if($("btnOvLogoQuickPlaylist"))$("btnOvLogoQuickPlaylist").addEventListener("click",()=>logoPlayStart());
   if($("ovLogoQuickSlot"))$("ovLogoQuickSlot").addEventListener("change",()=>{});
-  if($("logoMasterOn"))$("logoMasterOn").addEventListener("change",()=>{state.logoMaster=!!$("logoMasterOn").checked;saveStore("photoshop-logo-master",state.logoMaster);logoRedrawAll();renderLogoList();toast(state.logoMaster?"로고 표시 ON — 로고송출 출력에 포함됩니다":"로고 표시 OFF — 로고송출 출력이 투명으로 비워집니다");});
+  /* v1.6.16: 로고 표시 ON/OFF 도 뚝 끊지 않고 PGM 미리보기·LOGO_OUT 모두 0.45초 페이드로 전환 */
+  if($("logoMasterOn"))$("logoMasterOn").addEventListener("change",()=>{
+    const next=!!$("logoMasterOn").checked;
+    const from=logoCaptureOutputCanvas();
+    state.logoOut.toggling=true;
+    try{
+      state.logoMaster=next;saveStore("photoshop-logo-master",state.logoMaster);
+      const to=logoCaptureOutputCanvas();
+      if(from&&to)logoPgmFadeStart({kind:"cross",from,to,dur:LOGO_FADE_MS});
+      state.logoOut.fadeUntil=Date.now()+LOGO_FADE_MS;
+      logoRedrawAll();renderLogoList();
+      if(state.logoOut.onAir&&state.logoOut.running&&!state.logoOut.forceAir&&!state.logoOut.sending){try{logoOutPush(LOGO_FADE_MS);}catch(e){}}
+    }finally{state.logoOut.toggling=false;}
+    updateLogoRemoteUI();
+    toast(next?"로고 표시 ON — 로고송출 출력에 포함됩니다":"로고 표시 OFF — 로고송출 출력에서 페이드 아웃됩니다");
+  });
   /* v1.6.14: ✏ 편집모드 토글 · 편집 대상(로고/시계/날씨) · 이관된 시계·날씨 레이어 토글 */
   if($("btnLogoEditMode"))$("btnLogoEditMode").addEventListener("click",()=>setLogoEditMode(!state.logoEditMode));
   document.querySelectorAll("#logoEditTargets button").forEach(b=>b.addEventListener("click",()=>setLogoEditTarget(b.dataset.logoTarget)));
@@ -8372,7 +8552,7 @@ setInterval(()=>{
     const ch=logoPlaylistTick(Date.now());
     if(ch){logoRedrawAll();renderLogoList();}
   }
-  if(logoPageOn){if(state.logoPlay.playing||logoPreviewAnimated())drawLogoStage();else drawLogoOutputPreviews();}
+  if(logoPageOn){if(state.logoPlay.playing||state.logoPgmFade||logoPreviewAnimated())drawLogoStage();else drawLogoOutputPreviews();}
 },250);
 setInterval(()=>{if($("page-logo")&&$("page-logo").classList.contains("on"))refreshLogoOutStatus();else if(typeof updateLogoRemoteUI==="function")updateLogoRemoteUI();},3000);
 window.addEventListener("resize",()=>{if($("page-logo")&&$("page-logo").classList.contains("on"))setTimeout(()=>{try{fitCgMonitors($("logoCenter"));drawLogoStage();}catch(e){}},30);});
@@ -11185,7 +11365,7 @@ function workListFileName(kind){
 }
 function saveWorkListFile(kind){
   const list=workListOf(kind);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.15",
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.16",
     savedAt:new Date().toISOString(),scenes:deepCloneV168(list)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),workListFileName(kind));
   toast("💾 "+kindLabelV168(kind)+" 제작 목록 "+list.length+"장을 저장했습니다 — 방송송출 탭 [📂 목록 불러오기]로도 그대로 불러올 수 있습니다");

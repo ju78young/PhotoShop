@@ -2300,9 +2300,7 @@ body[data-monitor="small"] .layout.prod3.prod-detail3{--prodbottomh:280px}
 .logo-out-fields .act{font-size:11px;min-height:28px;padding:2px 6px}
 .logo-out-actions{gap:5px;flex-wrap:wrap;align-items:center;margin-top:2px}
 .logo-out-actions .act{font-size:11.5px;font-weight:900;min-height:30px;padding:2px 9px;border-radius:7px}
-#btnLogoOutStart{border-color:#2f9e63;background:#155b37;color:#d9ffe9}
-#btnLogoOutStart:hover{background:#1b7447}
-#btnLogoOutStop{border-color:#8c4a44}
+#btnLogoOutDeckStop{border-color:#6f3a3a}
 #logoOutStatus{font-size:10.5px;color:#9fb0c4;line-height:1.3;margin:0}
 .logo-monitors-panel{padding:6px 7px!important;gap:5px!important}
 .logo-monitors-panel .logo-mon-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;min-height:0;flex:1 1 auto}
@@ -2328,8 +2326,8 @@ body[data-monitor="uhd"] .logo-bottom-grid{gap:16px}
 .logo-remote-now-row{align-items:center;gap:6px}
 .logo-remote-now{font-size:11px;font-weight:900;color:#ffe0a3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .logo-remote-out-row .act,.logo-remote-step-row .act,.logo-remote-quickbtns .act{font-size:11px;font-weight:900;min-height:28px;padding:2px 7px;border-radius:6px}
-#btnRemoteLogoOutStart{border-color:#2f9e63;background:#155b37;color:#d9ffe9}
-#btnRemoteLogoOutStop{border-color:#8c4a44}
+#btnRemoteLogoOutToggle{min-width:132px;border-color:#7b8798;background:linear-gradient(180deg,#4b5563 0%,#2a323d 100%);color:#e8eef5;text-align:center}
+#btnRemoteLogoOutToggle.onair{background:linear-gradient(180deg,#ff453a 0%,#b3140c 100%)!important;border-color:#ffb4ad!important;color:#fff!important;box-shadow:0 0 12px rgba(255,59,48,.7)!important}
 #btnRemoteOpenLogo{border-color:#3f6fb8}
 .logo-remote-step-row{align-items:center;gap:4px;flex-wrap:wrap}
 .logo-remote-slot-row{align-items:center;gap:4px;flex-wrap:nowrap}
@@ -2344,27 +2342,26 @@ body[data-monitor="uhd"] .logo-bottom-grid{gap:16px}
    ========================================================================= */
 #logoLayout{--playlistw:460px;--bcast-bottomh:372px;--tbarh:52px}
 #logoLayout .tb-brand .tb-sub{font-size:9.5px;font-weight:800;color:#7f8ea3;letter-spacing:0}
-/* v1.6.13: 상단 LOGO 송출 ON / OFF — 멀리서도 한눈에 들어오는 큰 고대비 전원 버튼 + 붉은 ON AIR 탈리 */
+/* v1.6.13: 상단 LOGO 송출 ON / OFF — 큰 고대비 전원 버튼 + 붉은 ON AIR 탈리
+   v1.6.16: ON/OFF 두 버튼을 없애고 고정 폭 단일 토글 버튼으로 — 같은 자리에서 색·라벨만 바뀐다 */
 #logoLayout .logo-power-group{gap:5px!important;align-items:center;padding-left:8px!important}
-#logoLayout .logo-power-group .logo-out-on,#logoLayout .logo-power-group .logo-out-off{height:40px!important;font-size:15.5px!important;font-weight:900!important;letter-spacing:.01em;padding:0 16px!important;border-width:2px!important;border-radius:9px!important;line-height:1!important;box-shadow:0 2px 8px rgba(0,0,0,.35)}
-#logoLayout .logo-power-group .logo-out-on{background:linear-gradient(180deg,#1f9a5c 0%,#116b3d 100%)!important;border-color:#4be394!important;color:#fff!important;text-shadow:0 1px 1px rgba(0,0,0,.45)}
-#logoLayout .logo-power-group .logo-out-on:hover{background:linear-gradient(180deg,#25b06a 0%,#147c47 100%)!important}
-#logoLayout .logo-power-group .logo-out-off{background:linear-gradient(180deg,#7d2222 0%,#4d1212 100%)!important;border-color:#ff6b6b!important;color:#ffe1e1!important;text-shadow:0 1px 1px rgba(0,0,0,.45)}
-#logoLayout .logo-power-group .logo-out-off:hover{background:linear-gradient(180deg,#922828 0%,#5c1616 100%)!important}
-#logoLayout .logo-power-group .logo-out-on:disabled,#logoLayout .logo-power-group .logo-out-off:disabled{opacity:1!important;cursor:default;filter:none!important}
-#logoLayout .logo-power-group.onair .logo-out-on{background:linear-gradient(180deg,#ff453a 0%,#b3140c 100%)!important;border-color:#ffb4ad!important;color:#fff!important;box-shadow:0 0 0 3px rgba(255,69,58,.35),0 0 20px rgba(255,59,48,.85)!important}
-#logoLayout .logo-power-group.onair .logo-out-off{background:linear-gradient(180deg,#b21f1f 0%,#750f0f 100%)!important;border-color:#ffe0e0!important;color:#fff!important}
-#logoLayout .logo-power-group:not(.onair) .logo-out-on{box-shadow:0 0 0 2px rgba(75,227,148,.25),0 0 12px rgba(46,200,120,.35)!important}
+/* v1.6.16: 범용 .onair(margin-left:auto·패딩·배경) 규칙이 로고 전원 그룹/토글/탈리에 새지 않게 고정 — ON/OFF 때 위치·크기 불변 */
+#logoLayout .logo-power-group.onair{margin-left:0!important;padding:0 0 0 8px!important;background:transparent!important;border-radius:0!important;color:inherit!important;font-size:inherit!important}
+#logoLayout .logo-power-group .logo-out-toggle.onair{margin-left:0!important}
+#logoLayout #logoAirTally,#logoLayout #logoAirTally.onair{margin-left:0!important}
+#btnRemoteLogoOutToggle.onair{margin-left:0!important;padding:2px 7px!important;border-radius:6px!important;font-size:11px!important}
+#logoLayout .logo-power-group .logo-out-toggle{width:176px!important;min-width:176px!important;height:40px!important;font-size:15.5px!important;font-weight:900!important;letter-spacing:.01em;padding:0 12px!important;border-width:2px!important;border-radius:9px!important;line-height:1!important;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer;white-space:nowrap}
+#logoLayout .logo-power-group .logo-out-toggle:not(.onair){background:linear-gradient(180deg,#4b5563 0%,#2a323d 100%)!important;border-color:#7b8798!important;color:#e8eef5!important;text-shadow:0 1px 1px rgba(0,0,0,.45)}
+#logoLayout .logo-power-group .logo-out-toggle:not(.onair):hover{background:linear-gradient(180deg,#5a6676 0%,#333c49 100%)!important}
+#logoLayout .logo-power-group .logo-out-toggle.onair,#logoLayout .logo-power-group.onair .logo-out-toggle{background:linear-gradient(180deg,#ff453a 0%,#b3140c 100%)!important;border-color:#ffb4ad!important;color:#fff!important;text-shadow:0 1px 1px rgba(0,0,0,.45);box-shadow:0 0 0 3px rgba(255,69,58,.35),0 0 20px rgba(255,59,48,.85)!important}
+#logoLayout .logo-power-group .logo-out-toggle.onair:hover{background:linear-gradient(180deg,#ff5a50 0%,#c41a10 100%)!important}
 .logo-tally{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:900;letter-spacing:.03em;padding:5px 10px;border-radius:99px;background:#232b35;border:1.5px solid #46515f;color:#8b99ab;white-space:nowrap;line-height:1}
 .logo-tally .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#4a5563}
 .logo-tally b{font-weight:900}
 .logo-tally.onair{background:#c91e14;border-color:#ff9a92;color:#fff;box-shadow:0 0 14px rgba(255,59,48,.8)}
 .logo-tally.onair .dot{background:#fff;box-shadow:0 0 9px #fff;animation:airblink 1.1s steps(2,end) infinite}
-#btnRemoteLogoOutStart.onair{background:linear-gradient(180deg,#ff453a 0%,#b3140c 100%)!important;border-color:#ffb4ad!important;color:#fff!important;box-shadow:0 0 12px rgba(255,59,48,.7)!important}
-#btnRemoteLogoOutStart:not(.onair){border-color:#4be394!important;background:linear-gradient(180deg,#1f9a5c 0%,#116b3d 100%)!important;color:#fff!important}
-#btnRemoteLogoOutStop:disabled{opacity:.55}
-body[data-monitor="qhd"] #logoLayout .logo-power-group .logo-out-on,body[data-monitor="qhd"] #logoLayout .logo-power-group .logo-out-off{height:46px!important;font-size:18px!important;padding:0 20px!important}
-body[data-monitor="uhd"] #logoLayout .logo-power-group .logo-out-on,body[data-monitor="uhd"] #logoLayout .logo-power-group .logo-out-off{height:60px!important;font-size:24px!important;padding:0 28px!important}
+body[data-monitor="qhd"] #logoLayout .logo-power-group .logo-out-toggle{width:210px!important;min-width:210px!important;height:46px!important;font-size:18px!important;padding:0 14px!important}
+body[data-monitor="uhd"] #logoLayout .logo-power-group .logo-out-toggle{width:270px!important;min-width:270px!important;height:60px!important;font-size:24px!important;padding:0 18px!important}
 body[data-monitor="qhd"] .logo-tally{font-size:14px;padding:7px 12px}
 body[data-monitor="uhd"] .logo-tally{font-size:19px;padding:10px 16px}
 #logoLayout .logo-take-group{display:flex;gap:4px}
@@ -2415,6 +2412,8 @@ body[data-monitor="uhd"] .logo-tally{font-size:19px;padding:10px 16px}
 .logo-out-fields .act{font:inherit;font-size:10px;font-weight:800;min-height:25px;padding:2px 6px;border-radius:5px;border:1px solid #46556b;background:#26303c;color:#cfe2fa;cursor:pointer}
 .logo-out-actions{gap:5px;flex-wrap:wrap;align-items:center;margin-top:0}
 .logo-out-actions .act{font:inherit;font-size:10.5px;font-weight:900;min-height:27px;padding:2px 8px;border-radius:6px;border:1px solid #46556b;background:#26303c;color:#cfe2fa;cursor:pointer}
+.logo-out-actions .act.deck-stop{margin-left:auto;font-size:10px;min-height:25px;padding:1px 7px;border-color:#6f3a3a;background:#2c1b1b;color:#ffd0d0}
+.logo-out-actions .act.deck-stop:hover{background:#3b2222;border-color:#a35555}
 #logoPlaySection .logo-play-btns{gap:3px;flex-wrap:wrap}
 #logoPlaySection .logo-play-btns .act{font:inherit;font-size:10.5px;font-weight:800;min-height:27px;padding:2px 7px;border-radius:6px;border:1px solid #3f6fb8;background:#2a4880;color:#fff;cursor:pointer}
 #logoPlaySection .logo-play-btns .act.ghost{background:#26303c;border-color:#46556b;color:#cfe2fa}
@@ -2547,7 +2546,7 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
 <body class="bcast-mode">
 <header>
   <div class="logo">Live<b>CG</b> Studio</div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.15</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.16</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 출시되었습니다</div>
@@ -3129,8 +3128,7 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
       <button class="tbtn layer" id="btnLogoToolLive" type="button" aria-pressed="false" title="선택한 UBC 로고 2줄째 시계 오른쪽에 LIVE 글자 표시"><kbd>LIVE</kbd> LIVE <span class="airchip">ON</span></button>
     </div>
     <div class="tb-group tb-out logo-power-group" id="logoPowerGroup">
-      <button class="tbtn start logo-out-on" id="btnLogoOutStart" type="button" aria-pressed="false" title="로고 전용 DeckLink Fill/Key 송출 시작 + 체크된 로고 플레이리스트 자동 송출">LOGO 송출 ON</button>
-      <button class="tbtn stop logo-out-off" id="btnLogoOutStop" type="button" aria-pressed="true" title="로고 전용 DeckLink 송출 중지 + 플레이리스트 정지">LOGO 송출 OFF</button>
+      <button class="tbtn logo-out-toggle" id="btnLogoOutToggle" type="button" aria-pressed="false" title="로고 송출 ON/OFF — 끄면 DeckLink 출력은 유지한 채 로고만 페이드 아웃합니다">LOGO 송출 OFF</button>
       <span class="logo-tally" id="logoAirTally" title="로고송출 ON AIR 상태"><i class="dot"></i><b>OFF</b></span>
       <span class="dlpill" id="logoOutPill" title="로고 전용 DeckLink Fill/Key 출력 상태">로고 DeckLink <b>OFF</b></span>
     </div>
@@ -3143,6 +3141,10 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
   <aside class="panel t-left" id="logoLeft">
     <div class="lp-head">
       <h3>📋 로고 순서 <span class="val" id="logoCount">0개</span></h3>
+      <div class="wbtns" role="group" aria-label="목록 폭 조절">
+        <button type="button" class="wbtn" id="btnLogoListNarrow" title="목록 좁게 (◀) — PVW/PGM 미리보기가 넓어집니다">◀ 좁게</button>
+        <button type="button" class="wbtn" id="btnLogoListWide" title="목록 넓게 (▶) — PVW/PGM 미리보기가 좁아집니다">넓게 ▶</button>
+      </div>
       <label class="chk logo-overlap-chk" title="끄면(기본) 선택한 슬롯 하나만 PVW→TAKE로 PGM에 올라갑니다. 켜면 체크한 슬롯이 동시에 겹쳐 표시됩니다."><input type="checkbox" id="logoOverlapOn"> 겹침 표시</label>
     </div>
     <p class="hint lp-hint" id="logoListHint">행 클릭=선택 · 시간 뱃지 클릭=계속/3/5/10초 · 우클릭=메뉴</p>
@@ -3429,7 +3431,8 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
         <datalist id="logoOutDeviceList"></datalist>
       </div>
       <div class="row logo-out-actions">
-        <button type="button" class="act ghost" id="btnLogoOutClear" title="로고 송출 화면과 PGM을 투명으로 비웁니다 (송출은 유지)">⏹ 로고 화면 비우기</button>
+        <button type="button" class="act ghost" id="btnLogoOutClear" title="로고 송출 화면과 PGM을 페이드 아웃해 투명으로 비웁니다 (DeckLink 출력은 유지)">⏹ 로고 화면 비우기</button>
+        <button type="button" class="act ghost deck-stop" id="btnLogoOutDeckStop" title="로고 전용 DeckLink 하드웨어 출력 자체를 끕니다 — 평소 LOGO 송출 OFF 와는 별개(장치를 실제로 내릴 때만)">🔌 덱링크 장치 끄기</button>
       </div>
       <p class="hint" id="logoOutStatus">로고송출: 꺼짐 · 방송송출과 별도 장치(DeckLink 4출력 기준 3·4번 포트)로 내보냅니다.</p>
     </section>
@@ -3763,8 +3766,7 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
               <span class="hint" id="logoRemoteStatus">별도 DeckLink Fill/Key</span>
             </div>
             <div class="row lay-row logo-remote-out-row">
-              <button type="button" class="act logo-out-on" id="btnRemoteLogoOutStart" aria-pressed="false" title="로고 전용 DeckLink Fill/Key로 별도 송출을 켜고 체크된 로고 플레이리스트를 자동 송출합니다">LOGO 송출 ON</button>
-              <button type="button" class="act ghost logo-out-off" id="btnRemoteLogoOutStop" aria-pressed="true" title="로고 전용 송출과 플레이리스트를 끕니다">LOGO 송출 OFF</button>
+              <button type="button" class="act logo-out-toggle" id="btnRemoteLogoOutToggle" aria-pressed="false" title="로고 송출 ON/OFF — 끄면 DeckLink 출력은 유지한 채 로고만 페이드 아웃합니다">LOGO 송출 OFF</button>
               <button type="button" class="act ghost" id="btnRemoteOpenLogo" title="🏷️ 로고송출 탭으로 이동 (로고 파일·플레이리스트·장치 설정)">🏷️ 로고송출 탭</button>
             </div>
             <div class="row lay-row logo-remote-step-row">
@@ -3918,7 +3920,7 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
         <label class="chk"><input type="checkbox" id="autoShortcutKeepChk"> 실행 시 바탕화면 바로가기 자동 유지 <span style="font-size:11px;color:var(--muted)">(최초 1회 생성 후에는 바탕화면에서 지워도 다시 만들지 않습니다)</span></label>
         <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 LiveCG Studio 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.6.15</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.6.16</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>
