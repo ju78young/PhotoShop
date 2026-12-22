@@ -2546,7 +2546,7 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
 #page-logo .logo-set-panel .logo-play-btns .act{font:inherit;font-size:10.5px;font-weight:900;min-height:27px;padding:2px 7px;border-radius:6px;border:1px solid #3f6fb8;background:#2a4880;color:#fff;cursor:pointer}
 #page-logo .logo-set-panel .logo-play-btns .act.ghost{background:#26303c;border-color:#46556b;color:#cfe2fa}
 /* =========================================================================
-   v1.6.19 — 🏷️ 로고송출 개편: 상단 개별 로고 목록(≤14 한눈에·컴팩트) · 하단 로고 세트 크게 ·
+   v1.6.20 — 🏷️ 로고송출 개편: 상단 개별 로고 목록(≤14 한눈에·컴팩트) · 하단 로고 세트 크게 ·
    수동 Enter 스탠바이 → Space TAKE(다음 줄 자동 스탠바이) · 세트 우클릭 ✏️ 편집(편집모드)
    ========================================================================= */
 #page-logo #logoLeft{display:flex;flex-direction:column;min-height:0;gap:2px}
@@ -2593,12 +2593,29 @@ body[data-monitor="uhd"] #page-logo #logoItemList .logo-item{font-size:19px;min-
 body[data-monitor="qhd"] #page-logo #logoPlaySection .logo-preset-row button.mytpl-use .lps-nm{font-size:19px}
 body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.mytpl-use .lps-nm{font-size:24px}
 
+
+/* v1.6.20: 미리보기 전용(PREVIEW)/출력 오류(ERROR) 상태 표시 — 실제 DeckLink ON AIR(빨강)와 구분 */
+.logo-tally.preview{background:#5b4a12;border-color:#ffd166;color:#ffe7a3;box-shadow:none}
+.logo-tally.preview .dot{background:#ffd166}
+.logo-tally.output-error{background:#3a2222;border-color:#ff8a80;color:#ffc9c4;box-shadow:none}
+.logo-tally.output-error .dot{background:#ff8a80}
+#logoLayout .logo-power-group .logo-out-toggle.preview{background:linear-gradient(180deg,#6b5410 0%,#47380a 100%)!important;border-color:#ffd166!important;color:#ffe7a3!important;box-shadow:none!important}
+#logoLayout .logo-power-group .logo-out-toggle.output-error{background:linear-gradient(180deg,#5a2b2b 0%,#3c1c1c 100%)!important;border-color:#ff8a80!important;color:#ffd0cb!important;box-shadow:none!important}
+.dlpill.preview{border-color:#ffd166!important;color:#ffe7a3!important}
+.dlpill.output-error{border-color:#ff8a80!important;color:#ffc9c4!important}
+#logoPgmLamp.preview{background:#5b4a12!important;border-color:#ffd166!important;color:#ffe7a3!important}
+#logoPgmLamp.output-error{background:#3a2222!important;border-color:#ff8a80!important;color:#ffc9c4!important}
+#logoPlaySection .logo-xfade-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:10.5px;color:#cfe2fa;padding:0 2px}
+#logoPlaySection .logo-xfade input[type=number]{width:58px;background:#10161d;color:#fff;border:1px solid #3b4757;border-radius:5px;padding:1px 4px;font:inherit;font-size:11px;font-weight:800;height:24px}
+#logoPlaySection .logo-xfade-row .hint-mini{font-size:9.5px;color:#8b99ab}
+#page-logo .logo-edit-grid .lg-fit-full{align-self:end;min-height:28px;font-size:10.5px;font-weight:800;border:1px solid #3f6fb8;background:#2a4880;color:#fff;border-radius:6px;padding:2px 8px;cursor:pointer;white-space:nowrap}
+#page-logo .logo-edit-grid .lg-fit-full:hover{background:#3560a8}
 </style>
 </head>
 <body class="bcast-mode">
 <header>
   <div class="logo">Live<b>CG</b> Studio</div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.19</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.20</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 출시되었습니다</div>
@@ -3214,11 +3231,16 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
     <!-- v1.6.15: 📁 로고 세트 — 목록 아래 컴팩트 영역(저장된 세트 버튼을 누르면 바로 LOGO 송출 ON) -->
     <div class="logo-set-panel" id="logoPlaySection">
       <div class="ts-sub2">📁 로고 세트 <span class="set-sub-hint">누르면 바로 송출 ON</span><span class="set-sub-edit">우클릭 ✏️ 편집</span></div>
+      <!-- v1.6.20: 크로스페이드(전환) 시간 — 화면해설고지 ↔ 로고 등 전환 시 페이드 지속 시간, 0초=하드컷 -->
+      <div class="logo-xfade-row" id="logoXfadeRow">
+        <label class="chk logo-xfade" title="화면해설 고지 ↔ 로고 전환(자동 세트 재생 · Space TAKE · 로고 세트 전환)의 크로스페이드 시간입니다. 0초는 즉시 하드컷, 기본 0.45초">크로스페이드 <input type="number" id="logoCrossfadeSec" min="0" max="3" step="0.05" value="0.45">초</label>
+        <span class="hint-mini">0=하드컷 · 0~3초</span>
+      </div>
       <div class="logo-play-btns">
         <button type="button" class="act" id="btnLogoPlay" title="체크된 목록 전체를 순서대로 자동 순환">▶ 전체 순환</button>
         <button type="button" class="act ghost" id="btnLogoStop" title="플레이리스트를 멈춥니다">■ 정지</button>
         <button type="button" class="act ghost" id="btnLogoNext" title="다음 로고로 바로 넘어갑니다">⏭ 다음</button>
-        <label class="chk"><input type="checkbox" id="lgLoop" checked> 반복</label>
+        <label class="chk" title="기본은 꺼짐 — 마지막 항목에서 유지합니다. 켜면 마지막 다음에 처음으로 순환합니다"><input type="checkbox" id="lgLoop"> 반복</label>
       </div>
       <div class="logo-pair-row" id="logoPairBtns" title="짝수 구간 — 누르면 LOGO 송출 ON + 구간 바로 송출"></div>
       <div class="logo-preset-save">
@@ -3317,6 +3339,7 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
         <label class="af">Y<input type="number" id="lgY" min="-1000" max="1080" step="1" value="0"></label>
         <label class="af">너비<input type="number" id="lgW" min="20" max="1920" step="1" value="220"></label>
         <label class="af">높이<input type="number" id="lgH" min="10" max="1080" step="1" value="120"></label>
+        <button type="button" class="mini lg-fit-full" id="btnLogoFitFull" title="선택한 로고를 1920×1080 전체 화면(0,0)에 꽉 맞춥니다 — 기본 배치는 그대로">⛶ 1920×1080 원본 맞춤</button>
       </div>
       <div class="row lg-row">
         <button type="button" class="act lg-save" id="btnLogoSaveEdit" title="현재 편집기 내용을 선택한 슬롯에 확정 반영·저장합니다">💾 수정 저장</button>
@@ -3977,7 +4000,7 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
         <label class="chk"><input type="checkbox" id="autoShortcutKeepChk"> 실행 시 바탕화면 바로가기 자동 유지 <span style="font-size:11px;color:var(--muted)">(최초 1회 생성 후에는 바탕화면에서 지워도 다시 만들지 않습니다)</span></label>
         <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 LiveCG Studio 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.6.19</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.6.20</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>
