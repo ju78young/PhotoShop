@@ -275,7 +275,7 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
         self.assertIn("v1.6.7", html)
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -1007,7 +1007,7 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
@@ -1166,7 +1166,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.19")
+            self.assertEqual(h["version"], "1.6.20")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -2605,7 +2605,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, backupVersion: p.backupVersion, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.19")
+            self.assertEqual(r["version"], "1.6.20")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["backupVersion"], 1)
             self.assertEqual(r["n"], 3)
@@ -2908,7 +2908,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
@@ -3513,7 +3513,7 @@ class TestV165Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
@@ -4873,7 +4873,7 @@ class TestV166Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.6", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="appModal"', 'id="appModalInput"', 'id="btnScrollStop"', 'id="scrollSeqStatus"',
@@ -5987,7 +5987,7 @@ class TestV167Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="btnShortcutTop"', 'id="btnUpdateCheckTop"', 'id="btnCgClearAll"', "⏹ 전체 비우기",
@@ -6547,7 +6547,7 @@ class TestV168StaticAndServer(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.8", readme)
         self.assertIn('v1.6.8', html)
         self.assertTrue((ROOT / "static" / "stickers.js").exists())
@@ -7368,12 +7368,12 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.9", readme)
         self.assertIn("8795", readme)
-        self.assertIn('id="verNow">v1.6.19', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.19', html)
-        self.assertEqual(js.count('version:"1.6.19"'), 2)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
         # server.py: 8795 기본 · CI 8791 호환 · PHOTOSHOP_PORT
         for token in ["DEFAULT_PORT = 8795", "CI_COMPAT_PORT = 8791", "PHOTOSHOP_PORT",
                       'os.environ.get("GITHUB_ACTIONS") == "true"', "PORT = _resolve_port()"]:
@@ -7394,7 +7394,7 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
-            self.assertEqual(h["version"], "1.6.19")
+            self.assertEqual(h["version"], "1.6.20")
         finally:
             srv.shutdown()
             srv.server_close()
@@ -7411,11 +7411,11 @@ class TestV1610CompactUI(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.10", readme)
-        self.assertIn('id="verNow">v1.6.19', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.19', html)
-        self.assertEqual(js.count('version:"1.6.19"'), 2)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
         # 헤더·탭·툴바·본문 기본 크기 슬림화
         for token in [
             ".logo{font-size:22px",
@@ -7526,11 +7526,11 @@ class TestV1611LogoBroadcast(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.11", readme)
-        self.assertIn('id="verNow">v1.6.19', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.19', html)
-        self.assertEqual(js.count('version:"1.6.19"'), 2)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
         # 1) 탭 이름·위치: 🏷️ 로고송출 은 📡 방송송출 바로 오른쪽(2번째)
         tabs = re.findall(r'<button data-page="(\w+)"', html)
         self.assertEqual(tabs[:3], ["broadcast", "logo", "cut"])
@@ -7991,11 +7991,11 @@ class TestV1612LogoPvw(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.12", readme)
-        self.assertIn('id="verNow">v1.6.19', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.19', html)
-        self.assertEqual(js.count('version:"1.6.19"'), 2)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
         # 1) 로고송출 탭이 방송송출과 같은 툴바 + 목록 + 2분할 PVW/PGM 구조
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
@@ -8256,11 +8256,11 @@ class TestV1613LogoUpright(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.13", readme)
-        self.assertIn('id="verNow">v1.6.19', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.19', html)
-        self.assertEqual(js.count('version:"1.6.19"'), 2)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
         # 1) CORE: UBC·SBS 벡터 워드마크 글리프 + 우상단 정렬 레이아웃
         for tok in ["UBC_WORDMARK_GLYPHS", "UBC_CLOCK_SX", "function ubcWordmarkUnits", "function ubcWordmarkWidth",
                     "function ubcWordmarkPaths", "function ubcClockLineLayout", "function ubcLogoPlan"]:
@@ -8477,7 +8477,7 @@ class TestV1613LogoShortcutPower(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -8624,7 +8624,7 @@ class TestV1613LogoShortcutPower(unittest.TestCase):
               await wait(120);
               if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
             }""")
-            # 상단 단일 토글 LOGO 송출 ON 클릭 → DeckLink 미연결이어도 UI/PGM은 ON AIR + 플레이리스트 자동 시작
+            # 상단 단일 토글 LOGO 송출 ON 클릭 → DeckLink 미연결(Fill/Key 공란)은 v1.6.20 미리보기 전용(PREVIEW) + 플레이리스트 자동 시작
             page.click("#btnLogoOutToggle")
             page.wait_for_function("() => state.logoOut.onAir === true && state.logoOut.running === true && state.logoPlay.playing === true", timeout=8000)
             page.wait_for_timeout(700)   # v1.6.16: 0.45초 페이드 인 완료 뒤 픽셀 확인
@@ -8647,18 +8647,18 @@ class TestV1613LogoShortcutPower(unittest.TestCase):
             }""")
             self.assertTrue(r1["running"]); self.assertTrue(r1["onAir"]); self.assertTrue(r1["playing"])
             self.assertEqual(r1["idx"], 0); self.assertEqual(r1["mode"], "all")
-            self.assertEqual(r1["toggleText"], "● LOGO 송출 ON")            # 단일 토글 라벨
-            self.assertEqual(r1["remoteText"], "● LOGO 송출 ON")             # 미니 리모컨도 같은 라벨
-            self.assertTrue(r1["onClass"]); self.assertTrue(r1["groupOn"])
-            self.assertTrue(r1["tallyOn"]); self.assertIn("ON AIR", r1["tallyText"])
-            self.assertTrue("255, 90, 80" in r1["btnBg"] or "255, 69, 58" in r1["btnBg"], r1["btnBg"])  # 붉은 ON AIR 색 전환
-            self.assertTrue(r1["pillLive"]); self.assertIn("ON", r1["pillText"])
-            self.assertTrue(r1["remoteOn"]); self.assertEqual(r1["remoteAria"], "true")
-            self.assertIn("ON AIR", r1["chip"]); self.assertEqual(r1["chipState"], "on")
+            self.assertEqual(r1["toggleText"], "◐ 미리보기 ON · 출력 없음")   # v1.6.20: 미리보기 전용 라벨(실제 ON AIR 아님)
+            self.assertEqual(r1["remoteText"], "◐ 미리보기 ON · 출력 없음")    # 미니 리모컨도 같은 라벨
+            self.assertFalse(r1["onClass"]); self.assertFalse(r1["groupOn"])     # 붉은 ON AIR 강조 아님
+            self.assertFalse(r1["tallyOn"]); self.assertIn("PREVIEW", r1["tallyText"]); self.assertNotIn("ON AIR", r1["tallyText"])
+            self.assertNotIn("255, 90, 80", r1["btnBg"]); self.assertNotIn("255, 69, 58", r1["btnBg"])  # v1.6.20: 미리보기는 붉은 ON AIR 색이 아니다
+            self.assertFalse(r1["pillLive"]); self.assertIn("OFF", r1["pillText"]); self.assertIn("미리보기", r1["pillText"])
+            self.assertFalse(r1["remoteOn"]); self.assertEqual(r1["remoteAria"], "true")
+            self.assertIn("미리보기 전용", r1["chip"]); self.assertEqual(r1["chipState"], "preview"); self.assertNotIn("ON AIR", r1["chip"])
             self.assertIn("플레이리스트 재생", r1["playStatus"]); self.assertIn("빨강", r1["pgmName"])
             self.assertEqual(r1["pgmPx"], [255, 0, 0, 255])
             self.assertFalse(r1["btnDisabled"])
-            self.assertEqual(r1["aria"], "true"); self.assertTrue(r1["tallyLive"])
+            self.assertEqual(r1["aria"], "true"); self.assertFalse(r1["tallyLive"])
             # 표시 시간 2초 → 플레이리스트처럼 다음 로고로 자동 전환 (v1.6.14: 크로스페이드 0.45초 완료 후 색 확인)
             page.wait_for_function("() => state.logoPlay.idx !== 0", timeout=8000)
             page.wait_for_timeout(700)
@@ -8711,8 +8711,9 @@ class TestV1613LogoShortcutPower(unittest.TestCase):
                 remoteOn:$('btnRemoteLogoOutToggle').classList.contains('onair'),playing:state.logoPlay.playing,
                 chip:$('logoDataChip').dataset.state};
             }""")
-            self.assertTrue(r4["onClass"]); self.assertTrue(r4["tallyOn"]); self.assertTrue(r4["remoteOn"])
-            self.assertTrue(r4["playing"]); self.assertEqual(r4["chip"], "on")
+            # v1.6.20: 미리보기 전용 모드 — 붉은 ON AIR 클래스가 아니라 PREVIEW 상태로 표시된다
+            self.assertFalse(r4["onClass"]); self.assertFalse(r4["tallyOn"]); self.assertFalse(r4["remoteOn"])
+            self.assertTrue(r4["playing"]); self.assertEqual(r4["chip"], "preview")
             page.click("#btnRemoteLogoOutToggle")
             page.wait_for_function("() => state.logoOut.onAir === false && state.logoPlay.playing === false", timeout=8000)
             page.wait_for_timeout(120)
@@ -8766,11 +8767,11 @@ class TestV1614LogoEditModes(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.14", readme)
-        self.assertIn('id="verNow">v1.6.19', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.19', html)
-        self.assertEqual(js.count('version:"1.6.19"'), 2)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -8869,7 +8870,8 @@ class TestV1614LogoEditModes(unittest.TestCase):
             self.assertEqual(r["pair1"]["mode"], "section")
             self.assertEqual(r["pair1"]["names"], ["공지", "UBC"])
             self.assertEqual(r["pair1"]["idx"], 0)
-            self.assertIn("ON AIR", r["pair1"]["tally"])
+            self.assertIn("PREVIEW", r["pair1"]["tally"])      # v1.6.20: 장치 미설정은 미리보기 전용 표시
+            self.assertNotIn("ON AIR", r["pair1"]["tally"])
             self.assertIn("공지", r["pair1"]["pgmName"])
             self.assertEqual(r["pair2"]["names"], ["SBS", "날씨"])
             self.assertEqual(r["pair2"]["idx"], 2)
@@ -8885,7 +8887,7 @@ class TestV1614LogoEditModes(unittest.TestCase):
             self.assertEqual(a["mode"], "section")
             self.assertEqual(a["secNames"], ["공지", "UBC"])
             self.assertEqual(a["idx"], 0)
-            self.assertIn("공지", a["pgmName"]); self.assertIn("ON AIR", a["tally"])
+            self.assertIn("공지", a["pgmName"]); self.assertIn("PREVIEW", a["tally"])
             self.assertEqual(a["pairOn"][0], True)
             self.assertEqual(errs, [])
 
@@ -9251,11 +9253,11 @@ class TestV1615DefaultLogoSeeds(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.15", readme)
-        self.assertIn('id="verNow">v1.6.19', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.19', html)
-        self.assertEqual(js.count('version:"1.6.19"'), 2)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -9359,7 +9361,9 @@ class TestV1615DefaultLogoSeeds(unittest.TestCase):
             self.assertEqual(ac["idx"], 0)
             self.assertEqual(ac["names"], ["화면해설방송 제작 고지:5", "UBC:0"])
             self.assertIn("화면해설", ac["pgmName"])
-            self.assertIn("ON AIR", ac["tally"])
+            # v1.6.20: 장치 미설정(Fill/Key 공란)은 미리보기 전용 — 실제 ON AIR 로 표시하지 않고 PREVIEW 로 표시한다
+            self.assertIn("PREVIEW", ac["tally"])
+            self.assertNotIn("ON AIR", ac["tally"])
             h = r["hold"]
             self.assertEqual(h["idx"], 1); self.assertTrue(h["playing"]); self.assertTrue(h["hold"])
             self.assertIn("UBC", h["pgmName"])
@@ -9651,7 +9655,7 @@ class TestV1615DefaultLogoSeeds(unittest.TestCase):
                 d.save_as(dl_path)
                 payload = json.loads(Path(dl_path).read_text(encoding="utf-8"))
                 self.assertEqual(payload["kind"], "logo-presets")
-                self.assertEqual(payload["version"], "1.6.19")
+                self.assertEqual(payload["version"], "1.6.20")
                 self.assertEqual([p["name"] for p in payload["presets"]],
                                  ["1→2 화면해설 · UBC", "3→4 화면해설 · UBC|SBS", "5→6 화면해설 · UBC+시계 LIVE"])
                 self.assertEqual(len(payload["items"]), 6)
@@ -9660,7 +9664,7 @@ class TestV1615DefaultLogoSeeds(unittest.TestCase):
 
                 # 2) 📥 세트 불러오기 — JSON 파일 업로드 후 목록·세트 반영 + 첫 세트 적용
                 imp = {
-                    "kind": "logo-presets", "version": "1.6.19",
+                    "kind": "logo-presets", "version": "1.6.20",
                     "presets": [{
                         "id": "imp1", "name": "가져온 화면해설 세트", "mode": "section", "sectionIds": ["oldA", "oldB"],
                         "items": [
@@ -9729,11 +9733,11 @@ class TestV1616LogoOffFadeOut(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         self.assertIn("### v1.6.16", readme)
-        self.assertIn('id="verNow">v1.6.19', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.19', html)
-        self.assertEqual(js.count('version:"1.6.19"'), 2)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
         # 1) 상단/미니 리모컨 단일 토글 버튼 + 하단 덱링크 장치 끄기 버튼
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
@@ -9752,7 +9756,7 @@ class TestV1616LogoOffFadeOut(unittest.TestCase):
         for tok in ["function logoBroadcastToggle", "function logoFadeOutOnly", "function logoOutDeckStop",
                     "function logoPgmFadeStart", "function logoPreserveGeometryFromCurrent",
                     "LOGO_FADE_MS", 'logoPgmFadeStart({kind:"out"', 'logoPgmFadeStart({kind:"in"',
-                    '/api/logo-out/clear', '{fade:LOGO_FADE_MS}', "state.logoOut.onAir",
+                    '/api/logo-out/clear', '{fade:logoFadeMs()}', "state.logoOut.onAir",
                     "if(!state.logoOut.onAir)return null", "function logoOutStop",
                     'id="btnLogoOutToggle"' if False else "btnLogoOutToggle", "btnRemoteLogoOutToggle",
                     "btnLogoOutDeckStop", "btnLogoListNarrow", "logoplaylistw", "logobcastbottomh",
@@ -10051,15 +10055,15 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
     """v1.6.17 캐시 금지 헤더 · PGM 페이드 아웃 · 우클릭 메뉴 전 영역 · 상시 파일 추가 버튼."""
 
     def test_v1617_cache_no_store_headers_and_assets_version(self):
-        self.assertEqual(server.VERSION, "1.6.19")
+        self.assertEqual(server.VERSION, "1.6.20")
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn('id="verNow">v1.6.19', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.19', html)
-        self.assertEqual(js.count('version:"1.6.19"'), 2)
-        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.19"', js)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.20"', js)
         # v1.6.18: index.html 은 ?v= 플레이스홀더를 쓰고 서버가 VERSION 으로 치환한다
         self.assertIn('<script src="stickers.js?v=__APP_VERSION__"></script>', html)
         self.assertIn('<script src="app.js?v=__APP_VERSION__"></script>', html)
@@ -10094,7 +10098,7 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
                     return r.headers
 
             cc = "no-store, no-cache, must-revalidate, max-age=0"
-            for path in ["/", "/index.html", "/app.js?v=1.6.19", "/app.js", "/stickers.js"]:
+            for path in ["/", "/index.html", "/app.js?v=1.6.20", "/app.js", "/stickers.js"]:
                 h = head(path)
                 self.assertEqual(h.get("Cache-Control"), cc, path)
                 self.assertEqual(h.get("Pragma"), "no-cache", path)
@@ -10159,8 +10163,8 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
               return {onPx,t0px,t0Fade,t0onAir,t0raf,t200px,t200Fade,t550px,t550Fade,done,scripts};
             }""")
             # 실행 중 스크립트는 서버 VERSION 쿼리로 불러온다
-            self.assertIn("app.js?v=1.6.19", r["scripts"])
-            self.assertIn("stickers.js?v=1.6.19", r["scripts"])
+            self.assertIn("app.js?v=1.6.20", r["scripts"])
+            self.assertIn("stickers.js?v=1.6.20", r["scripts"])
             # ON 완료 뒤에는 로고가 진하게 보인다
             self.assertGreater(r["onPx"][0], 240); self.assertLess(r["onPx"][1], 80)
             # t=0ms 직후: 페이드 아웃 시작(out), 아직 거의 원래 색
@@ -10725,12 +10729,12 @@ class TestV1618LogoOffRobustness(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
-        self.assertIn('VERSION = "1.6.19"', src)
-        self.assertIn('id="verNow">v1.6.19', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.19', html)
-        self.assertEqual(js.count('version:"1.6.19"'), 2)
-        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.19"', js)
+        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertIn('VERSION = "1.6.20"', src)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.20"', js)
         for tok in ["CG_POST_TIMEOUT_MS", "CG_POST_SHORT_TIMEOUT_MS", "AbortController",
                     "function logoOutMarkBusy", "function logoOutReleaseBusy",
                     "function logoOutMarkToggling", "function logoOutReleaseToggling",
@@ -10747,25 +10751,25 @@ class TestV1618LogoOffRobustness(unittest.TestCase):
 
 
 # =====================================================================
-# v1.6.19 테스트 — 🏷️ 로고송출 목록·세트·수동송출 개편
+# v1.6.20 테스트 — 🏷️ 로고송출 목록·세트·수동송출 개편
 #   상단 개별 로고 14개 한눈에 · 하단 로고 세트 큰 카드 · Enter 스탠바이 → Space TAKE(다음 줄 자동 대기) ·
 #   자동 세트 ↔ 수동 전환 충돌 차단 · 로고 세트 우클릭 ✏️ 편집(편집모드)
 # =====================================================================
 
 class TestV1619LogoManualAndLayout(unittest.TestCase):
-    """v1.6.19 로고송출 목록·세트·수동송출 개편."""
+    """v1.6.20 로고송출 목록·세트·수동송출 개편."""
 
     def test_v1619_static_tokens_version_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.19")
-        self.assertIn('VERSION = "1.6.19"', src)
-        self.assertIn('id="verNow">v1.6.19', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.19', html)
-        self.assertEqual(js.count('version:"1.6.19"'), 2)
-        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.19"', js)
+        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertIn('VERSION = "1.6.20"', src)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.20"', js)
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -10774,7 +10778,7 @@ class TestV1619LogoManualAndLayout(unittest.TestCase):
         for tok in ['id="btnLogoListAddFile"', '＋ 파일 추가', 'id="logoPresetList"', 'id="logoPlaySection"',
                     'set-sub-edit', '우클릭 ✏️ 편집', 'Enter=스탠바이', '다음 줄 자동 대기']:
             self.assertIn(tok, logo, tok)
-        # v1.6.19 CSS — 컴팩트 목록(최대 400px) · 큰 세트 카드(최소 58px) · PVW 태그 · 편집 중 세트 강조
+        # v1.6.20 CSS — 컴팩트 목록(최대 400px) · 큰 세트 카드(최소 58px) · PVW 태그 · 편집 중 세트 강조
         for tok in ['#page-logo #logoItemList{flex:0 1 auto;min-height:150px;max-height:400px',
                     '.logo-item .lg-pvw{', 'max-height:158px;align-items:stretch',
                     'button.mytpl-use .lps-nm{font-size:16px', '.logo-preset-row.editing button.mytpl-use',
@@ -10789,7 +10793,8 @@ class TestV1619LogoManualAndLayout(unittest.TestCase):
                     "✏️ 편집 (편집모드)", "세트에 자동 반영 중", "다음 스탠바이", "마지막 항목 유지",
                     "로고 세트 편집 — '", "편집 내용을 반영하고 송출모드로 전환했습니다",
                     "LOGO 송출 OFF — PGM 미리보기만 (송출은 [LOGO 송출 ON])",
-                    "if(manualIntent){", "logoManualOnAirFromStandby();"]:
+                    "logoPlayCmdSnapshot", "snap.manual", "logoManualOnAirFromStandby(snap.selId)",
+                    "logoPlaylistTick(now)", "logoTakeSlot"]:
             self.assertIn(tok, js, tok)
         sec = readme[readme.index("### v1.6.19"):readme.index("### v1.6.18")]
         for tok in ["14개", "Enter", "Space", "TAKE", "크로스페이드", "다음 줄", "마지막 항목",
@@ -11265,3 +11270,608 @@ class TestV1619LogoManualAndLayout(unittest.TestCase):
             self.assertEqual(r["later"]["pgm"], "초록"); self.assertEqual(r["later"]["nextSel"], "파랑"); self.assertFalse(r["later"]["playing"])
             self.assertEqual(r["again"]["pgm"], "파랑"); self.assertEqual(r["again"]["nextSel"], "파랑"); self.assertFalse(r["again"]["playing"])
             self.assertEqual(errs, [])
+
+# =====================================================================
+# v1.6.20 테스트 — 방송 로고 송출 안정성 5항목 + 크로스페이드 시간 조절 + 1920×1080 풀화면 맞춤
+#   1) 실제 송출 상태(decklink/preview/error)  2) 비동기 경합·세대·잠금 해제
+#   3) 자동·수동 재생 분리·스냅샷  4) 고유 ID 목록 추적·마지막 항목 유지·dt 클램핑
+#   5) 페이드 세대·단축키(e.repeat·버튼/입력 포커스)  + 크로스페이드 설정 + 풀화면 맞춤 버튼
+# =====================================================================
+
+class TestV1620LogoStabilityAndCrossfade(unittest.TestCase):
+    """v1.6.20 로고 송출 안정성 5항목 · 크로스페이드 시간 조절 · 1920×1080 풀화면 맞춤."""
+
+    def test_v1620_static_tokens_version_and_docs(self):
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        src = (ROOT / "server.py").read_text(encoding="utf-8")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertIn('VERSION = "1.6.20"', src)
+        self.assertIn('id="verNow">v1.6.20', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
+        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.20"', js)
+        l0 = html.index('<section class="page" id="page-logo">')
+        l1 = html.index('<section class="page" id="page-thumb">', l0)
+        logo = html[l0:l1]
+        # 크로스페이드 시간 입력 · 1920×1080 원본 맞춤 버튼 · 반복 기본 해제
+        for tok in ['id="logoCrossfadeSec"', 'id="btnLogoFitFull"', '1920×1080 원본 맞춤', '크로스페이드',
+                    '<input type="checkbox" id="lgLoop">', 'id="logoXfadeRow"']:
+            self.assertIn(tok, logo, tok)
+        self.assertNotIn('<input type="checkbox" id="lgLoop" checked>', logo)
+        for tok in ['.logo-tally.preview{', '.logo-tally.output-error{', '.logo-out-toggle.preview{']:
+            self.assertIn(tok, html, tok)
+        # app.js — 상태 분리·경합 방지·고유 ID·dt 클램핑·페이드 세대·단축키 안전·크로스페이드·풀화면
+        for tok in ["function logoOutStatusOutput", "state.logoOut.outputState", "function logoOutStateFlags",
+                    'outputState="preview"', 'outputState="error"', 'outputState="decklink"',
+                    "function logoOutInvalidate", "state.logoOut.pushRev", "state.logoOut.pendingPush",
+                    "state.logoOut.onPending", "function logoOutApplyStatus",
+                    "function logoPlayCmdSnapshot", "function logoManualTakeover", "function logoPlayCmdBump",
+                    "state.logoPlay.curId", "function logoPlayReconcile", "LOGO_PLAYLIST_MAX_DT_MS=1500",
+                    "function logoFadeInvalidate", "logoFadeMs()", "function setLogoCrossfadeSec",
+                    "LOGO_XFADE_KEY", "function logoFitFullScreen", "logoFadeState(now,curId)",
+                    "e.preventDefault();e.stopPropagation();", "if(!e.repeat)standbyScene"]:
+            self.assertIn(tok, js, tok)
+        sec = readme[readme.index("### v1.6.20"):readme.index("### v1.6.19")]
+        for tok in ["outputState", "미리보기 전용", "출력 오류", "스냅샷", "curId", "1.5초", "반복", "크로스페이드",
+                    "0.45초", "하드컷", "1920×1080", "TestV1620LogoStabilityAndCrossfade", "1.6.20"]:
+            self.assertIn(tok, sec, tok)
+
+    def test_v1620_actual_output_state_preview_error_and_decklink(self):
+        """DeckLink 출력 성공 / 미리보기 전용 / 출력 오류를 분리하고, 시작 실패를 ON AIR 로 표시하지 않는다."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(300);
+              const out={};
+              const mk=c=>makeLogoDataUrl(60,40,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              const reset=()=>{state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoPresets=[]; state.logoOverlap=false;
+                state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.curId=null; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoPlay.manual=false; state.logoPlay.cmdSeq=0;
+                state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false; state.logoOut.sending=false;
+                state.logoOut.togglingAt=0; state.logoOut.busyAt=0; state.logoOut.outputState='off'; state.logoOut.lastError=''; state.logoOut.onPending=false; state.logoOut.pendingPush=null;
+                state.logoFade=null; state.logoPgmFade=null; logoFadeInvalidate(); $('logoMasterOn').checked=true; state.logoMaster=true; $('ovClockOn').checked=false; $('ovWeatherOn').checked=false;
+                $('logoOutFill').value=''; $('logoOutKey').value=''; logoOutSaveSettings();};
+              const snap=()=>({out:state.logoOut.outputState,onAir:state.logoOut.onAir,forceAir:state.logoOut.forceAir,running:state.logoOut.running,
+                playing:state.logoPlay.playing,chip:$('logoDataChip').textContent,chipState:$('logoDataChip').dataset.state,
+                tally:$('logoAirTally').textContent.trim(),tallyOn:$('logoAirTally').classList.contains('onair'),
+                btn:$('btnLogoOutToggle').textContent.trim(),btnOn:$('btnLogoOutToggle').classList.contains('onair'),
+                btnErr:$('btnLogoOutToggle').classList.contains('output-error'),pill:$('logoOutPill').textContent,
+                lamp:$('logoPgmLamp').textContent,status:$('logoOutStatus').textContent,toast:$('toast').textContent});
+              // 1) 미리보기 전용 (Fill/Key 공란, 장치 미연결)
+              reset(); addLogoItem(mk('#ff0000'),'빨강',{x:100,y:100,w:200,h:200,duration:0}); await wait(60);
+              document.getElementById('btnLogoOutToggle').click(); await wait(450);
+              out.preview=snap();
+              document.getElementById('btnLogoOutToggle').click(); await wait(350);
+              out.previewOff=snap();
+              // 2) DeckLink 시작 실패 (장치 설정됨, 서버가 ok:false)
+              reset(); $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              addLogoItem(mk('#00ff00'),'초록',{x:100,y:100,w:200,h:200,duration:0}); await wait(40);
+              const realFetch=window.fetch.bind(window); window.__frames=0; window.__starts=0;
+              window.fetch=(u,o)=>{const s=String(u);
+                if(s.startsWith('/api/logo-out/start')){window.__starts++;return Promise.resolve({ok:true,json:async()=>({ok:false,message:'덱링크 출력 시작 실패: 장치를 열 수 없습니다',running:false,alive:false,error:'',last_error:'덱링크 출력 시작 실패: 장치를 열 수 없습니다'})});}
+                if(s.startsWith('/api/logo-out/frame')){window.__frames++;return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/status')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:false,frames:0,error:'',last_error:''})});}
+                return realFetch(u,o);};
+              const okFail=await logoBroadcastOn(); await wait(80);
+              out.error=Object.assign(snap(),{ret:okFail,starts:window.__starts,frames:window.__frames});
+              // 3) DeckLink 시작 성공 (mock ok:true) → 실제 ON AIR
+              reset(); $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              addLogoItem(mk('#0000ff'),'파랑',{x:100,y:100,w:200,h:200,duration:0}); await wait(40);
+              window.fetch=(u,o)=>{const s=String(u);
+                if(s.startsWith('/api/logo-out/start')){return Promise.resolve({ok:true,json:async()=>({ok:true,message:'시작',running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/frame')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/status')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                return realFetch(u,o);};
+              const okDeck=await logoBroadcastOn(); await wait(120);
+              out.deck=Object.assign(snap(),{ret:okDeck});
+              await logoBroadcastOff(); await wait(80);
+              window.fetch=realFetch;
+              return out;
+            }""")
+            pv = r["preview"]
+            self.assertEqual(pv["out"], "preview"); self.assertTrue(pv["onAir"]); self.assertTrue(pv["running"]); self.assertTrue(pv["forceAir"])
+            self.assertEqual(pv["chipState"], "preview"); self.assertIn("미리보기 전용", pv["chip"]); self.assertNotIn("ON AIR", pv["chip"])
+            self.assertEqual(pv["tally"], "PREVIEW"); self.assertNotIn("ON AIR", pv["tally"]); self.assertFalse(pv["tallyOn"])
+            self.assertEqual(pv["lamp"], "PREVIEW"); self.assertFalse(pv["btnOn"]); self.assertIn("미리보기", pv["btn"])
+            self.assertIn("OFF", pv["pill"]); self.assertIn("미리보기", pv["pill"])
+            self.assertEqual(r["previewOff"]["out"], "off"); self.assertFalse(r["previewOff"]["onAir"])
+            er = r["error"]
+            self.assertFalse(er["ret"]); self.assertEqual(er["out"], "error"); self.assertFalse(er["onAir"]); self.assertFalse(er["running"])
+            self.assertFalse(er["playing"]); self.assertEqual(er["frames"], 0, "시작 실패 시 송출 프레임을 보내면 안 된다")
+            self.assertEqual(er["chipState"], "error"); self.assertIn("출력 오류", er["chip"]); self.assertNotIn("ON AIR", er["chip"])
+            self.assertEqual(er["tally"], "ERROR"); self.assertFalse(er["tallyOn"])
+            self.assertTrue(er["btnErr"]); self.assertFalse(er["btnOn"]); self.assertIn("출력 오류", er["btn"])
+            self.assertIn("실제 송출되지 않았습니다", er["status"]); self.assertIn("송출하지 않았습니다", er["toast"])
+            dk = r["deck"]
+            self.assertTrue(dk["ret"]); self.assertEqual(dk["out"], "decklink"); self.assertTrue(dk["onAir"]); self.assertTrue(dk["running"]); self.assertFalse(dk["forceAir"])
+            self.assertEqual(dk["chipState"], "on"); self.assertIn("ON AIR", dk["chip"]); self.assertEqual(dk["tally"], "ON AIR")
+            self.assertTrue(dk["tallyOn"]); self.assertTrue(dk["btnOn"]); self.assertEqual(dk["btn"], "● LOGO 송출 ON"); self.assertEqual(dk["lamp"], "ON AIR")
+            self.assertEqual(errs, [])
+
+    def test_v1620_on_off_race_and_stale_responses(self):
+        """ON 시작 대기 중 OFF(최우선) → 늦게 온 ON 결과로 재송출 금지 · 연속 TAKE 프레임 경합 · 오래된 상태 응답 무시."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(300);
+              const out={};
+              const mk=c=>makeLogoDataUrl(60,40,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              const reset=()=>{state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoPresets=[]; state.logoOverlap=false;
+                state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.curId=null; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoPlay.manual=false; state.logoPlay.cmdSeq=0;
+                state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false; state.logoOut.sending=false;
+                state.logoOut.togglingAt=0; state.logoOut.busyAt=0; state.logoOut.outputState='off'; state.logoOut.lastError=''; state.logoOut.onPending=false; state.logoOut.pendingPush=null;
+                state.logoFade=null; state.logoPgmFade=null; logoFadeInvalidate(); $('logoMasterOn').checked=true; state.logoMaster=true; $('ovClockOn').checked=false; $('ovWeatherOn').checked=false;
+                setLogoCrossfadeSec(0.45); $('logoOutFill').value=''; $('logoOutKey').value=''; logoOutSaveSettings();};
+              const realFetch=window.fetch.bind(window);
+
+              // A) ON 시작 대기 중 OFF — 이전 ON 결과로 재송출하지 않는다
+              reset(); $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              addLogoItem(mk('#0000ff'),'파랑',{x:100,y:100,w:200,h:200,duration:0}); await wait(40);
+              let startRes=null, clearCalls=0; window.__frames=0;
+              window.fetch=(u,o)=>{const s=String(u);
+                if(s.startsWith('/api/logo-out/start')){return new Promise(res=>{startRes=res;});}
+                if(s.startsWith('/api/logo-out/frame')){window.__frames++;return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/clear')){clearCalls++;return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/status')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                return realFetch(u,o);};
+              const pOn=logoBroadcastOn(); await wait(30);
+              const mid={onPending:state.logoOut.onPending,toggling:state.logoOut.toggling};
+              const pOff=logoBroadcastOff(true); await wait(30);
+              startRes({ok:true,json:async()=>({ok:true,message:'시작',running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''})});
+              const rOn=await pOn; const rOff=await pOff; await wait(160);
+              out.race={mid,onRet:rOn,offRet:rOff,out:state.logoOut.outputState,onAir:state.logoOut.onAir,playing:state.logoPlay.playing,
+                frames:window.__frames,clearCalls,toggling:state.logoOut.toggling,busy:state.logoOut.busy,onPending:state.logoOut.onPending,pgmId:state.logoPgmId};
+
+              // B) 연속 TAKE — 첫 프레임 전송 중 두 번째 TAKE 가 오면 이전 응답이 새 상태를 덮지 않고 최신 프레임을 다시 보낸다
+              reset(); $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              const b1=addLogoItem(mk('#ff0000'),'빨강',{x:100,y:100,w:200,h:200,duration:0});
+              const b2=addLogoItem(mk('#00ff00'),'초록',{x:100,y:100,w:200,h:200,duration:0});
+              const b3=addLogoItem(mk('#0000ff'),'파랑',{x:100,y:100,w:200,h:200,duration:0});
+              await wait(40);
+              window.__frames=[]; window.__pending=[];
+              window.fetch=(u,o)=>{const s=String(u);
+                if(s.startsWith('/api/logo-out/start')){return Promise.resolve({ok:true,json:async()=>({ok:true,message:'시작',running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/frame')){const pr=new Promise(res=>{window.__pending.push(()=>res({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})}));});window.__frames.push(s);return pr;}
+                if(s.startsWith('/api/logo-out/status')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                return realFetch(u,o);};
+              state.logoSelected=b1.id; state.logoPlay.manual=true; renderLogoList(); loadLogoEditor();
+              const pOnB=logoBroadcastOn(); await wait(30); window.__pending.shift()(); await pOnB; await wait(20); if(window.__pending.length)window.__pending.shift()(); await wait(30);
+              window.__frames.length=0;
+              state.logoSelected=b2.id; logoTakePvw(); await wait(15);
+              const f1=window.__frames.slice();
+              state.logoSelected=b3.id; logoTakePvw(); await wait(15);
+              const sendingMid=state.logoOut.sending;
+              window.__pending.shift()(); await wait(40);          // 늦게 끝난 첫 TAKE 응답
+              const dirtyAfterOld=state.logoOut.dirty;
+              const fAfter=window.__frames.slice();
+              while(window.__pending.length)window.__pending.shift()(); await wait(50);
+              out.takes={f1,sendingMid,dirtyAfterOld,fAfter,pgmId:state.logoPgmId,pgmName:$('logoPgmName').textContent,
+                sending:state.logoOut.sending,dirty:state.logoOut.dirty,pendingPush:state.logoOut.pendingPush,isB3:state.logoPgmId===b3.id};
+
+              // C) 오래된 /status 응답이 최신 상태를 덮지 않는다
+              reset();
+              let statusRes=null;
+              window.fetch=(u,o)=>{const s=String(u);
+                if(s.startsWith('/api/logo-out/status')){return new Promise(res=>{statusRes=res;});}
+                return realFetch(u,o);};
+              const pStat=refreshLogoOutStatus(); await wait(20);
+              logoOutApplyStatus({ok:true,running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:1,error:'',last_error:''});
+              statusRes({ok:true,json:async()=>({ok:true,running:false,frames:0,error:'',last_error:''})});
+              await pStat; await wait(30);
+              out.staleStatus={running:state.logoOut.running,out:state.logoOut.outputState};
+              window.fetch=realFetch;
+              return out;
+            }""")
+            rc = r["race"]
+            self.assertTrue(rc["mid"]["onPending"]); self.assertTrue(rc["mid"]["toggling"])
+            self.assertFalse(rc["onRet"]); self.assertTrue(rc["offRet"])
+            self.assertEqual(rc["out"], "off"); self.assertFalse(rc["onAir"]); self.assertFalse(rc["playing"])
+            self.assertEqual(rc["frames"], 0, "OFF 뒤 늦게 끝난 ON 으로 프레임을 재송출하면 안 된다")
+            self.assertEqual(rc["pgmId"], None); self.assertFalse(rc["toggling"]); self.assertFalse(rc["busy"]); self.assertFalse(rc["onPending"])
+            tk = r["takes"]
+            self.assertEqual(tk["f1"], ["/api/logo-out/frame?fade=450"])
+            self.assertTrue(tk["sendingMid"])
+            self.assertTrue(tk["dirtyAfterOld"], "이전 TAKE 응답이 새 TAKE 상태로 dirty 를 지우면 안 된다")
+            self.assertGreaterEqual(len(tk["fAfter"]), 2, "새 TAKE 프레임이 이어서 전송돼야 한다")
+            self.assertTrue(tk["isB3"]); self.assertIn("파랑", tk["pgmName"])
+            self.assertFalse(tk["sending"]); self.assertFalse(tk["dirty"]); self.assertIsNone(tk["pendingPush"])
+            self.assertTrue(r["staleStatus"]["running"], "오래된 /status 응답이 최신 DeckLink 상태를 덮음")
+            self.assertEqual(r["staleStatus"]["out"], "decklink")
+            self.assertEqual(errs, [])
+
+    def test_v1620_auto_manual_transition_snapshot_and_lock_release(self):
+        """자동 재생 중 수동 전환(PGM 유지·타이머 정지·자동 재개 금지) · 시작 시점 스냅샷 · 예외 시 잠금 해제."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(300);
+              const out={};
+              const mk=c=>makeLogoDataUrl(60,40,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              const reset=()=>{state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoPresets=[]; state.logoOverlap=false;
+                state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.curId=null; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoPlay.manual=false; state.logoPlay.cmdSeq=0; state.logoPlay.lastTickAt=0;
+                state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false; state.logoOut.sending=false;
+                state.logoOut.togglingAt=0; state.logoOut.busyAt=0; state.logoOut.outputState='off'; state.logoOut.lastError=''; state.logoOut.onPending=false; state.logoOut.pendingPush=null;
+                state.logoFade=null; state.logoPgmFade=null; logoFadeInvalidate(); $('logoMasterOn').checked=true; state.logoMaster=true; $('ovClockOn').checked=false; $('ovWeatherOn').checked=false;
+                setLogoCrossfadeSec(0.45); $('logoOutFill').value=''; $('logoOutKey').value=''; logoOutSaveSettings();};
+              const realFetch=window.fetch.bind(window);
+              const mockDeck=()=>{ window.fetch=(u,o)=>{const s=String(u);
+                if(s.startsWith('/api/logo-out/start')){return Promise.resolve({ok:true,json:async()=>({ok:true,message:'시작',running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/frame')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/clear')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/status')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                return realFetch(u,o);};};
+              // 1) 자동 세트 재생 → 수동 Space TAKE → 타이머 정지·PGM 유지·자동 재개 금지
+              reset(); mockDeck(); $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              const a1=addLogoItem(mk('#ff0000'),'A1',{x:100,y:100,w:200,h:200,duration:1});
+              const a2=addLogoItem(mk('#00ff00'),'A2',{x:100,y:100,w:200,h:200,duration:1});
+              const a3=addLogoItem(mk('#0000ff'),'A3',{x:100,y:100,w:200,h:200,duration:1});
+              await wait(50);
+              document.querySelector('#logoPairBtns .pair-btn').click(); await wait(450);
+              const auto1={playing:state.logoPlay.playing,mode:state.logoPlay.mode,curId:state.logoPlay.curId,pgm:state.logoPgmId,sel:state.logoSelected};
+              logoTakePvw(); await wait(60);
+              const afterTake={playing:state.logoPlay.playing,mode:state.logoPlay.mode,manual:state.logoPlay.manual,pgm:state.logoPgmId,sel:state.logoSelected,curId:state.logoPlay.curId};
+              await wait(1200);
+              const laterTake={playing:state.logoPlay.playing,pgm:state.logoPgmId,sel:state.logoSelected};
+              // 2) 다시 자동 세트 → Enter 스탠바이 → 현재 PGM 유지·타이머만 정지
+              document.querySelector('#logoPairBtns .pair-btn').click(); await wait(350);
+              const beforeStandby={playing:state.logoPlay.playing,curId:state.logoPlay.curId};
+              logoStandbyPvw(); await wait(60);
+              const afterStandby={playing:state.logoPlay.playing,pgm:state.logoPgmId,manual:state.logoPlay.manual,pgmName:$('logoPgmName').textContent};
+              await wait(1200);
+              const laterStandby={playing:state.logoPlay.playing,pgm:state.logoPgmId};
+              out.autoManual={auto1,afterTake,laterTake,beforeStandby,afterStandby,laterStandby, isA1:afterTake.pgm===a1.id};
+
+              // 3) 스냅샷 — ON 시작 대기 중 수동 TAKE 가 먼저 일어나면, ON 완료 후 자동 재생을 다시 시작하지 않는다
+              reset(); $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              const s1=addLogoItem(mk('#ff0000'),'S1',{x:100,y:100,w:200,h:200,duration:1});
+              const s2=addLogoItem(mk('#00ff00'),'S2',{x:100,y:100,w:200,h:200,duration:1});
+              const s3=addLogoItem(mk('#0000ff'),'S3',{x:100,y:100,w:200,h:200,duration:1});
+              await wait(50);
+              state.logoPlay.manual=false; state.logoSelected=s1.id;
+              let startRes2=null;
+              window.fetch=(u,o)=>{const s=String(u);
+                if(s.startsWith('/api/logo-out/start')){return new Promise(res=>{startRes2=res;});}
+                if(s.startsWith('/api/logo-out/frame')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/status')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                return realFetch(u,o);};
+              const pOn=logoBroadcastOn(); await wait(30);
+              // 대기 중 수동 TAKE — 다른 항목(A2 자리 s2)을 미리 PGM으로
+              logoTakeSlot(s2.id,true); await wait(20);
+              const midSnap={pgm:state.logoPgmId,manual:state.logoPlay.manual,playing:state.logoPlay.playing};
+              startRes2({ok:true,json:async()=>({ok:true,message:'시작',running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''})});
+              const onDone=await pOn; await wait(120);
+              out.snapshot={midSnap,onDone,onAir:state.logoOut.onAir,pgm:state.logoPgmId,isS2:state.logoPgmId===s2.id,playing:state.logoPlay.playing,manual:state.logoPlay.manual,mode:state.logoPlay.mode,toggling:state.logoOut.toggling,busy:state.logoOut.busy,onPending:state.logoOut.onPending};
+              await logoBroadcastOff(); await wait(60);
+
+              // 4) 예외·타임아웃 시 잠금 해제 (start fetch 거부 → 오류 상태 + 잠금 해제)
+              reset(); $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              addLogoItem(mk('#ff0000'),'X1',{x:100,y:100,w:200,h:200,duration:0}); await wait(30);
+              window.fetch=(u,o)=>{const s=String(u);
+                if(s.startsWith('/api/logo-out/start')){return Promise.reject(new Error('network down'));}
+                return realFetch(u,o);};
+              const okEx=await logoBroadcastOn(); await wait(60);
+              out.exc={ret:okEx,out:state.logoOut.outputState,onAir:state.logoOut.onAir,toggling:state.logoOut.toggling,busy:state.logoOut.busy,onPending:state.logoOut.onPending,busy2:state.logoOut.busy};
+              // 프레임 전송 예외 → sending 해제
+              reset(); state.logoOut.running=true; state.logoOut.onAir=true; state.logoOut.outputState='decklink'; state.logoMaster=true;
+              window.fetch=(u,o)=>{const s=String(u);
+                if(s.startsWith('/api/logo-out/frame')){return Promise.reject(new Error('send fail'));}
+                if(s.startsWith('/api/logo-out/status')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                return realFetch(u,o);};
+              const pf=logoOutPush(0); await wait(30); await pf;
+              out.pushExc={sending:state.logoOut.sending,lastError:state.logoOut.lastError};
+              window.fetch=realFetch;
+              return out;
+            }""")
+            am = r["autoManual"]
+            self.assertTrue(am["auto1"]["playing"]); self.assertEqual(am["auto1"]["mode"], "section")
+            self.assertFalse(am["afterTake"]["playing"]); self.assertEqual(am["afterTake"]["mode"], "all"); self.assertTrue(am["afterTake"]["manual"])
+            self.assertEqual(am["afterTake"]["pgm"], am["auto1"]["sel"], "TAKE 는 PVW 스탠바이(A2)를 PGM 으로 올린다")
+            self.assertIsNone(am["afterTake"]["curId"])
+            self.assertEqual(am["laterTake"]["pgm"], am["auto1"]["sel"])
+            self.assertFalse(am["laterTake"]["playing"]); self.assertEqual(am["laterTake"]["pgm"], am["afterTake"]["pgm"])
+            self.assertTrue(am["beforeStandby"]["playing"])
+            self.assertFalse(am["afterStandby"]["playing"]); self.assertTrue(am["afterStandby"]["manual"])
+            self.assertEqual(am["afterStandby"]["pgm"], am["beforeStandby"]["curId"], "Enter 스탠바이는 현재 PGM 을 유지해야 한다")
+            self.assertFalse(am["laterStandby"]["playing"]); self.assertEqual(am["laterStandby"]["pgm"], am["afterStandby"]["pgm"])
+            sn = r["snapshot"]
+            self.assertEqual(sn["midSnap"]["pgm"], sn["isS2"] and sn["midSnap"]["pgm"])
+            self.assertTrue(sn["onDone"]); self.assertTrue(sn["onAir"]); self.assertTrue(sn["isS2"], "ON 완료 후에도 수동 TAKE 로 고른 PGM 이 유지돼야 한다")
+            self.assertFalse(sn["playing"], "수동 TAKE 뒤 자동 재생이 다시 시작되면 안 된다"); self.assertTrue(sn["manual"]); self.assertEqual(sn["mode"], "all")
+            self.assertFalse(sn["toggling"]); self.assertFalse(sn["busy"]); self.assertFalse(sn["onPending"])
+            ex = r["exc"]
+            self.assertFalse(ex["ret"]); self.assertEqual(ex["out"], "error"); self.assertFalse(ex["onAir"])
+            self.assertFalse(ex["toggling"]); self.assertFalse(ex["busy"]); self.assertFalse(ex["onPending"])
+            self.assertFalse(r["pushExc"]["sending"]); self.assertIn("send fail", r["pushExc"]["lastError"])
+            self.assertEqual(errs, [])
+
+    def test_v1620_list_change_keeps_pgm_last_hold_and_dt_clamp(self):
+        """재생 중 삭제·추가·순서 변경에도 PGM 유지(고유 ID) · 마지막 항목 기본 유지 · 명시적 반복만 순환 · dt 클램핑."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(300);
+              const out={};
+              const mk=c=>makeLogoDataUrl(60,40,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              const reset=()=>{state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoPresets=[]; state.logoOverlap=false;
+                state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.curId=null; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoPlay.manual=false; state.logoPlay.cmdSeq=0; state.logoPlay.lastTickAt=0; state.logoPlay.loop=false;
+                state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false; state.logoOut.sending=false;
+                state.logoOut.outputState='off'; state.logoOut.onPending=false; state.logoOut.pendingPush=null; state.logoFade=null; state.logoPgmFade=null; logoFadeInvalidate();
+                $('logoMasterOn').checked=true; state.logoMaster=true; $('ovClockOn').checked=false; $('ovWeatherOn').checked=false; $('logoOutFill').value=''; $('logoOutKey').value=''; logoOutSaveSettings();};
+              // 1) 재생 중 삭제·추가·순서 변경
+              reset();
+              const f1=addLogoItem(mk('#ff0000'),'F1',{x:100,y:100,w:200,h:200,duration:30});
+              const f2=addLogoItem(mk('#00ff00'),'F2',{x:100,y:100,w:200,h:200,duration:30});
+              const f3=addLogoItem(mk('#0000ff'),'F3',{x:100,y:100,w:200,h:200,duration:30});
+              await wait(50);
+              state.logoPlay.loop=false; logoPlayStart(); await wait(30);
+              state.logoPlay.startedAt=Date.now()-31000; logoPlaylistTick(Date.now()); await wait(20);
+              const cur=state.logoPlay.curId;
+              const before={curId:cur,isF2:cur===f2.id,idx:state.logoPlay.idx,pgm:logoOnAirId(Date.now())};
+              logoDeleteItem(f1); await wait(30);
+              const afterDel={curId:state.logoPlay.curId,idx:state.logoPlay.idx,pgm:logoOnAirId(Date.now()),playing:state.logoPlay.playing,names:state.logoItems.map(i=>i.name)};
+              const f4=addLogoItem(mk('#ffff00'),'F4',{x:100,y:100,w:200,h:200,duration:30}); await wait(30);
+              const afterAdd={curId:state.logoPlay.curId,idx:state.logoPlay.idx,pgm:logoOnAirId(Date.now()),playing:state.logoPlay.playing,names:state.logoItems.map(i=>i.name)};
+              reorderLogoItems(2,0); await wait(30);
+              const afterMove={curId:state.logoPlay.curId,idx:state.logoPlay.idx,pgm:logoOnAirId(Date.now()),playing:state.logoPlay.playing,names:state.logoItems.map(i=>i.name)};
+              // 지금 재생 중인 항목 자체를 지우면 다음 항목으로 넘어가고 재생은 유지
+              logoDeleteItem(logoItemById(cur)); await wait(30);
+              const afterDelCur={playing:state.logoPlay.playing,curId:state.logoPlay.curId,pgm:logoOnAirId(Date.now()),names:state.logoItems.map(i=>i.name)};
+              out.changes={before,afterDel,afterAdd,afterMove,afterDelCur};
+              logoPlayStop(true);
+
+              // 2) 마지막 항목 기본 유지 + 명시적 반복 설정 시 순환
+              reset();
+              const g1=addLogoItem(mk('#ff0000'),'G1',{x:100,y:100,w:200,h:200,duration:1});
+              const g2=addLogoItem(mk('#00ff00'),'G2',{x:100,y:100,w:200,h:200,duration:1});
+              await wait(40);
+              const loopChk=$('lgLoop').checked, loopState=state.logoPlay.loop;
+              logoPlayStart();
+              const t0=Date.now();
+              state.logoPlay.startedAt=t0-1200; logoPlaylistTick(t0); await wait(10);
+              const mid={curId:state.logoPlay.curId,isG2:state.logoPlay.curId===g2.id,playing:state.logoPlay.playing};
+              state.logoPlay.startedAt=t0-2300; logoPlaylistTick(t0+1200); await wait(10);
+              const end={curId:state.logoPlay.curId,isG2:state.logoPlay.curId===g2.id,playing:state.logoPlay.playing,pgm:state.logoPgmId};
+              // 명시적 반복 ON → 처음으로 순환
+              reset();
+              const h1=addLogoItem(mk('#ff0000'),'H1',{x:100,y:100,w:200,h:200,duration:1});
+              const h2=addLogoItem(mk('#00ff00'),'H2',{x:100,y:100,w:200,h:200,duration:1});
+              await wait(40);
+              $('lgLoop').checked=true; $('lgLoop').dispatchEvent(new Event('change',{bubbles:true}));
+              logoPlayStart();
+              const t1=Date.now(); state.logoPlay.startedAt=t1-2200; logoPlaylistTick(t1); await wait(10);
+              const wrap={curId:state.logoPlay.curId,isH1:state.logoPlay.curId===h1.id,playing:state.logoPlay.playing};
+              $('lgLoop').checked=false; $('lgLoop').dispatchEvent(new Event('change',{bubbles:true}));
+              out.hold={loopChk,loopState,mid,end,wrap};
+              logoPlayStop(true);
+
+              // 3) 긴 프레임 지연·절전 복귀 dt 클램핑 (60초 점프해도 1.5초만 진행)
+              reset();
+              const hA=addLogoItem(mk('#ff0000'),'HA',{x:100,y:100,w:200,h:200,duration:3});
+              const hB=addLogoItem(mk('#00ff00'),'HB',{x:100,y:100,w:200,h:200,duration:3});
+              const hC=addLogoItem(mk('#0000ff'),'HC',{x:100,y:100,w:200,h:200,duration:3});
+              await wait(40);
+              logoPlayStart();
+              const t2=Date.now();
+              state.logoPlay.startedAt=t2-100; state.logoPlay.lastTickAt=t2-100;
+              logoPlaylistTick(t2+60000);
+              const elapsed=(t2+60000)-state.logoPlay.startedAt;
+              out.dt={curId:state.logoPlay.curId,isHA:state.logoPlay.curId===hA.id,elapsed,playing:state.logoPlay.playing};
+              logoPlayStop(true);
+              return out;
+            }""")
+            c = r["changes"]
+            self.assertTrue(c["before"]["isF2"]); self.assertEqual(c["before"]["pgm"], c["before"]["curId"])
+            self.assertEqual(c["afterDel"]["curId"], c["before"]["curId"]); self.assertEqual(c["afterDel"]["pgm"], c["before"]["curId"])
+            self.assertTrue(c["afterDel"]["playing"]); self.assertEqual(c["afterDel"]["names"], ["F2", "F3"]); self.assertEqual(c["afterDel"]["idx"], 0)
+            self.assertEqual(c["afterAdd"]["curId"], c["before"]["curId"]); self.assertEqual(c["afterAdd"]["pgm"], c["before"]["curId"])
+            self.assertTrue(c["afterAdd"]["playing"]); self.assertEqual(c["afterAdd"]["names"], ["F2", "F3", "F4"])
+            self.assertEqual(c["afterMove"]["curId"], c["before"]["curId"]); self.assertEqual(c["afterMove"]["pgm"], c["before"]["curId"])
+            self.assertTrue(c["afterMove"]["playing"]); self.assertEqual(c["afterMove"]["names"], ["F4", "F2", "F3"]); self.assertEqual(c["afterMove"]["idx"], 1)
+            self.assertTrue(c["afterDelCur"]["playing"]); self.assertNotIn(c["afterDelCur"]["curId"], (None, c["before"]["curId"]))
+            self.assertEqual(c["afterDelCur"]["names"], ["F4", "F3"])
+            h = r["hold"]
+            self.assertFalse(h["loopChk"]); self.assertFalse(h["loopState"], "반복(순환)은 기본 OFF 여야 한다")
+            self.assertTrue(h["mid"]["isG2"])
+            self.assertTrue(h["end"]["isG2"]); self.assertFalse(h["end"]["playing"]); self.assertEqual(h["end"]["pgm"], h["end"]["curId"])
+            self.assertTrue(h["wrap"]["isH1"]); self.assertTrue(h["wrap"]["playing"])
+            dt = r["dt"]
+            self.assertTrue(dt["isHA"], "60초 지연 뒤에도 첫 항목을 유지해야 한다")
+            self.assertLessEqual(dt["elapsed"], 1600, "dt 클램핑으로 경과 시간이 1.5초 이상 건너뛰면 안 된다")
+            self.assertTrue(dt["playing"])
+            self.assertEqual(errs, [])
+
+    def test_v1620_crossfade_setting_zero_hardcut_and_consecutive_take_fade_safety(self):
+        """크로스페이드 시간 UI 적용(0.2초)·0초 하드컷·자동 전환 반영·연속 TAKE 페이드 세대 안전·localStorage 저장/복원."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(300);
+              const out={};
+              const mk=c=>makeLogoDataUrl(60,40,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              const reset=()=>{state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoPresets=[]; state.logoOverlap=false;
+                state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.curId=null; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoPlay.manual=false; state.logoPlay.cmdSeq=0; state.logoPlay.lastTickAt=0; state.logoPlay.loop=false;
+                state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false; state.logoOut.sending=false;
+                state.logoOut.outputState='off'; state.logoOut.onPending=false; state.logoOut.pendingPush=null; state.logoFade=null; state.logoPgmFade=null; logoFadeInvalidate();
+                $('logoMasterOn').checked=true; state.logoMaster=true; $('ovClockOn').checked=false; $('ovWeatherOn').checked=false;
+                $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();};
+              const realFetch=window.fetch.bind(window);
+              window.__frames=[];
+              window.fetch=(u,o)=>{const s=String(u);
+                if(s.startsWith('/api/logo-out/start')){return Promise.resolve({ok:true,json:async()=>({ok:true,message:'시작',running:true,alive:true,fill:'D3',key:'D4',format:'1080i59.94',frames:0,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/frame')){window.__frames.push(s);return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/clear')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                if(s.startsWith('/api/logo-out/status')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
+                return realFetch(u,o);};
+              reset(); setLogoCrossfadeSec(0.45);
+              const n1=addLogoItem('','화면해설 고지',{kind:'notice',x:40,y:40,w:600,h:120,duration:1,noticeTitle:'화면해설방송 제작 고지',noticeSub:'테스트'});
+              const n2=addLogoItem(mk('#00ff00'),'UBC',{x:100,y:100,w:200,h:200,duration:0});
+              await wait(60);
+              // 1) UI 입력으로 0.2초 설정
+              const xf=$('logoCrossfadeSec'); xf.value='0.2'; xf.dispatchEvent(new Event('change',{bubbles:true}));
+              out.set02={sec:state.logoCrossfadeSec,ms:logoFadeMs(),stored:localStorage.getItem('photoshop-logo-xfade-sec')};
+              // 수동 TAKE (ON AIR 중) → fade=200
+              state.logoSelected=n1.id; state.logoPlay.manual=true; renderLogoList(); loadLogoEditor();
+              const pOn=logoBroadcastOn(); await wait(40); await pOn; await wait(60);
+              window.__frames.length=0;
+              state.logoSelected=n2.id; logoTakePvw(); await wait(20);
+              out.take200={frames:window.__frames.slice(),fadeDur:state.logoFade&&state.logoFade.dur,fadeTo:state.logoFade&&state.logoFade.toId===n2.id};
+              // 2) 0초 하드컷 — 이전 페이드 무효화 + fade=0 즉시
+              xf.value='0'; xf.dispatchEvent(new Event('change',{bubbles:true}));
+              state.logoSelected=n1.id; await wait(15);
+              window.__frames.length=0;
+              logoTakePvw(); await wait(20);
+              out.hard={ms:logoFadeMs(),frames:window.__frames.slice(),fade:state.logoFade,pgmFade:state.logoPgmFade,stored:localStorage.getItem('photoshop-logo-xfade-sec')};
+              // 3) 자동 세트 재생 전환(화면해설 고지 → 로고)에도 설정 시간 적용
+              xf.value='0.25'; xf.dispatchEvent(new Event('change',{bubbles:true}));
+              state.logoSelected=n1.id; logoRunSectionIds([n1.id,n2.id],true);
+              await wait(30);
+              window.__frames.length=0;
+              const st0=state.logoPlay.startedAt; state.logoPlay.lastTickAt=st0;
+              const changed=logoPlaylistTick(st0+1050); await wait(40);
+              out.auto={changed,frames:window.__frames.slice(),fadeDur:state.logoFade&&state.logoFade.dur,fadeTo:state.logoFade&&state.logoFade.toId===n2.id};
+              // 4) 연속 TAKE 페이드 세대 — 이전 페이드 객체가 새 PGM(C)을 덮지 않는다
+              reset(); setLogoCrossfadeSec(0.45);
+              const c1=addLogoItem(mk('#ff0000'),'빨강',{x:100,y:100,w:200,h:200,duration:0});
+              const c2=addLogoItem(mk('#00ff00'),'초록',{x:100,y:100,w:200,h:200,duration:0});
+              const c3=addLogoItem(mk('#0000ff'),'파랑',{x:100,y:100,w:200,h:200,duration:0});
+              await wait(50);
+              state.logoSelected=c1.id; state.logoPlay.manual=true; renderLogoList(); loadLogoEditor();
+              const pOn2=logoBroadcastOn(); await wait(40); await pOn2; await wait(60);
+              state.logoSelected=c2.id; logoTakePvw(); await wait(20);
+              const f_ab=Object.assign({},state.logoFade);
+              const now=Date.now();
+              state.logoSelected=c3.id; logoTakePvw(); await wait(20);
+              const f_bc=Object.assign({},state.logoFade);
+              const oldInvalid=logoFadeState(now+100, c2.id)===null;   // 이전 페이드(A→B)는 seq 무효 → null
+              const newValid=!!logoFadeState(now+100, c3.id)&&logoFadeState(now+100,c3.id).from.id===c2.id;
+              out.fadeGen={f_ab:{to:f_ab.toId===c2.id,seq:f_ab.seq},f_bc:{to:f_bc.toId===c3.id,seq:f_bc.seq,from:f_bc.fromId===c2.id},
+                seqBumped:f_bc.seq>f_ab.seq,oldInvalid,newValid,pgm:state.logoPgmId===c3.id};
+              await logoBroadcastOff(); await wait(60);
+              window.fetch=realFetch;
+              // 5) 새로고침 후에도 크로스페이드 설정 유지
+              setLogoCrossfadeSec(0.3);
+              out.forReload=localStorage.getItem('photoshop-logo-xfade-sec');
+              return out;
+            }""")
+            self.assertEqual(r["set02"], {"sec": 0.2, "ms": 200, "stored": "0.2"})
+            t200 = r["take200"]
+            self.assertEqual(t200["frames"], ["/api/logo-out/frame?fade=200"])
+            self.assertEqual(t200["fadeDur"], 200); self.assertTrue(t200["fadeTo"])
+            hd = r["hard"]
+            self.assertEqual(hd["ms"], 0); self.assertEqual(hd["frames"], ["/api/logo-out/frame?fade=0"])
+            self.assertIsNone(hd["fade"]); self.assertIsNone(hd["pgmFade"]); self.assertEqual(hd["stored"], "0")
+            au = r["auto"]
+            self.assertTrue(au["changed"]); self.assertEqual(au["frames"], ["/api/logo-out/frame?fade=250"])
+            self.assertEqual(au["fadeDur"], 250); self.assertTrue(au["fadeTo"])
+            fg = r["fadeGen"]
+            self.assertTrue(fg["f_ab"]["to"]); self.assertTrue(fg["f_bc"]["to"]); self.assertTrue(fg["f_bc"]["from"])
+            self.assertTrue(fg["seqBumped"]); self.assertTrue(fg["oldInvalid"], "이전 TAKE 페이드가 새 송출 상태를 덮으면 안 된다")
+            self.assertTrue(fg["newValid"]); self.assertTrue(fg["pgm"])
+            self.assertEqual(r["forReload"], "0.3")
+            # 새로고침 후 설정 복원
+            page.reload(wait_until="load"); page.wait_for_timeout(600)
+            r2 = page.evaluate("""() => { openPage('logo'); return {sec:state.logoCrossfadeSec,ms:logoFadeMs(),input:document.getElementById('logoCrossfadeSec').value,stored:localStorage.getItem('photoshop-logo-xfade-sec')}; }""")
+            self.assertEqual(r2["sec"], 0.3); self.assertEqual(r2["ms"], 300)
+            self.assertEqual(r2["input"], "0.3"); self.assertEqual(r2["stored"], "0.3")
+            self.assertEqual(errs, [])
+
+    def test_v1620_fullscreen_fit_button(self):
+        """1920×1080 원본 맞춤 버튼 — 선택 항목 0,0,1920,1080 · 저장 · 입력칸 동기화 · dirty/프레임 갱신."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const $=id=>document.getElementById(id);
+              openPage('logo'); await wait(300);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoPresets=[];
+              state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.curId=null; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null;
+              state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false; state.logoOut.sending=false;
+              state.logoOut.outputState='off'; state.logoOut.pendingPush=null; state.logoFade=null; state.logoPgmFade=null; logoFadeInvalidate();
+              $('logoMasterOn').checked=true; state.logoMaster=true; $('ovClockOn').checked=false; $('ovWeatherOn').checked=false;
+              setLogoEditMode(true); setLogoEditTarget('logo'); await wait(40);
+              const mk=c=>makeLogoDataUrl(60,40,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              const a=addLogoItem(mk('#ff0000'),'빨강',{x:100,y:100,w:200,h:200,duration:0});
+              await wait(120);
+              state.logoSelected=a.id; renderLogoList(); loadLogoEditor(); drawLogoStage(); await wait(40);
+              const before={x:a.x,y:a.y,w:a.w,h:a.h,lgX:$('lgX').value,lgY:$('lgY').value,lgW:$('lgW').value,lgH:$('lgH').value,rev:state.logoOut.pushRev};
+              const rev0=state.logoOut.pushRev, dirty0=state.logoOut.dirty;
+              $('btnLogoFitFull').click();
+              const sync={x:a.x,y:a.y,w:a.w,h:a.h,rev:state.logoOut.pushRev,dirty:state.logoOut.dirty};
+              await wait(80);
+              const fitToast=document.getElementById('toast').textContent;
+              const st=JSON.parse(localStorage.getItem('photoshop-logo-items')).find(i=>i.id===a.id);
+              setLogoEditMode(false); await wait(50);   /* 선택 상자·세이프가이드 오버레이 없이 순수 화면으로 확인 */
+              drawLogoStage(); await wait(40); drawLogoStage();
+              const cv=$('cvLogoPvw'); const px=Array.from(cv.getContext('2d').getImageData(2,2,1,1).data);
+              return {before,sync,after:{lgX:$('lgX').value,lgY:$('lgY').value,lgW:$('lgW').value,lgH:$('lgH').value,
+                stX:st.x,stY:st.y,stW:st.w,stH:st.h,toast:fitToast,rev:state.logoOut.pushRev},px,btnLabel:$('btnLogoFitFull').textContent.trim()};
+            }""")
+            b = r["before"]
+            self.assertEqual((b["x"], b["y"], b["w"], b["h"]), (100, 100, 200, 200))
+            self.assertEqual((r["sync"]["x"], r["sync"]["y"], r["sync"]["w"], r["sync"]["h"]), (0, 0, 1920, 1080))
+            self.assertTrue(r["sync"]["dirty"], "맞춤 직후 dirty 가 되어야 한다")
+            self.assertGreaterEqual(r["sync"]["rev"], b["rev"] + 1)   # logoItemsSave + logoRedrawAll(logoOutSync) 로 dirty·rev 갱신
+            a = r["after"]
+            self.assertEqual((a["lgX"], a["lgY"], a["lgW"], a["lgH"]), ("0", "0", "1920", "1080"))
+            self.assertEqual((a["stX"], a["stY"], a["stW"], a["stH"]), (0, 0, 1920, 1080))
+            self.assertIn("1920×1080", a["toast"]); self.assertIn("1920×1080", r["btnLabel"])
+            self.assertEqual(r["px"][:3], [255, 0, 0])
+            self.assertEqual(r["px"][3], 255)
+            self.assertEqual(errs, [])
+
+    def test_v1620_keyboard_repeat_button_and_input_focus_safety(self):
+        """Space/Enter e.repeat 중복 실행 방지 · 버튼 포커스 시 단축키/버튼 클릭 충돌 없음 · 입력칸·select 포커스 시 가로채지 않음."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              openPage('logo'); await wait(300);
+              state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null;
+              state.logoPlay.playing=false; state.logoPlay.idx=-1; state.logoPlay.curId=null; state.logoPlay.mode='all'; state.logoPlay.sectionIds=null; state.logoPlay.manual=false; state.logoPlay.cmdSeq=0;
+              state.logoOut.running=false; state.logoOut.onAir=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false; state.logoOut.sending=false; state.logoOut.outputState='off';
+              state.logoFade=null; state.logoPgmFade=null; logoFadeInvalidate(); $('logoMasterOn').checked=true; state.logoMaster=true;
+              const mk=c=>makeLogoDataUrl(60,40,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+              addLogoItem(mk('#ff0000'),'K1',{x:100,y:100,w:200,h:200,duration:0});
+              addLogoItem(mk('#00ff00'),'K2',{x:100,y:100,w:200,h:200,duration:0});
+              await wait(80);
+              window.__clicks=0; const tb=document.getElementById('btnLogoTake'); tb.addEventListener('click',()=>{window.__clicks++;});
+              state.logoSelected=state.logoItems[0].id; state.logoPgmId=null; renderLogoList(); loadLogoEditor();
+              tb.focus();
+            }""")
+            # 1) 버튼에 포커스가 있어도 Space 는 TAKE 단축키만 실행 (버튼 클릭과 겹쳐 두 번 실행되지 않음)
+            page.keyboard.press("Space"); page.wait_for_timeout(150)
+            r1 = page.evaluate("({clicks:window.__clicks,pgm:state.logoPgmId,sel:state.logoSelected,ids:state.logoItems.map(i=>i.id)})")
+            self.assertEqual(r1["clicks"], 0, "버튼 클릭이 함께 실행되면 안 된다")
+            self.assertEqual(r1["pgm"], r1["ids"][0]); self.assertEqual(r1["sel"], r1["ids"][1])
+            # 2) e.repeat(키 누름 유지)는 무시
+            page.evaluate("""() => { state.logoPgmId=null; state.logoSelected=state.logoItems[0].id; document.getElementById('btnLogoTake').blur();
+              document.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space',bubbles:true,repeat:true}));
+              document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,repeat:true})); }""")
+            page.wait_for_timeout(120)
+            r2 = page.evaluate("({pgm:state.logoPgmId,toast:document.getElementById('toast').textContent})")
+            self.assertIsNone(r2["pgm"], "repeat 키 입력은 TAKE/스탠바이를 실행하면 안 된다")
+            # 3) 입력칸(input) 포커스 중 Space/Enter 는 가로채지 않고 글자로 들어간다
+            page.evaluate("setLogoEditMode(true); const el=document.getElementById('lgName'); el.focus(); el.value=''; state.logoSelected=state.logoItems[0].id; state.logoPgmId=null;")
+            page.keyboard.type("가"); page.keyboard.press("Space"); page.keyboard.type("나"); page.keyboard.press("Enter"); page.wait_for_timeout(120)
+            r3 = page.evaluate("({pgm:state.logoPgmId,active:document.activeElement.id,val:document.getElementById('lgName').value,selected:state.logoSelected})")
+            self.assertIsNone(r3["pgm"]); self.assertEqual(r3["active"], "lgName"); self.assertEqual(r3["val"], "가 나")
+            self.assertEqual(r3["selected"], r1["ids"][0])
+            # 4) select(방송 포맷) 포커스 중에도 Space/Enter 로 TAKE/스탠바이하지 않는다
+            page.evaluate("const el=document.getElementById('logoOutFormat'); el.focus(); state.logoPgmId=null;")
+            page.keyboard.press("Space"); page.keyboard.press("Enter"); page.wait_for_timeout(120)
+            r4 = page.evaluate("({pgm:state.logoPgmId,active:document.activeElement.id})")
+            self.assertIsNone(r4["pgm"]); self.assertEqual(r4["active"], "logoOutFormat")
+            # 5) 방송송출 탭 Enter 스탠바이도 e.repeat 를 무시한다
+            page.evaluate("""() => { setLogoEditMode(false); openPage('broadcast'); state.cgRunning=false; setCgCursor(0); setCgPreview(1);
+              window.__standby=0; }""")
+            page.wait_for_timeout(200)
+            page.evaluate("""() => { document.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,repeat:true})); }""")
+            page.wait_for_timeout(120)
+            r5 = page.evaluate("({preview:state.cgPreviewId,previewIdx:state.cgPreview,sceneIds:state.scenes.map(s=>s.id)})")
+            self.assertEqual(r5["preview"], r5["sceneIds"][1], "방송송출 repeat Enter 는 스탠바이를 반복 실행하면 안 된다")
+            self.assertEqual(errs, [])
+
