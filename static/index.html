@@ -2545,13 +2545,60 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
 #page-logo.mode-broadcast .logo-preset-box .ts-sub2{display:none}
 #page-logo .logo-set-panel .logo-play-btns .act{font:inherit;font-size:10.5px;font-weight:900;min-height:27px;padding:2px 7px;border-radius:6px;border:1px solid #3f6fb8;background:#2a4880;color:#fff;cursor:pointer}
 #page-logo .logo-set-panel .logo-play-btns .act.ghost{background:#26303c;border-color:#46556b;color:#cfe2fa}
+/* =========================================================================
+   v1.6.19 — 🏷️ 로고송출 개편: 상단 개별 로고 목록(≤14 한눈에·컴팩트) · 하단 로고 세트 크게 ·
+   수동 Enter 스탠바이 → Space TAKE(다음 줄 자동 스탠바이) · 세트 우클릭 ✏️ 편집(편집모드)
+   ========================================================================= */
+#page-logo #logoLeft{display:flex;flex-direction:column;min-height:0;gap:2px}
+/* 1) 개별 로고 목록: 내용 높이만큼 위에 붙이고 14개까지 스크롤 없이 보이게 컴팩트 */
+#page-logo #logoItemList{flex:0 1 auto;min-height:150px;max-height:400px;overflow-y:auto;gap:2px;margin-top:2px;padding-right:2px;align-content:start}
+#page-logo #logoItemList .logo-item{min-height:25px;padding:2px 6px;font-size:12.5px;gap:5px;align-items:center}
+#page-logo #logoItemList .logo-item input[type=checkbox]{width:15px;height:15px}
+#page-logo #logoItemList .logo-item .lg-nm{font-weight:800}
+#page-logo #logoItemList .logo-item .lg-du.lg-badge{flex:0 0 auto;font-size:10px;padding:1px 6px}
+#page-logo #logoItemList .logo-item .lg-pvw{flex:0 0 auto;font-size:9px;font-weight:900;background:#1f6f4a;color:#d9ffe9;border-radius:4px;padding:1px 4px;letter-spacing:.02em}
+#page-logo #logoItemList .logo-item.on-sel{border-color:#3ec6ff;background:#17324a;box-shadow:inset 4px 0 0 #3ec6ff,inset 0 0 0 1px #3ec6ff}
+#page-logo #logoItemList .logo-item.pgmrow{border-color:#ff4d4d;background:#3a1a1a;box-shadow:inset 0 0 0 1px #ff4d4d}
+#page-logo #logoItemList .logo-item.on-sel.pgmrow{border-color:#ff4d4d;background:#3a1a1a;box-shadow:inset 4px 0 0 #3ec6ff,inset 0 0 0 1px #ff4d4d}
+#page-logo #logoItemList .logo-item.playing{border-color:#ffd166}
+#page-logo #logoItemList .logo-empty{font-size:11.5px;line-height:1.4;padding:6px 4px}
+#page-logo #logoLeft .plist-foot{flex-direction:row;align-items:center;gap:6px;margin-top:2px}
+#page-logo #logoLeft .logo-master-chk{flex:0 0 auto;font-size:10.5px!important;white-space:nowrap}
+#page-logo #logoLeft .plist-status{flex:1 1 auto;font-size:10px}
+/* 2) 로고 세트: 남는 높이를 모두 쓰는 큰 버튼 카드 (한 번 누르면 바로 송출) */
+#page-logo #logoPlaySection.logo-set-panel{flex:1 1 0;min-height:0;margin:2px 0 2px;padding:6px 7px 6px;gap:5px;border:1.5px solid #3a6ea8;background:linear-gradient(180deg,#0f1e33 0%,#0c1626 100%);box-shadow:inset 0 0 24px rgba(30,90,160,.18)}
+#page-logo #logoPlaySection .ts-sub2{font-size:12.5px!important;font-weight:900;color:#8fd0ff!important}
+#page-logo #logoPlaySection .ts-sub2 .set-sub-hint{font-size:10px;color:#ffd166}
+#page-logo #logoPlaySection .ts-sub2 .set-sub-edit{font-size:10px;font-weight:800;color:#9fb0c4;margin-left:auto}
+#page-logo #logoPlaySection .logo-preset-list-box{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+#page-logo #logoPlaySection .logo-preset-list{flex:1 1 auto;min-height:0;max-height:none;height:auto;display:flex;flex-direction:column;gap:6px;overflow-y:auto;margin-top:0;padding-right:2px}
+#page-logo #logoPlaySection .logo-preset-row{flex:1 1 0;min-height:58px;max-height:158px;align-items:stretch;gap:5px}
+#page-logo #logoPlaySection .logo-preset-row button.mytpl-use{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;min-height:58px;height:100%;padding:8px 12px 8px 40px;border:2px solid #4a86d8;border-radius:12px;background:linear-gradient(180deg,#1f4a80 0%,#16365f 100%);box-shadow:0 2px 10px rgba(0,0,0,.35);white-space:normal}
+#page-logo #logoPlaySection .logo-preset-row button.mytpl-use::before{content:"▶";position:absolute;left:13px;top:50%;transform:translateY(-50%);font-size:17px;color:#ffd166;text-shadow:0 0 8px rgba(255,209,102,.5)}
+#page-logo #logoPlaySection .logo-preset-row button.mytpl-use:hover{background:linear-gradient(180deg,#2a62a8 0%,#1c4780 100%);border-color:#7fd0ff}
+#page-logo #logoPlaySection .logo-preset-row button.mytpl-use .lps-nm{font-size:16px;font-weight:900;color:#fff;line-height:1.15}
+#page-logo #logoPlaySection .logo-preset-row button.mytpl-use .lps-meta{font-size:11.5px;font-weight:800;color:#bfe4ff;line-height:1.3}
+#page-logo #logoPlaySection .logo-preset-row button.mytpl-del{flex:0 0 auto;width:36px;height:auto;min-height:58px;font-size:16px;border-radius:11px}
+#page-logo #logoPlaySection .logo-preset-row.on button.mytpl-use{background:linear-gradient(180deg,#b3140c 0%,#7d0d07 100%);border-color:#ffb4ad;box-shadow:0 0 0 2px rgba(255,69,58,.35),0 0 18px rgba(255,59,48,.55)}
+#page-logo #logoPlaySection .logo-preset-row.on button.mytpl-use .lps-meta{color:#ffd9d6}
+#page-logo #logoPlaySection .logo-preset-row.editing button.mytpl-use{border-color:#ffd166;box-shadow:0 0 0 2px rgba(255,209,102,.4)}
+#page-logo #logoPlaySection .logo-preset-io{margin-top:0}
+#page-logo #logoPlaySection .logo-preset-io .act.ghost{font-size:10.5px;min-height:26px}
+/* 3) 편집모드에서는 목록이 너무 길어지지 않게 */
+#page-logo.mode-edit #logoItemList{max-height:250px}
+#page-logo.mode-edit #logoPlaySection{flex:0 0 auto;max-height:360px}
+/* 4) 고해상도 모니터 확대 */
+body[data-monitor="qhd"] #page-logo #logoItemList .logo-item{font-size:15px;min-height:30px}
+body[data-monitor="uhd"] #page-logo #logoItemList .logo-item{font-size:19px;min-height:38px}
+body[data-monitor="qhd"] #page-logo #logoPlaySection .logo-preset-row button.mytpl-use .lps-nm{font-size:19px}
+body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.mytpl-use .lps-nm{font-size:24px}
 
 </style>
 </head>
 <body class="bcast-mode">
 <header>
   <div class="logo">Live<b>CG</b> Studio</div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.18</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.6.19</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 출시되었습니다</div>
@@ -3140,7 +3187,7 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
     <div class="tb-group tb-editmode">
       <button class="tbtn editmode" id="btnLogoEditMode" type="button" aria-pressed="false" title="편집모드 ON/OFF — 켜면 PVW에서 로고·시계·날씨를 직접 끌고 크기를 조절하며 하단 세부 편집 패널과 기본 템플릿 편집기가 열립니다. 끄면 순수 리모컨(송출모드)으로 동작합니다.">✏ 편집모드</button>
     </div>
-    <div class="tb-keys" id="logoKeys">↑↓ 선택 · <kbd>Enter</kbd> 스탠바이 · <kbd>Space</kbd> TAKE · PVW 끌어 이동</div>
+    <div class="tb-keys" id="logoKeys">↑↓ 선택 · <kbd>Enter</kbd> 스탠바이 · <kbd>Space</kbd> TAKE→다음 줄 자동 대기 · PVW 끌어 이동</div>
   </div>
 
   <aside class="panel t-left" id="logoLeft">
@@ -3152,7 +3199,7 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
       </div>
       <label class="chk logo-overlap-chk" title="끄면(기본) 선택한 슬롯 하나만 PVW→TAKE로 PGM에 올라갑니다. 켜면 체크한 슬롯이 동시에 겹쳐 표시됩니다."><input type="checkbox" id="logoOverlapOn"> 겹침 표시</label>
     </div>
-    <p class="hint lp-hint" id="logoListHint">행 클릭=선택 · 시간 뱃지 클릭=계속/3/5/10초 · 우클릭=메뉴</p>
+    <p class="hint lp-hint" id="logoListHint">행 클릭=PVW 선택 · Enter=스탠바이 · Space=TAKE(아래 줄 자동 스탠바이) · 시간 뱃지=계속/3/5/10초 · 우클릭=메뉴</p>
     <!-- v1.6.17: 목록 화면 상시 로고 파일 추가 — 송출모드에서도 항상 보인다 -->
     <div class="logo-list-add-row" id="logoListAddRow">
       <button type="button" class="act logo-add-file-main" id="btnLogoListAddFile" title="로고 파일(PNG · SVG · GIF · 영상)을 골라 목록에 바로 추가합니다 (송출 중에도 가능)">＋ 파일 추가</button>
@@ -3166,7 +3213,7 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
     </div>
     <!-- v1.6.15: 📁 로고 세트 — 목록 아래 컴팩트 영역(저장된 세트 버튼을 누르면 바로 LOGO 송출 ON) -->
     <div class="logo-set-panel" id="logoPlaySection">
-      <div class="ts-sub2">📁 로고 세트 <span class="set-sub-hint">누르면 바로 송출 ON</span></div>
+      <div class="ts-sub2">📁 로고 세트 <span class="set-sub-hint">누르면 바로 송출 ON</span><span class="set-sub-edit">우클릭 ✏️ 편집</span></div>
       <div class="logo-play-btns">
         <button type="button" class="act" id="btnLogoPlay" title="체크된 목록 전체를 순서대로 자동 순환">▶ 전체 순환</button>
         <button type="button" class="act ghost" id="btnLogoStop" title="플레이리스트를 멈춥니다">■ 정지</button>
@@ -3930,7 +3977,7 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
         <label class="chk"><input type="checkbox" id="autoShortcutKeepChk"> 실행 시 바탕화면 바로가기 자동 유지 <span style="font-size:11px;color:var(--muted)">(최초 1회 생성 후에는 바탕화면에서 지워도 다시 만들지 않습니다)</span></label>
         <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 LiveCG Studio 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.6.18</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.6.19</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>

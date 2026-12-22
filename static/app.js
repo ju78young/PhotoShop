@@ -3117,7 +3117,11 @@ state.overlay={clockOffset:0,clockSource:"",tickerStart:Date.now(),rects:{clock:
 state.logoItems=(function(){const a=loadStore("photoshop-logo-items",[]);return Array.isArray(a)?a:[];})();
 state.logoSelected=state.logoItems.length?state.logoItems[0].id:null;
 state.logoPresets=(function(){const a=loadStore("photoshop-logo-presets",[]);return Array.isArray(a)?a:[];})();
-state.logoPlay={playing:false,idx:-1,startedAt:0,loop:loadStore("photoshop-logo-loop",true)!==false,mode:"all",sectionIds:null};
+/* v1.6.19: manual=true 는 마지막 조작이 수동(↑↓ 선택·Enter 스탠바이·Space TAKE·행 클릭)이었다는 뜻.
+   LOGO 송출 ON 때 manual 이면 자동 플레이리스트를 시작하지 않고 PVW 스탠바이 로고를 PGM으로 송출한다. */
+state.logoPlay={playing:false,idx:-1,startedAt:0,loop:loadStore("photoshop-logo-loop",true)!==false,mode:"all",sectionIds:null,manual:false};
+/* v1.6.19: 로고 세트 우클릭 [✏️ 편집 (편집모드)] 로 편집 중인 세트 id — 편집 중 변경은 이 세트에 자동 반영된다 */
+state.logoEditingPresetId=null;
 state.logoMaster=loadStore("photoshop-logo-master",true)!==false;
 /* v1.6.14: 송출모드(리모컨) / 편집모드 · 편집 대상(로고/시계/날씨) · 크로스페이드 상태 */
 state.logoEditMode=loadStore("photoshop-logo-edit-mode",false)===true;
@@ -4602,7 +4606,7 @@ function sceneListFileName(){
 }
 function saveSceneListFile(){
   const shapes=(typeof customShapesList==="function"?customShapesList():[]);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.18",savedAt:new Date().toISOString(),
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.19",savedAt:new Date().toISOString(),
     scenes:state.scenes,customShapes:shapes,customShapesVersion:(typeof CUSTOM_SHAPES_BACKUP_VERSION==="number"?CUSTOM_SHAPES_BACKUP_VERSION:1)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),sceneListFileName());
   toast("💾 페이지 목록 "+state.scenes.length+"장을 저장했습니다 (뉴스·예능·스크롤·변환 · 프리셋 "+shapes.length+"개 · backupVersion 1)");
@@ -6160,11 +6164,50 @@ const LOGO_ITEMS_KEY="photoshop-logo-items",LOGO_PRESETS_KEY="photoshop-logo-pre
 /* v1.6.13: 로고 기본 위치 — 1920×1080 우상단(오른쪽 여백 120 · 위 56). 슬롯 너비에 맞춰 x = 1920 - 120 - w */
 const LOGO_CANVAS_W=1920, LOGO_CANVAS_H=1080, LOGO_DEFAULT_MARGIN_RIGHT=120, LOGO_DEFAULT_TOP=56;
 function logoDefaultPos(w){return {x:Math.max(0,LOGO_CANVAS_W-LOGO_DEFAULT_MARGIN_RIGHT-Math.round(+w||0)), y:LOGO_DEFAULT_TOP};}
-function logoItemsSave(){return saveStore(LOGO_ITEMS_KEY,state.logoItems||[]);}
+function logoItemsSave(){
+  const r=saveStore(LOGO_ITEMS_KEY,state.logoItems||[]);
+  /* v1.6.19: 로고 세트를 편집모드로 고치는 중이면 바뀐 구성(항목·순서·표시 시간·이름)을 그 세트에 바로 반영·저장 */
+  try{if(state.logoEditingPresetId&&typeof logoSyncEditingPreset==="function")logoSyncEditingPreset();}catch(e){}
+  return r;
+}
 function logoPresetsSave(){return saveStore(LOGO_PRESETS_KEY,state.logoPresets||[]);}
 function newLogoId(){return "lg"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
 function logoItemById(id){return (state.logoItems||[]).find(x=>x&&x.id===id)||null;}
 function logoSelected(){return logoItemById(state.logoSelected);}
+/* v1.6.19: 수동 스위처 흐름 도우미 — 목록의 아래 줄(또는 자동 재생 순서의 다음 항목)을 PVW 스탠바이로 올린다.
+   · 마지막 항목이면 순환하지 않고 그대로 유지(직관적 기본값). */
+function logoIndexById(id){return (state.logoItems||[]).findIndex(x=>x&&x.id===id);}
+function logoNextItemIdAfter(id){
+  const items=state.logoItems||[];const i=logoIndexById(id);
+  if(i<0)return null;
+  return items[Math.min(items.length-1,i+1)].id;
+}
+function logoOnAirId(now){
+  if(state.logoOverlap)return null;
+  if(state.logoPlay.playing){
+    const st=logoPlaylistState(now==null?Date.now():now);
+    const it=st&&(state.logoItems||[])[st.idx];
+    if(it)return it.id;
+  }
+  return state.logoPgmId||null;
+}
+function logoAutoStandbyAfter(id){
+  const nid=logoNextItemIdAfter(id);
+  if(nid&&nid!==state.logoSelected){state.logoSelected=nid;return nid;}
+  return null;
+}
+/* v1.6.19: 자동 세트/플레이리스트 타이머를 멈추되 지금 송출 중인 로고는 PGM 에 고정한다(Enter 스탠바이 시 ON AIR 가 비지 않게) */
+function logoStopAutoKeepAir(now){
+  const t=now==null?Date.now():now;
+  if(state.logoPlay.playing){
+    const onId=logoOnAirId(t);
+    if(onId)state.logoPgmId=onId;
+  }
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.startedAt=0;
+  state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoFade=null;
+  state.logoOut.dirty=true;
+  return true;
+}
 function logoPlaySeq(){
   const items=state.logoItems||[];
   /* v1.6.7: 선택 구간 실행(시작 → 다음 슬롯 유지) 모드에서는 지정한 두 슬롯만 순서대로 */
@@ -6206,7 +6249,12 @@ function logoPlaylistTick(now){
   const oldIdx=state.logoPlay.idx;
   const changed=st.idx!==oldIdx;
   state.logoPlay.idx=st.idx;
-  if(st.ended){state.logoPlay.playing=false;return true;}
+  if(st.ended){
+    /* v1.6.19: 반복 없는 전체 순환이 끝나도 마지막 로고를 PGM 에 유지(깜빡 빈 화면이 되지 않게) */
+    state.logoPlay.playing=false;
+    state.logoPgmId=((state.logoItems||[])[st.idx]||{}).id||state.logoPgmId;
+    return true;
+  }
   /* v1.6.13: 항목이 바뀌면 startedAt을 현재 항목의 시작 시점으로 맞춘다 — 표시 시간이 지날 때마다
      한 항목씩 정확히 넘어가도록(이전에는 경과 시간이 누적돼 다음 틱에서 연속으로 건너뛰었다) */
   if(changed&&st.dur>0){
@@ -6220,6 +6268,12 @@ function logoPlaylistTick(now){
     const tn=now==null?Date.now():+now;
     const at=tn-Math.max(0,+st.elapsed||0);
     if(from&&to&&from.id!==to.id)logoFadeBegin(from.id,to.id,at);
+    /* v1.6.19: 로고 세트(구간) 자동 재생 중에는 PVW 스탠바이를 그 순서의 다음 항목으로 함께 옮긴다(마지막 유지면 그대로) */
+    if(state.logoPlay.mode==="section"){
+      const seq=logoPlaySeq();
+      const pos=seq.findIndex(x=>x.i===st.idx);
+      if(pos>=0&&pos+1<seq.length&&seq[pos+1].it)state.logoSelected=seq[pos+1].it.id;
+    }
   }
   return changed;
 }
@@ -7223,19 +7277,47 @@ async function logoOutDevices(){
     }else if(st)st.textContent=d.note||"장치를 찾지 못했습니다";
   }catch(err){if(st)st.textContent="장치 찾기 실패: "+err.message;}
 }
-/* v1.6.12: 로고송출 PVW→PGM 절체 (기존 로고를 지우고 선택 슬롯 하나만 PGM으로) */
+/* v1.6.12: 로고송출 PVW→PGM 절체 (기존 로고를 지우고 선택 슬롯 하나만 PGM으로)
+   v1.6.19: 수동 스위처 TAKE — LOGO 송출 ON 중이면 0.45초 크로스페이드로 PGM 절체하고, 직후 목록의
+   아래 줄(마지막이면 순환하지 않고 그대로 유지)을 PVW 스탠바이로 자동 이동한다.
+   자동 로고 세트/플레이리스트 타이머가 돌고 있으면 먼저 깔끔히 멈추고 수동 전환으로 넘어간다. */
 function logoTakeSlot(id,quiet){
   const items=state.logoItems||[];
   const i=items.findIndex(x=>x&&x.id===id);
   if(i<0){if(!quiet)toast("먼저 로고 목록에서 송출할 슬롯(PVW)을 고르세요");return false;}
   ensureLogoMasterOn();
-  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
-  state.logoPgmId=id;state.logoSelected=id;
-  const pg=$("cvLogoPgm");
-  if(pg){try{pg.getContext("2d").clearRect(0,0,1920,1080);}catch(e){}}
-  logoOutSync();
-  renderLogoList();loadLogoEditor();drawLogoStage();
-  if(!quiet)toast("TAKE — PGM 절체: "+(i+1)+"번 "+(items[i].name||"로고"));
+  const now=Date.now();
+  const prevOnAir=logoOnAirId(now);
+  /* 1) 자동 재생 타이머 정지 + 수동 모드 */
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.startedAt=0;
+  state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoPlay.manual=true;
+  state.logoPgmId=id;
+  const onAir=!!state.logoOut.onAir&&(!!state.logoOut.running||!!state.logoOut.forceAir);
+  const doFade=onAir&&!state.logoOverlap;
+  state.logoOut.dirty=true;
+  if(doFade){
+    /* 목표 프레임(새 로고 단독)을 먼저 fade=450 으로 보낸 뒤 미리보기용 크로스페이드를 건다 */
+    state.logoOut.fadeUntil=now+LOGO_FADE_MS;
+    if(state.logoOut.running&&!state.logoOut.forceAir&&!state.logoOut.sending&&!state.logoOut.toggling){
+      try{logoOutPush(LOGO_FADE_MS);}catch(e){}
+    }
+    if(prevOnAir&&prevOnAir!==id)logoFadeBegin(prevOnAir,id,Date.now());
+    else state.logoFade=null;
+  }else{
+    state.logoFade=null;
+    const pg=$("cvLogoPgm");
+    if(pg){try{pg.getContext("2d").clearRect(0,0,1920,1080);}catch(e){}}
+    logoOutSync();
+  }
+  /* 2) 다음 줄 자동 스탠바이 — 마지막 항목이면 순환하지 않고 그대로 유지 */
+  const nextId=logoAutoStandbyAfter(id)||id;
+  state.logoSelected=nextId;
+  renderLogoList();loadLogoEditor();drawLogoStage();updateLogoRemoteUI();
+  if(!quiet){
+    const nextIt=logoItemById(nextId);
+    const nextMsg=(nextId!==id&&nextIt)?(" · 다음 스탠바이 "+(items.indexOf(nextIt)+1)+"번 "+(nextIt.name||"로고")):" · 마지막 항목 유지";
+    toast("TAKE — PGM 절체: "+(i+1)+"번 "+(items[i].name||"로고")+nextMsg+(onAir?"":" · LOGO 송출 OFF — PGM 미리보기만 (송출은 [LOGO 송출 ON])"));
+  }
   return true;
 }
 function logoTakePvw(){
@@ -7246,7 +7328,10 @@ function logoTakePvw(){
 function logoNextTake(){
   const items=state.logoItems||[];
   if(!items.length){toast("로고송출 목록이 비어 있습니다");return false;}
-  let i=items.findIndex(x=>x&&x.id===state.logoSelected);
+  /* v1.6.19: '다음 TAKE' — 지금 PGM(없으면 선택 슬롯)의 아래 줄을 바로 TAKE한다 (마지막이면 처음으로 순환) */
+  let base=state.logoPgmId||state.logoSelected;
+  if(state.logoPlay.playing){const on=logoOnAirId(Date.now());if(on)base=on;}
+  let i=items.findIndex(x=>x&&x.id===base);
   i=(i+1+items.length)%items.length;
   return logoTakeSlot(items[i].id,false);
 }
@@ -7255,14 +7340,21 @@ function logoStandbyPvw(){
   const items=state.logoItems||[];
   if(!it){toast("먼저 로고 목록에서 스탠바이할 슬롯을 고르세요");return false;}
   ensureLogoMasterOn();
-  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
+  /* v1.6.19: 자동 세트/플레이리스트가 돌고 있으면 지금 송출 중인 로고를 PGM 에 유지한 채 타이머만 멈추고 수동 스탠바이로 */
+  const wasPlaying=!!state.logoPlay.playing;
+  logoStopAutoKeepAir();
+  state.logoPlay.manual=true;
+  if(wasPlaying&&state.logoOut.onAir&&state.logoOut.running&&!state.logoOut.sending&&!state.logoOut.toggling&&!state.logoOut.forceAir&&Date.now()>=+state.logoOut.fadeUntil){
+    try{logoOutPush(0);}catch(e){}
+  }
   logoRedrawAll();renderLogoList();loadLogoEditor();
   toast("PVW 스탠바이 — "+(items.indexOf(it)+1)+"번 "+(it.name||"로고"));
   return true;
 }
 function logoClearPgm(quiet){
   state.logoPgmId=null;
-  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.startedAt=0;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoPlay.manual=true;
+  state.logoFade=null;
   state.logoOut.dirty=true;
   if(state.logoOut.running&&!state.logoOut.sending){try{logoOutPush(0);}catch(e){}}
   updateLogoRemoteUI();renderLogoList();drawLogoStage();
@@ -7282,6 +7374,8 @@ function logoSelectByKey(key){
   else if(key==="PageUp")ni=Math.max(0,cur-10);
   else if(key==="Home")ni=0;
   else if(key==="End")ni=items.length-1;
+  /* v1.6.19: 키보드로 선택하는 순간 '수동 스탠바이 의도' — LOGO 송출 ON 이 자동 플레이리스트를 시작하지 않는다 */
+  state.logoPlay.manual=true;
   if(items[ni]&&items[ni].id!==state.logoSelected){
     state.logoSelected=items[ni].id;
     renderLogoList();loadLogoEditor();drawLogoStage();
@@ -7297,6 +7391,7 @@ function logoAutoPlaylistStart(){
   const items=state.logoItems||[];
   if(!items.length)return false;
   ensureLogoMasterOn();
+  state.logoPlay.manual=false;
   if(state.logoPlay&&state.logoPlay.mode==="section"&&Array.isArray(state.logoPlay.sectionIds)){
     const ids=state.logoPlay.sectionIds.filter(id=>items.some(it=>it&&it.id===id));
     if(ids.length)return logoRunSectionIds(ids,true);
@@ -7310,7 +7405,7 @@ function logoAutoPlaylistStart(){
   }
   if(seq.length===1){
     const it=seq[0].it;
-    state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
+    state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoPlay.manual=false;
     state.logoPlay.playing=true;state.logoPlay.idx=seq[0].i;state.logoPlay.startedAt=Date.now();
     state.logoPgmId=it.id;
     logoRedrawAll();renderLogoList();
@@ -7320,9 +7415,27 @@ function logoAutoPlaylistStart(){
   logoPlayStart();
   return true;
 }
+/* v1.6.19: 수동 스탠바이 로고를 바로 PGM 송출하고 아래 줄을 PVW 스탠바이로 올린다 (자동 플레이리스트를 시작하지 않는다) */
+function logoManualOnAirFromStandby(){
+  const sel=logoSelected();
+  if(!sel)return false;
+  const items=state.logoItems||[];
+  const i=items.indexOf(sel);
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.startedAt=0;
+  state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoPlay.manual=true;
+  state.logoFade=null;
+  state.logoPgmId=sel.id;
+  const nextId=logoAutoStandbyAfter(sel.id)||sel.id;
+  state.logoSelected=nextId;
+  const nextIt=logoItemById(nextId);
+  const nextMsg=(nextId!==sel.id&&nextIt)?(" · 다음 스탠바이 "+(items.indexOf(nextIt)+1)+"번 "+(nextIt.name||"로고")):" · 마지막 항목 유지";
+  toast("● LOGO 송출 ON — "+(i+1)+"번 "+(sel.name||"로고")+" PGM 송출"+nextMsg);
+  return true;
+}
 /* v1.6.16: 단일 토글 LOGO 송출 ON/OFF — ON 이면 (장치가 꺼져 있을 때만 1회 start) 체크된 로고/세트를
    페이드 인으로 송출하고, OFF 는 DeckLink 장치를 유지한 채 로고만 페이드 아웃한다.
-   DeckLink 미연결·장치 미설정 환경에서도 UI/PGM 상태는 ON AIR로 동작한다. */
+   DeckLink 미연결·장치 미설정 환경에서도 UI/PGM 상태는 ON AIR로 동작한다.
+   v1.6.19: ↑↓·Enter 등 수동 스탠바이(manual) 상태에서 ON 하면 자동 플레이리스트 대신 그 PVW 로고를 PGM으로 송출한다. */
 async function logoBroadcastOn(){
   if(logoOutLocked())return false;
   const toggleToken=logoOutMarkToggling();
@@ -7342,7 +7455,12 @@ async function logoBroadcastOn(){
     state.logoOut.onAir=true;
     state.logoOut.fadeUntil=Date.now()+LOGO_FADE_MS;
     ensureLogoMasterOn();
-    logoAutoPlaylistStart();
+    const manualIntent=state.logoPlay.manual===true&&!!logoSelected();
+    if(manualIntent){
+      logoManualOnAirFromStandby();
+    }else{
+      logoAutoPlaylistStart();
+    }
     state.logoOut.dirty=true;
     /* PGM 미리보기 페이드 인 — 새로 나갈 화면을 캡처해 투명에서 페이드 인 */
     try{
@@ -7497,6 +7615,7 @@ function renderLogoList(){
     items.forEach((it,i)=>{
       const isBlank=!it.src&&!it.kind;
       const onPgm=!!(pgmId&&pgmId===it.id);
+      const onStandby=!onPgm&&it.id===state.logoSelected;
       const row=document.createElement("div");
       row.className="logo-item draggable"+((it.id===state.logoSelected)?" on-sel":"")+((state.logoPlay.playing&&ps&&ps.idx===i)?" playing":"")+(onPgm?" pgmrow":"")+(isBlank?" blank":"");
       row.dataset.id=it.id;row.draggable=true;
@@ -7513,7 +7632,7 @@ function renderLogoList(){
       du.setAttribute("role","button");du.tabIndex=-1;
       du.addEventListener("click",e=>{
         e.stopPropagation();
-        state.logoSelected=it.id;
+        state.logoSelected=it.id;state.logoPlay.manual=true;
         const cur=Math.max(0,+it.duration||0);
         const next=cur===0?3:(cur<5?5:(cur<10?10:0));
         it.duration=next;
@@ -7521,9 +7640,11 @@ function renderLogoList(){
         logoItemsSave();renderLogoList();loadLogoEditor();logoRedrawAll();updateOverlayDataStatusUI();
         toast("⏱ 표시 시간 — "+(it.name||"로고")+" · "+(next>0?next+"초":"계속(0초)"));
       });
-      row.append(no,cb,nm,du);
-      if(onPgm){const tag=document.createElement("span");tag.className="lg-pgm";tag.textContent="ON";row.insertBefore(tag,du);}
-      row.addEventListener("click",()=>{state.logoSelected=it.id;renderLogoList();loadLogoEditor();drawLogoStage();});
+      row.append(no,cb,nm);
+      if(onPgm){const tag=document.createElement("span");tag.className="lg-pgm";tag.textContent="ON";row.append(tag);}
+      else if(onStandby){const st=document.createElement("span");st.className="lg-pvw";st.title="PVW 스탠바이 — [TAKE](Space)로 PGM 송출";st.textContent="PVW";row.append(st);}
+      row.append(du);
+      row.addEventListener("click",()=>{state.logoSelected=it.id;state.logoPlay.manual=true;renderLogoList();loadLogoEditor();drawLogoStage();});
       box.appendChild(row);
     });
   }
@@ -7592,6 +7713,9 @@ function logoRunSectionIds(ids,quiet){
   if(!valid.length)return false;
   state.logoPlay.playing=true;state.logoPlay.mode="section";state.logoPlay.sectionIds=valid.map(it=>it.id);
   state.logoPlay.idx=items.indexOf(valid[0]);state.logoPlay.startedAt=Date.now();
+  state.logoPlay.manual=false;
+  /* v1.6.19: 자동 세트 재생 중에는 다음 순서 항목을 PVW 스탠바이에 올려 둔다(스위처 PVW/PGM 일치) */
+  if(valid[1])state.logoSelected=valid[1].id;
   ensureLogoMasterOn();
   logoRedrawAll();renderLogoList();
   if(quiet!==true){
@@ -7649,7 +7773,7 @@ function logoShowSlot(slotId){
   if(i<0){toast("먼저 로고·공지·빈 페이지 슬롯을 추가하세요");return false;}
   state.logoPgmId=slotId;
   state.logoPlay.playing=true;state.logoPlay.mode="section";state.logoPlay.sectionIds=[slotId];
-  state.logoPlay.idx=i;state.logoPlay.startedAt=Date.now();
+  state.logoPlay.idx=i;state.logoPlay.startedAt=Date.now();state.logoPlay.manual=false;
   ensureLogoMasterOn();
   const pg=$("cvLogoPgm");if(pg){try{pg.getContext("2d").clearRect(0,0,1920,1080);}catch(e){}}
   logoOutSync();logoRedrawAll();renderLogoList();
@@ -7677,7 +7801,8 @@ function logoEditorLoadingTpl(){return !!state.logoTplEditKey;}
 function loadLogoEditor(){
   const tpl=logoEditorLoadingTpl();
   const it=logoEditorItem(),ttl=$("logoEditorTitle");
-  if(ttl)ttl.textContent=tpl?("⭐ 기본 템플릿 편집 · "+(it.name||"")):(it?(it.name||"로고"):"선택 없음");
+  const ep=logoEditingPreset();
+  if(ttl)ttl.textContent=tpl?("⭐ 기본 템플릿 편집 · "+(it.name||"")):(ep?("✏️ 세트 '"+(ep.name||"세트")+"' 편집 · "+(it?(it.name||"로고"):"선택 없음")):(it?(it.name||"로고"):"선택 없음"));
   const dis=!it;
   ["lgName","lgOn","lgDuration","lgAlpha","lgX","lgY","lgW","lgH","btnLogoDelete","btnLogoUp","btnLogoDown","btnLogoResetPos","btnLogoSaveEdit","btnLogoDuplicate"].forEach(id=>{const el=$(id);if(el)el.disabled=dis;});
   if($("lgOn")&&tpl)$("lgOn").disabled=true;
@@ -7690,7 +7815,7 @@ function loadLogoEditor(){
   if($("lgWxOpts"))$("lgWxOpts").style.display=isWx?"flex":"none";
   if($("btnLogoSaveEdit"))$("btnLogoSaveEdit").textContent=tpl?"💾 기본 템플릿에 덮어쓰기 저장":"💾 수정 저장";
   if($("btnLogoDuplicate"))$("btnLogoDuplicate").style.display=tpl?"none":"";
-  const dirtyEl=$("lgDirty");if(dirtyEl)dirtyEl.textContent=tpl?"템플릿 편집 중 — [💾 기본 템플릿에 덮어쓰기 저장]으로 저장":(state.logoEditDirty?"● 수정됨 — [💾 수정 저장]으로 확정":"");
+  const dirtyEl=$("lgDirty");if(dirtyEl)dirtyEl.textContent=tpl?"템플릿 편집 중 — [💾 기본 템플릿에 덮어쓰기 저장]으로 저장":(ep?"세트에 자동 반영 중 — [📡 편집 완료 · 송출모드로]"+(state.logoEditDirty?" ● 수정됨":""):(state.logoEditDirty?"● 수정됨 — [💾 수정 저장]으로 확정":""));
   if(!it){syncLogoToolButtons();return;}
   const set=(id,v)=>{const el=$(id);if(el&&document.activeElement!==el)el.value=v;};
   const chk=(id,v)=>{const el=$(id);if(el&&document.activeElement!==el)el.checked=!!v;};
@@ -7864,13 +7989,18 @@ function renderLogoPresets(){
   const box=$("logoPresetList");if(!box)return;box.innerHTML="";
   const list=Array.isArray(state.logoPresets)?state.logoPresets:[];
   if(!list.length){const e=document.createElement("div");e.className="logo-empty";e.textContent="저장된 로고 세트가 없습니다. 로고 순서 행을 우클릭 → [＋ 현재 구성으로 새 세트 추가]";box.appendChild(e);return;}
+  const curIds=Array.isArray(state.logoPlay.sectionIds)?state.logoPlay.sectionIds:[];
   list.forEach(t=>{
-    const row=document.createElement("div");row.className="logo-preset-row";row.dataset.name=t.name||"";
+    const row=document.createElement("div");row.className="logo-preset-row";row.dataset.name=t.name||"";row.dataset.id=t.id||"";
+    /* v1.6.19: 지금 재생 중인 세트(on)·편집모드로 고치는 중인 세트(editing)를 강조 */
+    const ids=Array.isArray(t.sectionIds)?t.sectionIds:[];
+    if(state.logoPlay.playing&&state.logoPlay.mode==="section"&&ids.length&&ids.length===curIds.length&&ids.every((id,k)=>curIds[k]===id))row.classList.add("on");
+    if(state.logoEditingPresetId&&t.id===state.logoEditingPresetId)row.classList.add("editing");
     const use=document.createElement("button");use.type="button";use.className="mytpl-use";
     const nm=document.createElement("span");nm.className="lps-nm";nm.textContent=(t.name||"세트");
     const mt=document.createElement("span");mt.className="lps-meta";mt.textContent=logoPresetModeText(t);
     use.append(nm,mt);
-    use.title="누르면 이 로고 세트를 적용하고 자동으로 LOGO 송출 ON + 바로 송출합니다 · 우클릭: 이름 변경·덮어쓰기·삭제";
+    use.title="누르면 이 로고 세트를 적용하고 자동으로 LOGO 송출 ON + 바로 송출합니다 · 우클릭: 편집(편집모드)·이름 변경·덮어쓰기·삭제";
     use.addEventListener("click",()=>{applyLogoPreset(t,{powerOn:true});});
     const del=document.createElement("button");del.type="button";del.className="mytpl-del";del.textContent="×";del.title="세트 삭제";
     del.addEventListener("click",async e=>{
@@ -7886,7 +8016,7 @@ function snapshotLogoItems(){return JSON.parse(JSON.stringify(state.logoItems||[
    · 내보내기: 현재 로고 세트(logoPresets)와 로고 목록(logoItems)을 JSON 파일로 내려받기
    · 불러오기: JSON 파일의 세트/슬롯을 안전하게 추가(이름 중복 시 자동 새 이름) + 첫 세트 적용
    ===================================================================== */
-const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.6.18";
+const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.6.19";
 function logoPresetExportPayload(){
   return {app:"PhotoShop",appName:"LiveCG Studio",kind:LOGO_PRESET_EXPORT_KIND,backupVersion:1,version:LOGO_PRESET_EXPORT_VERSION,
     exportedAt:new Date().toISOString(),
@@ -8037,10 +8167,11 @@ function logoPreserveGeometryFromCurrent(incoming){
 async function applyLogoPreset(t,opts){
   opts=opts||{};
   if(!t||!Array.isArray(t.items))return false;
+  if(!opts.keepEditing)state.logoEditingPresetId=null;
   state.logoItems=logoPreserveGeometryFromCurrent(JSON.parse(JSON.stringify(t.items)));
   state.logoSelected=state.logoItems.length?state.logoItems[0].id:null;
   state.logoPgmId=null;state.logoFade=null;
-  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.startedAt=0;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoPlay.manual=false;
   if(t.mode==="section"&&Array.isArray(t.sectionIds)){
     const ids=t.sectionIds.filter(id=>state.logoItems.some(it=>it&&it.id===id));
     if(ids.length){state.logoPlay.mode="section";state.logoPlay.sectionIds=ids.slice();}
@@ -8052,6 +8183,38 @@ async function applyLogoPreset(t,opts){
   }else{
     toast("로고 세트 '"+t.name+"' 적용 — "+t.items.length+"개");
   }
+  return true;
+}
+/* =====================================================================
+   v1.6.19: 로고 세트 우클릭 [✏️ 편집 (편집모드)] — 세트를 작업 목록에 불러와 편집모드로 진입,
+   편집 중 바뀐 항목·순서·표시 시간·이름은 이 세트(logoPresets)에 자동 반영된다.
+   ===================================================================== */
+function logoEditingPreset(){return (state.logoPresets||[]).find(p=>p&&p.id===state.logoEditingPresetId)||null;}
+function logoSyncEditingPreset(){
+  const t=logoEditingPreset();
+  if(!t)return null;
+  const snap=snapshotLogoItems();
+  t.items=snap;t.savedAt=Date.now();
+  if(t.mode==="section"&&Array.isArray(t.sectionIds)){
+    /* 편집모드에서 바뀐 목록 순서대로 구간(재생 순서)도 다시 이어 준다 — 지워진 항목은 제외 */
+    const keep=new Set(t.sectionIds);
+    t.sectionIds=snap.filter(it=>it&&keep.has(it.id)).map(it=>it.id);
+    if(!t.sectionIds.length){t.mode="all";t.sectionIds=null;}
+  }
+  logoPresetsSave();
+  return t;
+}
+async function editLogoPreset(t){
+  if(!t||!Array.isArray(t.items))return false;
+  /* 다른 세트를 편집 중이었다면 그 세트로의 자동 반영을 먼저 끊는다 — 새로 불러온 목록이 이전 세트에 덮이지 않게 */
+  state.logoEditingPresetId=null;
+  await applyLogoPreset(t,{powerOn:false,keepEditing:true});
+  state.logoEditingPresetId=t.id||null;
+  setLogoEditTarget("logo");
+  setLogoEditMode(true);
+  try{renderLogoPresets();}catch(e){}
+  loadLogoEditor();
+  toast("✏️ 로고 세트 편집 — '"+(t.name||"세트")+"' · 항목·순서·표시 시간·이름을 고치고 [📡 편집 완료 · 송출모드로]");
   return true;
 }
 /* =====================================================================
@@ -8127,6 +8290,7 @@ async function deleteLogoSavedPreset(t){
   if(!t)return false;
   const ok=await appModalConfirm({title:"로고 세트 삭제",message:"로고 세트 '"+(t.name||"")+"'을(를) 삭제할까요?",okText:"삭제",danger:true});
   if(!ok)return false;
+  if(state.logoEditingPresetId&&state.logoEditingPresetId===t.id)state.logoEditingPresetId=null;
   state.logoPresets=(state.logoPresets||[]).filter(x=>x&&x!==t);logoPresetsSave();renderLogoPresets();
   toast("로고 세트 삭제: "+(t.name||""));
   return true;
@@ -8281,6 +8445,7 @@ function openLogoItemContextMenu(it,x,y){
 function openLogoPresetContextMenu(t,x,y){
   if(!t)return null;
   return showLogoContextMenu([
+    {label:"✏️ 편집 (편집모드)",act:"edit",run:()=>editLogoPreset(t)},
     {label:"＋ 현재 구성으로 새 세트 추가",act:"add",run:()=>addCurrentLogoSets()},
     {label:"🏷️ 세트 이름 변경",act:"rename",run:()=>renameLogoSavedPreset(t)},
     {label:"💾 현재 목록으로 세트 덮어쓰기",act:"overwrite",run:()=>overwriteLogoPreset(t)},
@@ -8321,7 +8486,7 @@ function openLogoPvwContextMenu(x,y){
   return showLogoContextMenu(list,x,y);
 }
 function logoPlayStart(){
-  state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoFade=null;
+  state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoFade=null;state.logoPlay.manual=false;
   const seq=logoPlaySeq();
   if(!seq.length){toast("먼저 표시할 로고를 추가하고 체크하세요");return;}
   state.logoPlay.playing=true;state.logoPlay.idx=seq[0].i;state.logoPlay.startedAt=Date.now();
@@ -8331,7 +8496,8 @@ function logoPlayStart(){
 function logoPlayStop(quiet){
   const now=Date.now();let lastId=null;
   if(state.logoPlay.playing){const st=logoPlaylistState(now);if(st){const it=(state.logoItems||[])[st.idx];if(it)lastId=it.id;}}
-  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoFade=null;
+  state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.startedAt=0;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoFade=null;
+  state.logoPlay.manual=true;   /* v1.6.19: 정지 뒤에는 수동 전환 모드로 */
   if(lastId)state.logoPgmId=lastId;
   logoRedrawAll();renderLogoList();if(quiet!==true)toast("■ 로고 플레이리스트 정지");
 }
@@ -8346,20 +8512,30 @@ function logoPlayNext(){
   if(!state.logoPlay.playing){state.logoPlay.playing=true;ensureLogoMasterOn();}
   logoRedrawAll();renderLogoList();toast("⏭ 다음: "+(newIt.name||"로고"));
 }
-/* v1.6.15: 편집 패널 안 [📡 편집 완료 · 송출모드로] — 저장 안 된 변경이 있으면 자동 저장 후 바로 송출모드로 */
+/* v1.6.15: 편집 패널 안 [📡 편집 완료 · 송출모드로] — 저장 안 된 변경이 있으면 자동 저장 후 바로 송출모드로
+   v1.6.19: 로고 세트 편집 중이었으면 세트에 변경 내용을 마저 반영·저장하고 알린다 */
 async function logoFinishEditToBroadcast(){
   let saved=false;
   try{
     if(state.logoEditDirty||state.logoTplEditKey){saved=!!(await logoSaveEdit());}
   }catch(e){}
+  const editingSet=logoEditingPreset();
+  const setName=editingSet?(editingSet.name||"세트"):"";
+  if(editingSet){try{logoSyncEditingPreset();saved=true;}catch(e){}}
+  state.logoEditingPresetId=null;
   setLogoEditMode(false);
-  toast(saved?"송출모드로 전환했습니다 (편집 내용 반영됨)":"송출모드로 전환했습니다");
+  try{renderLogoPresets();}catch(e){}
+  if(setName)toast("로고 세트 '"+setName+"' 편집 내용을 반영하고 송출모드로 전환했습니다");
+  else toast(saved?"송출모드로 전환했습니다 (편집 내용 반영됨)":"송출모드로 전환했습니다");
   return saved;
 }
 /* v1.6.14: 📡 송출모드(기본·순수 리모컨) / ✏ 편집모드 + 편집 대상(로고/시계/날씨) */
 function setLogoEditMode(on){
   state.logoEditMode=!!on;saveStore("photoshop-logo-edit-mode",state.logoEditMode);
-  if(!on){state.logoTplEditKey=null;state.logoTplDraft=null;}
+  if(!on){
+    state.logoTplEditKey=null;state.logoTplDraft=null;
+    if(state.logoEditingPresetId){try{logoSyncEditingPreset();}catch(e){}state.logoEditingPresetId=null;try{renderLogoPresets();}catch(e){}}
+  }
   syncLogoModeUI();loadLogoEditor();drawLogoStage();
   toast(state.logoEditMode?"✏ 편집모드 ON — PVW에서 로고·시계·날씨를 직접 끌고 크기를 조절하고, 아래 패널에서 모두 편집합니다":"📡 송출모드 — 리모컨 전용 (실수로 설정이 바뀌지 않습니다)");
   return state.logoEditMode;
@@ -11501,7 +11677,7 @@ function workListFileName(kind){
 }
 function saveWorkListFile(kind){
   const list=workListOf(kind);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.18",
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.19",
     savedAt:new Date().toISOString(),scenes:deepCloneV168(list)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),workListFileName(kind));
   toast("💾 "+kindLabelV168(kind)+" 제작 목록 "+list.length+"장을 저장했습니다 — 방송송출 탭 [📂 목록 불러오기]로도 그대로 불러올 수 있습니다");
