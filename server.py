@@ -78,6 +78,13 @@ UPDATE_API_URL = os.environ.get(
     "https://api.github.com/repos/ju78young/PhotoShop/releases/latest")
 UPDATE_PAGE_URL = "https://github.com/ju78young/PhotoShop/releases/latest"
 
+# 실행 파일 이름(소문자): 설치형 onedir(LiveCGStudio.exe)과 옛 단일 exe(PhotoShop.exe).
+# 같은 PC에서 실행 중인 옛 버전을 넘겨받을 때 두 이름 모두 허용한다(다른 프로그램은 건드리지 않음).
+APP_EXE_NAMES = ("livecgstudio.exe", "photoshop.exe")
+# 설치형(Setup.exe)으로 설치된 폴더 표식. Inno Setup 이 {app}\.installed-by-setup 파일을 복사한다.
+# 설치형은 바로가기를 Inno Setup 작업(선택)으로 관리하므로 앱이 바탕화면 바로가기를 다시 만들지 않는다.
+INSTALLED_MARKER = ".installed-by-setup"
+
 # 주인 창이 이 시간(초) 동안 heartbeat를 보내지 않으면 닫힌 것으로 본다.
 OWNER_TTL = 15.0
 
@@ -349,8 +356,12 @@ CG_FORMATS = {
 }
 
 
-def find_ffmpeg(user_path: str = "") -> str:
-    """사용자 지정 → 앱 폴더 → PATH 순서로 ffmpeg를 찾는다."""
+def ffmpeg_candidates(user_path: str = "", frozen=None, executable=None):
+    """ffmpeg 후보 경로: 사용자 지정 → exe 옆(onedir 최상위) → 리소스 폴더 → 소스 폴더.
+
+    PyInstaller onedir 에서는 sys._MEIPASS 가 _internal 이므로 static·리소스는 _internal 안에 있고,
+    현장에서 ffmpeg.exe 를 설치 폴더 최상위({app}\ffmpeg.exe)에 두는 경우를 exe 옆에서 먼저 찾는다.
+    """
     candidates = []
     if user_path:
         p = Path(user_path).expanduser()
@@ -358,10 +369,20 @@ def find_ffmpeg(user_path: str = "") -> str:
             candidates += [p / "ffmpeg.exe", p / "ffmpeg", p / "bin" / "ffmpeg.exe"]
         else:
             candidates.append(p)
+    is_frozen = bool(getattr(sys, "frozen", False)) if frozen is None else bool(frozen)
+    exe = executable if executable is not None else getattr(sys, "executable", "")
+    if is_frozen and exe:
+        exe_dir = Path(exe).resolve().parent
+        candidates += [exe_dir / "ffmpeg.exe", exe_dir / "ffmpeg"]
     base = resource_dir()
     candidates += [base / "ffmpeg.exe", base / "ffmpeg",
                    Path(__file__).resolve().parent / "ffmpeg.exe"]
-    for c in candidates:
+    return candidates
+
+
+def find_ffmpeg(user_path: str = "") -> str:
+    """사용자 지정 → exe 옆 → 앱 리소스 폴더 → PATH 순서로 ffmpeg를 찾는다."""
+    for c in ffmpeg_candidates(user_path):
         if c.exists():
             return str(c)
     return shutil.which("ffmpeg") or "ffmpeg"
@@ -1286,8 +1307,13 @@ def _process_image_name(pid: int) -> str:
         return ""
 
 
+def is_our_app_process_name(name: str) -> bool:
+    """실행 중인 프로세스 이미지 이름이 LiveCG Studio(새 LiveCGStudio.exe / 옛 PhotoShop.exe)인지."""
+    return str(name or "").strip().lower() in APP_EXE_NAMES
+
+
 def kill_old_photoshop(port: int = PORT) -> bool:
-    """포트를 잡고 있는 옛 PhotoShop.exe만 종료한다 (다른 프로그램은 안 건드림)."""
+    """포트를 잡고 있는 옛 PhotoShop.exe / 새 LiveCGStudio.exe 만 종료한다 (다른 프로그램은 안 건드림)."""
     if os.name != "nt":
         return False
     try:
@@ -1299,7 +1325,7 @@ def kill_old_photoshop(port: int = PORT) -> bool:
     for pid in parse_netstat_pids(r.stdout, port):
         if pid == os.getpid():
             continue
-        if _process_image_name(pid).lower() != "photoshop.exe":
+        if not is_our_app_process_name(_process_image_name(pid)):
             continue
         try:
             subprocess.run(["taskkill", "/PID", str(pid), "/F"],
@@ -2540,8 +2566,9 @@ def shortcut_target(executable=None, frozen=None):
 def shortcut_icon(executable=None, frozen=None):
     """바로가기 아이콘(.ico) 위치를 고른다.
 
-    exe로 빌드됐으면 static/icon.ico를 exe 옆(또는 데이터 폴더)에 'PhotoShop.ico'로 복사해
-    exe에 아이콘이 박혀 있지 않아도 항상 예쁜 아이콘이 뜨게 한다.
+    exe로 빌드됐으면 static/icon.ico를 exe 옆에 '<exe이름>.ico'(PhotoShop.exe→PhotoShop.ico,
+    LiveCGStudio.exe→LiveCGStudio.ico)로 복사해 exe에 아이콘이 박혀 있지 않아도 항상 예쁜 아이콘이 뜨게 한다.
+    설치 폴더가 쓰기 불가(Program Files 등)면 복사하지 않고 리소스 폴더의 icon.ico를 그대로 가리킨다.
     소스로 실행 중이면 static/icon.ico 파일을 가리킨다.
     """
     exe, is_frozen = shortcut_target(executable, frozen)
@@ -2552,12 +2579,13 @@ def shortcut_icon(executable=None, frozen=None):
                 return str(cand), 0
         return str(exe), 0
     if src.exists():
-        # exe 옆에 PhotoShop.ico로 복사해 두면 exe 아이콘 내장 여부와 상관없이 항상 표시된다
+        # exe 옆에 <exe이름>.ico 로 복사해 두면 exe 아이콘 내장 여부와 상관없이 항상 표시된다
         # v1.6.7: 크기만 비교하지 않고 내용(bytes)이 바뀌면 덮어써 새 아이콘이 바로 적용되게 한다
         target_dir = Path(exe).parent
+        ico_name = (Path(str(exe)).stem or "LiveCGStudio") + ".ico"
         try:
             if target_dir.is_dir() and str(target_dir) not in ("", "."):
-                dst = target_dir / "PhotoShop.ico"
+                dst = target_dir / ico_name
                 src_bytes = src.read_bytes()
                 try:
                     same = dst.exists() and dst.read_bytes() == src_bytes
@@ -2576,12 +2604,35 @@ def shortcut_icon(executable=None, frozen=None):
 AUTO_SHORTCUT_ENV = "PHOTOSHOP_NO_AUTO_SHORTCUT"
 
 
-def auto_shortcut_enabled(frozen=None, osname=None, env=None):
+def installer_installed_marker(executable=None):
+    """설치형(Setup.exe)으로 설치된 폴더인지 — exe 옆 .installed-by-setup 파일로 판정한다."""
+    exe = executable
+    if not exe and getattr(sys, "frozen", False):
+        exe = getattr(sys, "executable", "")
+    if not exe:
+        return None
+    try:
+        return Path(exe).resolve().parent / INSTALLED_MARKER
+    except OSError:
+        return None
+
+
+def is_installed_by_setup(executable=None) -> bool:
+    marker = installer_installed_marker(executable)
+    try:
+        return bool(marker and marker.is_file())
+    except OSError:
+        return False
+
+
+def auto_shortcut_enabled(frozen=None, osname=None, env=None, executable=None):
     """바탕화면 바로가기 자동 생성을 해도 되는 실행 환경인지 판정한다.
 
     - Windows에서 PyInstaller exe(frozen)로 실행될 때만 자동 생성한다.
     - 비-frozen(소스 실행: 테스트·개발)에서는 만들지 않는다.
     - 환경변수 PHOTOSHOP_NO_AUTO_SHORTCUT=1 이면 끈다.
+    - 설치형(Setup.exe)으로 설치된 폴더(.installed-by-setup 표식)에서는 만들지 않는다 —
+      바탕화면 바로가기는 설치 관리자가 선택 작업(desktopicon)으로 만들고, 앱의 [바로가기] 버튼은 그대로 동작한다.
     """
     env = os.environ if env is None else env
     if str(env.get(AUTO_SHORTCUT_ENV, "")).strip() in ("1", "true", "yes", "on"):
@@ -2590,7 +2641,11 @@ def auto_shortcut_enabled(frozen=None, osname=None, env=None):
         frozen = bool(getattr(sys, "frozen", False))
     if osname is None:
         osname = os.name
-    return bool(frozen) and osname == "nt"
+    if not (bool(frozen) and osname == "nt"):
+        return False
+    if is_installed_by_setup(executable):
+        return False
+    return True
 
 
 def _lnk_mentions_path(lnk_bytes, exe_path):
@@ -2673,7 +2728,7 @@ def ensure_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
     설정의 '실행 시 바로가기 자동 유지'(auto_shortcut_keep)가 켜져 있을 때만 다시 만든다.
     반환: (ok, message, path).
     """
-    if not auto_shortcut_enabled(frozen=frozen, osname=osname, env=env):
+    if not auto_shortcut_enabled(frozen=frozen, osname=osname, env=env, executable=executable):
         return True, "자동 바로가기 건너뜀", ""
     cfg = load_app_settings() if settings is None else settings
     first = not bool(cfg.get("shortcut_initialized"))
@@ -2694,7 +2749,7 @@ def ensure_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
 def start_auto_shortcut_thread(spawn=None, **kwargs):
     """시작 시 백그라운드 스레드에서 자동으로 바탕화면 바로가기를 확인·생성한다."""
     if not auto_shortcut_enabled(frozen=kwargs.get("frozen"), osname=kwargs.get("osname"),
-                                 env=kwargs.get("env")):
+                                 env=kwargs.get("env"), executable=kwargs.get("executable")):
         return None
     result = {}
 

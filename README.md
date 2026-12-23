@@ -1,7 +1,7 @@
 # LiveCG Studio (PhotoShop) — 방송용 이미지 편집기
 
 포토샵 구독 없이, 방송 현장에서 자주 쓰는 작업만 모아 만든 무료 프로그램입니다.
-실행 파일 하나로 열리고, 사진은 내 컴퓨터 안에서만 처리됩니다.
+**설치형(`LiveCGStudio-Setup-v<버전>.exe`)으로 설치해 바로가기로 실행**하고, 사진은 내 컴퓨터 안에서만 처리됩니다.
 
 제작: Jang Juyoung
 
@@ -19,13 +19,26 @@
 
 ## 사용법
 
-1. 릴리즈에서 `PhotoShop.exe`를 받아 실행합니다.
+1. 릴리즈에서 **`LiveCGStudio-Setup-v<버전>.exe`(설치형, 현장 표준)** 를 받아 실행합니다. (기존 단일 파일 `PhotoShop.exe` · 포터블 ZIP도 병행 배포되지만, 방송 현장 PC에는 설치형을 권장합니다.)
 2. 주소창·탭 없는 **앱 창**이 열리면 위쪽 탭에서 작업을 고릅니다. (엣지/크롬이 없으면 기본 브라우저로 열립니다.)
-3. 사진을 끌어다 놓고 저장하면, 화면 위쪽에 보이는 **저장 경로** 폴더에 파일이 들어가고 전체 경로가 표시됩니다. 저장 경로는 직접 바꿀 수 있습니다. (실행 파일은 `PhotoShop.exe` 하나이며, 폰트는 그 안에 들어 있고 AI 모델만 처음 한 번 내려받습니다.)
-4. 오른쪽 위 **[바로가기 만들기]**를 누르면 바탕화면에 `LiveCG Studio` 바로가기가 생깁니다.
+3. 사진을 끌어다 놓고 저장하면, 화면 위쪽에 보이는 **저장 경로** 폴더에 파일이 들어가고 전체 경로가 표시됩니다. 저장 경로는 직접 바꿀 수 있습니다. (설치형은 `LiveCGStudio.exe` + `_internal\` 폴더로 설치되며, 폰트·화면은 `_internal\static` 안에 들어 있고 AI 모델만 처음 한 번 내려받습니다.)
+4. 시작 메뉴의 **LiveCG Studio**로 실행합니다. 설치할 때 바탕화면 바로가기를 체크했다면 바탕화면에도 생기고, 오른쪽 위 **[바로가기 만들기]**로 언제든 바탕화면 바로가기를 만들 수 있습니다.
 5. 끝낼 때는 오른쪽 위 **[종료]** 버튼을 누르세요. 창만 닫으면 프로그램이 뒤에 남아 있을 수 있습니다.
 
-**업데이트**: 실행하면 자동으로 새 버전을 확인하고, 오른쪽 위 **[🔄 업데이트]** 버튼(또는 설정 탭의 **[업데이트 확인]**)으로 언제든 다시 확인할 수 있습니다. 새 버전이 있으면 화면 위쪽에 **`새 버전 vX.X.X 출시`** 알림과 **[⬇ 릴리즈 페이지(다운로드) 열기]** 버튼이 뜨고, 누르면 GitHub 릴리즈 페이지가 새 창으로 열립니다. 이미 최신이면 `최신 버전입니다 (v1.6.17)`으로 알려 줍니다. (v1.6.13부터 자동 다운로드·재시작 교체는 지원하지 않습니다.)
+**업데이트**: 실행하면 자동으로 새 버전을 확인하고, 오른쪽 위 **[🔄 업데이트]** 버튼(또는 설정 탭의 **[업데이트 확인]**)으로 언제든 다시 확인할 수 있습니다. 새 버전이 있으면 화면 위쪽에 **`새 버전 vX.X.X 출시`** 알림과 **[⬇ 릴리즈 페이지(다운로드) 열기]** 버튼이 뜨고, 누르면 GitHub 릴리즈 페이지가 새 창으로 열립니다. 이미 최신이면 `최신 버전입니다 (v1.6.17)`으로 알려 줍니다. (v1.6.13부터 자동 다운로드·재시작 교체는 지원하지 않습니다 — 새 `LiveCGStudio-Setup-v<버전>.exe`를 내려받아 실행해 덮어쓰면 됩니다.)
+
+### 설치형(Setup.exe) — 설치 위치 · 데이터 보존 · 삭제
+
+- **설치 위치**: 기본은 모든 사용자 설치로 `C:\Program Files\LiveCG Studio\` (`LiveCGStudio.exe` + `_internal\`). 관리자 권한이 없으면 설치 첫 화면에서 **내 계정만**을 골라 `%LOCALAPPDATA%\Programs\LiveCG Studio\` 에 설치할 수 있습니다.
+- **아이콘**: 시작 메뉴에 `LiveCG Studio` · `LiveCG Studio 제거`가 생기고, 바탕화면 바로가기는 설치할 때 **선택(기본 체크)** 입니다. 설치형에서는 앱이 바탕화면 바로가기를 자동으로 다시 만들지 않고, 화면의 **[바로가기]** 버튼은 그대로 동작합니다.
+- **업데이트**: 새 버전 알림 → **[릴리즈 페이지 열기]** → 새 `LiveCGStudio-Setup-v<버전>.exe`를 실행해 덮어쓰면 됩니다. 실행 중인 설치형 앱은 설치 관리자가 닫고 교체합니다.
+- **사용자 데이터 보존(업데이트 · 재설치 · 삭제 때도 유지)**:
+  - 서버 데이터: `%APPDATA%\PhotoShop\` — `settings.json`, `ai_config.json`, `fonts\`, `templates\`, `logos\`
+  - 화면 목록 · 로고 세트 · 템플릿(`localStorage`): 앱 창 주소 `http://127.0.0.1:8795` 출처에 저장되어, 포트가 그대로라 보존됩니다.
+  - 설치형은 위 폴더를 지우지 않습니다. 완전히 지우려면 제거 뒤 `%APPDATA%\PhotoShop` 폴더를 직접 삭제하세요.
+- **삭제**: Windows **설정 → 앱 → 설치된 앱**(또는 제어판 → 프로그램 및 기능)에서 `LiveCG Studio` 제거, 또는 시작 메뉴의 **LiveCG Studio 제거**. 프로그램 파일 · 아이콘 · 시작 메뉴가 정리되고 사용자 데이터는 남습니다.
+- **ffmpeg(DeckLink 송출용)**: 설치 폴더 최상위 `{app}\ffmpeg.exe` 에 두면 인식합니다(Program Files 에 쓰려면 관리자 권한 필요 — 설정의 사용자 지정 ffmpeg 경로를 쓰는 편이 간단합니다).
+- **병행 파일**: `LiveCGStudio-Portable-v<버전>-windows.zip`(압축을 풀면 최상위에 `LiveCGStudio.exe`), `PhotoShop.exe` · `PhotoShop-windows.zip`(기존 단일 파일 호환용 — 가볍게 테스트할 때만).
 
 창은 하나만 열립니다. 이미 열려 있을 때 exe를 또 눌러도 새 창이 열리지 않고, 주소로 새 창을 열면 "이미 다른 창에서 열려 있습니다" 안내와 함께 [이 창에서 사용하기] 버튼으로 넘겨받을 수 있습니다.
 
@@ -36,7 +49,10 @@
 - `server.py` — 표준 라이브러리만 쓰는 로컬 서버 (기본 포트 **8795**, `PHOTOSHOP_PORT` 환경변수로 변경 가능. GitHub Actions CI 스모크 테스트(.github/workflows/build-windows.yml)는 `GITHUB_ACTIONS=true`일 때만 `8791`을 써서 그대로 통과합니다.)
 - `static/index.html`, `static/app.js` — 화면과 이미지 처리 (브라우저 캔버스)
 - 테스트: `python3 -m pytest tests/` 또는 `python3 -m unittest discover tests`
-- 윈도우 실행 파일은 태그(`v*`)를 밀면 GitHub Actions가 PyInstaller로 빌드해 릴리즈에 올립니다.
+- 윈도우 실행 파일은 태그(`v*`)를 밀거나 Actions **Build Windows**를 수동 실행(`workflow_dispatch`, `release_tag` 입력)하면 GitHub Actions가 빌드해 릴리즈에 올립니다.
+  - PyInstaller onedir `dist\LiveCGStudio\LiveCGStudio.exe` → Inno Setup `installer\LiveCGStudio.iss` → `dist\LiveCGStudio-Setup-v<버전>.exe` (설치형, 현장 표준). 같은 빌드에서 onedir 포터블 ZIP과 호환용 단일 `PhotoShop.exe` · `PhotoShop-windows.zip`도 함께 만듭니다.
+  - 로컬 설치형 빌드(Windows): `iscc /DMyAppVersion=<버전> installer\LiveCGStudio.iss` (사전: `dist\LiveCGStudio\` onedir 결과)
+  - `.github/workflows/build-windows.yml` 변경분은 토큰 workflows 권한 제약 때문에 `drafts/build-windows.yml`에 두었습니다 — GitHub 웹 편집기에서 그 내용으로 교체하세요.
 
 ## 버전
 

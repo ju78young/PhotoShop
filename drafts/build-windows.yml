@@ -1,6 +1,9 @@
 # [초안] .github/workflows/build-windows.yml 에 그대로 덮어써 주세요.
 # (앱 토큰에 workflows 쓰기 권한이 없어 drafts/ 에 둡니다 — GitHub 웹 편집기에서 이 내용으로 교체)
-# 변경: PyInstaller --icon "static\icon.ico" 추가 (exe·바로가기에 CG 아이콘 박힘)
+#
+# 변경: PyInstaller onedir(LiveCGStudio.exe → dist\LiveCGStudio\) + Inno Setup
+#       (installer\LiveCGStudio.iss → dist\LiveCGStudio-Setup-v<ver>.exe)
+#       + onedir 포터블 ZIP, 기존 단일 파일 PhotoShop.exe / PhotoShop-windows.zip 은 호환용으로 유지.
 name: Build Windows
 
 on:
@@ -12,7 +15,7 @@ on:
       release_tag:
         description: "Release tag to attach assets to"
         required: true
-        default: "v1.0.0"
+        default: "v1.6.20"
 
 permissions:
   contents: write
@@ -20,6 +23,7 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -32,18 +36,81 @@ jobs:
       - name: Install PyInstaller
         run: python -m pip install --upgrade pip pyinstaller
 
-      - name: Build PhotoShop.exe
-        run: python -m PyInstaller --onefile --clean --name PhotoShop --icon "static\icon.ico" --add-data "static;static" server.py
+      - name: Read version
+        id: ver
+        shell: pwsh
+        run: |
+          $m = Select-String -Path server.py -Pattern '^VERSION\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (-not $m) { throw "VERSION not found in server.py" }
+          "version=$($m.Matches[0].Groups[1].Value)" >> $env:GITHUB_OUTPUT
 
-      - name: Smoke test exe
+      - name: Build onedir (LiveCGStudio.exe)
+        run: >
+          python -m PyInstaller --onedir --clean --noconfirm --name LiveCGStudio
+          --contents-directory _internal
+          --icon "static\icon.ico" --add-data "static;static"
+          --distpath dist --workpath build\onedir server.py
+
+      - name: Check onedir layout and smoke test
         shell: pwsh
         env:
           PHOTOSHOP_NO_BROWSER: "1"
+          PHOTOSHOP_NO_AUTO_SHORTCUT: "1"
+        run: |
+          $exe = "dist\LiveCGStudio\LiveCGStudio.exe"
+          if (-not (Test-Path $exe)) { throw "missing $exe" }
+          if (-not (Test-Path "dist\LiveCGStudio\_internal\static\index.html")) { throw "missing _internal\static\index.html" }
+          $process = Start-Process -FilePath $exe -PassThru
+          try {
+            $ok = $false
+            foreach ($i in 1..20) {
+              Start-Sleep -Seconds 1
+              try {
+                $response = Invoke-WebRequest -Uri "http://127.0.0.1:8791/api/health" -UseBasicParsing -TimeoutSec 2
+                if ($response.StatusCode -eq 200) { $ok = $true; break }
+              } catch {}
+            }
+            if (-not $ok) { throw "LiveCGStudio.exe did not respond on http://127.0.0.1:8791/api/health" }
+            $health = $response.Content | ConvertFrom-Json
+            if ($health.version -ne "${{ steps.ver.outputs.version }}") { throw "health version mismatch: $($health.version)" }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
+          Start-Sleep -Seconds 2
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "Inno Setup 6 is not installed: $iscc" }
+          & $iscc "/DMyAppVersion=$ver" "installer\LiveCGStudio.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)" }
+          if (-not (Test-Path "dist\LiveCGStudio-Setup-v$ver.exe")) { throw "installer was not created" }
+
+      - name: Create portable zip (onedir)
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.version }}"
+          $zip = "dist\LiveCGStudio-Portable-v$ver-windows.zip"
+          Compress-Archive -Path "dist\LiveCGStudio\*" -DestinationPath $zip -Force
+
+      - name: Build legacy onefile PhotoShop.exe
+        run: >
+          python -m PyInstaller --onefile --clean --noconfirm --name PhotoShop
+          --icon "static\icon.ico" --add-data "static;static"
+          --distpath dist --workpath build\onefile server.py
+
+      - name: Smoke test legacy exe
+        shell: pwsh
+        env:
+          PHOTOSHOP_NO_BROWSER: "1"
+          PHOTOSHOP_NO_AUTO_SHORTCUT: "1"
         run: |
           $process = Start-Process -FilePath "dist\PhotoShop.exe" -PassThru
           try {
             $ok = $false
-            foreach ($i in 1..15) {
+            foreach ($i in 1..20) {
               Start-Sleep -Seconds 1
               try {
                 $response = Invoke-WebRequest -Uri "http://127.0.0.1:8791/api/health" -UseBasicParsing -TimeoutSec 2
@@ -55,27 +122,31 @@ jobs:
             if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
           }
 
-      - name: Create zip
+      - name: Create legacy zip
         shell: pwsh
         run: |
           if (-not (Test-Path "dist\PhotoShop.exe")) { throw "dist\PhotoShop.exe not found" }
           Compress-Archive -Path "dist\PhotoShop.exe" -DestinationPath "dist\PhotoShop-windows.zip" -Force
-          Get-ChildItem dist
+          Get-ChildItem dist | Format-Table Name, Length
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PhotoShop-windows
+          name: LiveCGStudio-windows
           path: |
+            dist/LiveCGStudio-Setup-v*.exe
+            dist/LiveCGStudio-Portable-v*-windows.zip
             dist/PhotoShop.exe
             dist/PhotoShop-windows.zip
           if-no-files-found: error
 
-      - name: Attach exe and zip to release
+      - name: Attach installer, portable zip and legacy exe to release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
           files: |
+            dist/LiveCGStudio-Setup-v*.exe
+            dist/LiveCGStudio-Portable-v*-windows.zip
             dist/PhotoShop.exe
             dist/PhotoShop-windows.zip
           fail_on_unmatched_files: true

@@ -11875,3 +11875,167 @@ class TestV1620LogoStabilityAndCrossfade(unittest.TestCase):
             self.assertEqual(r5["preview"], r5["sceneIds"][1], "방송송출 repeat Enter 는 스탠바이를 반복 실행하면 안 된다")
             self.assertEqual(errs, [])
 
+
+
+# =====================================================================
+# 설치형(Setup.exe · Inno Setup) + PyInstaller onedir 전환
+# =====================================================================
+class TestInstallerOnedirSetup(unittest.TestCase):
+    def test_inno_setup_script_contract(self):
+        iss_path = ROOT / "installer" / "LiveCGStudio.iss"
+        marker_path = ROOT / "installer" / "installed.marker"
+        self.assertTrue(iss_path.is_file(), "installer/LiveCGStudio.iss 가 필요합니다")
+        self.assertTrue(marker_path.is_file(), "installer/installed.marker 가 필요합니다")
+        text = iss_path.read_text(encoding="utf-8")
+        self.assertIn('#define MyAppName "LiveCG Studio"', text)
+        self.assertIn('#define MyAppExeName "LiveCGStudio.exe"', text)
+        # 버전 기본값은 server.py VERSION 과 맞춘다(워크플로에서는 /DMyAppVersion 으로 덮어씀)
+        m = re.search(r'#define\s+MyAppVersion\s+"([^"]+)"', text)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), server.VERSION)
+        self.assertIn("OutputBaseFilename=LiveCGStudio-Setup-v{#MyAppVersion}", text)
+        self.assertIn("OutputDir=..\\dist", text)
+        self.assertIn("SetupIconFile=..\\static\\icon.ico", text)
+        # 설치 경로: 기본 Program Files, 관리자 아니면 '내 계정만' 선택 가능
+        self.assertIn("DefaultDirName={autopf}\\{#MyAppName}", text)
+        self.assertIn("PrivilegesRequired=admin", text)
+        self.assertIn("PrivilegesRequiredOverridesAllowed=dialog", text)
+        # onedir 결과를 최상위 LiveCGStudio.exe 가 {app} 바로 아래에 오게 설치
+        self.assertIn('Source: "..\\dist\\LiveCGStudio\\*"; DestDir: "{app}"', text)
+        self.assertIn("Flags: ignoreversion recursesubdirs createallsubdirs", text)
+        # 설치형 표식 — server.py 의 INSTALLED_MARKER 와 같은 이름
+        self.assertIn(f'#define InstalledMarker "{server.INSTALLED_MARKER}"', text)
+        self.assertIn('Source: "installed.marker"; DestDir: "{app}"; DestName: "{#InstalledMarker}"', text)
+        # 바로가기: 시작 메뉴 항상, 바탕화면은 선택(desktopicon 작업)
+        self.assertIn('Name: "desktopicon"', text)
+        self.assertIn("Flags: checkedonce", text)
+        self.assertIn('Name: "{group}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"', text)
+        self.assertIn('Name: "{group}\\{#MyAppName} 제거"; Filename: "{uninstallexe}"', text)
+        self.assertIn('Name: "{autodesktop}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"', text)
+        self.assertIn("Tasks: desktopicon", text)
+        # 실행 중 앱은 설치 관리자가 닫고 교체(자동 재실행은 안 함)
+        self.assertIn("CloseApplications=yes", text)
+        self.assertIn("RestartApplications=no", text)
+        self.assertIn('Filename: "{app}\\{#MyAppExeName}"; Description: "지금 LiveCG Studio 실행"', text)
+        # 삭제: 프로그램 파일만 정리, 사용자 데이터(%APPDATA%\\PhotoShop)는 삭제 지시 없음
+        self.assertIn("[UninstallDelete]", text)
+        unins = text.split("[UninstallDelete]", 1)[1]
+        directives = [ln.strip() for ln in unins.splitlines()
+                      if ln.strip() and not ln.strip().startswith(";")]
+        self.assertIn('Type: dirifempty; Name: "{app}"', directives)
+        self.assertIn('Type: files; Name: "{app}\\LiveCGStudio.ico"', directives)
+        self.assertIn('Type: files; Name: "{app}\\PhotoShop.ico"', directives)
+        for ln in directives:
+            self.assertNotIn("{userappdata}", ln.lower())
+            self.assertNotIn("{commonappdata}", ln.lower())
+            self.assertNotIn("appdata", ln.lower())
+            self.assertNotIn("filesandordirs", ln.lower())
+        # 한국어 설치 화면
+        self.assertIn('Name: "korean"; MessagesFile: "compiler:Languages\\Korean.isl"', text)
+
+    def test_workflow_draft_builds_onedir_inno_and_legacy(self):
+        draft = ROOT / "drafts" / "build-windows.yml"
+        self.assertTrue(draft.is_file())
+        text = draft.read_text(encoding="utf-8")
+        # .github/workflows 로 붙여 넣을 위치 안내
+        self.assertIn(".github/workflows/build-windows.yml", text)
+        # onedir LiveCGStudio.exe (+ _internal) + 아이콘
+        self.assertIn("--onedir", text)
+        self.assertIn("--name LiveCGStudio", text)
+        self.assertIn("--contents-directory _internal", text)
+        self.assertIn('--icon "static\\icon.ico"', text)
+        self.assertIn('--add-data "static;static"', text)
+        # dist\\LiveCGStudio\\LiveCGStudio.exe 스모크 테스트(8791) + 레이아웃 확인
+        self.assertIn("dist\\LiveCGStudio\\LiveCGStudio.exe", text)
+        self.assertIn("dist\\LiveCGStudio\\_internal\\static\\index.html", text)
+        self.assertIn("http://127.0.0.1:8791/api/health", text)
+        # Inno Setup 설치형 컴파일 + /DMyAppVersion 전달
+        self.assertIn("Inno Setup 6\\ISCC.exe", text)
+        self.assertIn('"/DMyAppVersion=$ver"', text)
+        self.assertIn("installer\\LiveCGStudio.iss", text)
+        self.assertIn("LiveCGStudio-Setup-v$ver.exe", text)
+        # onedir 포터블 ZIP(최상위에 exe) + 기존 단일 PhotoShop.exe/zip 병행 유지
+        self.assertIn("LiveCGStudio-Portable-v$ver-windows.zip", text)
+        self.assertIn('Compress-Archive -Path "dist\\LiveCGStudio\\*"', text)
+        self.assertIn("--onefile", text)
+        self.assertIn("--name PhotoShop", text)
+        self.assertIn("dist\\PhotoShop.exe", text)
+        self.assertIn("PhotoShop-windows.zip", text)
+        # 릴리즈 자산 첨부
+        self.assertIn("softprops/action-gh-release@v2", text)
+        self.assertIn("dist/LiveCGStudio-Setup-v*.exe", text)
+
+    def test_find_ffmpeg_prefers_install_folder_in_onedir(self):
+        with tempfile.TemporaryDirectory() as td:
+            appdir = Path(td) / "LiveCG Studio"
+            appdir.mkdir()
+            exe = appdir / "LiveCGStudio.exe"
+            exe.write_bytes(b"MZ")
+            cands = server.ffmpeg_candidates(frozen=True, executable=str(exe))
+            self.assertEqual(cands[0], appdir / "ffmpeg.exe")
+            self.assertEqual(cands[1], appdir / "ffmpeg")
+            # 비-frozen(소스) 에서는 exe 옆 후보를 넣지 않는다
+            cands_src = server.ffmpeg_candidates(frozen=False, executable=str(exe))
+            self.assertNotIn(appdir / "ffmpeg.exe", cands_src)
+
+    def test_process_names_include_new_and_legacy_exe(self):
+        self.assertTrue(server.is_our_app_process_name("LiveCGStudio.exe"))
+        self.assertTrue(server.is_our_app_process_name("livecgstudio.exe"))
+        self.assertTrue(server.is_our_app_process_name("PhotoShop.exe"))
+        self.assertTrue(server.is_our_app_process_name("Photoshop.exe"))
+        self.assertFalse(server.is_our_app_process_name("notepad.exe"))
+        self.assertFalse(server.is_our_app_process_name("chrome.exe"))
+        self.assertFalse(server.is_our_app_process_name(""))
+
+    def test_shortcut_icon_uses_exe_stem_for_livecgstudio(self):
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            static = td / "static"
+            static.mkdir()
+            appdir = td / "app"
+            appdir.mkdir()
+            old_static = server.STATIC_DIR
+            try:
+                server.STATIC_DIR = static
+                (static / "icon.ico").write_bytes(b"ICON-X" * 60)
+                exe = str(appdir / "LiveCGStudio.exe")
+                path, idx = server.shortcut_icon(executable=exe, frozen=True)
+                self.assertEqual(Path(path), appdir / "LiveCGStudio.ico")
+                self.assertEqual((appdir / "LiveCGStudio.ico").read_bytes(), b"ICON-X" * 60)
+                self.assertEqual(idx, 0)
+            finally:
+                server.STATIC_DIR = old_static
+
+    def test_installed_marker_disables_auto_desktop_shortcut(self):
+        with tempfile.TemporaryDirectory() as td:
+            appdir = Path(td)
+            exe = appdir / "LiveCGStudio.exe"
+            exe.write_bytes(b"MZ")
+            self.assertFalse(server.is_installed_by_setup(str(exe)))
+            # 설치형 표식이 없으면 기존처럼 허용
+            self.assertTrue(server.auto_shortcut_enabled(frozen=True, osname="nt", env={},
+                                                         executable=str(exe)))
+            # 설치형 표식이 있으면 앱이 바탕화면 바로가기를 자동 생성하지 않는다
+            (appdir / server.INSTALLED_MARKER).write_text("marker", encoding="utf-8")
+            self.assertTrue(server.is_installed_by_setup(str(exe)))
+            self.assertFalse(server.auto_shortcut_enabled(frozen=True, osname="nt", env={},
+                                                          executable=str(exe)))
+            ok, msg, path = server.ensure_desktop_shortcut(
+                desktop=str(appdir / "desk"), executable=str(exe), frozen=True,
+                osname="nt", env={})
+            self.assertTrue(ok)
+            self.assertEqual(path, "")
+            self.assertIn("건너뜀", msg)
+            self.assertFalse((appdir / "desk" / "LiveCG Studio.lnk").exists())
+
+    def test_readme_documents_installer_and_data_preservation(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("LiveCGStudio-Setup-v<버전>.exe", readme)
+        self.assertIn("LiveCGStudio-Portable-v<버전>-windows.zip", readme)
+        self.assertIn("installer\\LiveCGStudio.iss", readme)
+        self.assertIn("drafts/build-windows.yml", readme)
+        self.assertIn("%APPDATA%\\PhotoShop", readme)
+        self.assertIn("%LOCALAPPDATA%\\Programs\\LiveCG Studio", readme)
+        self.assertIn("설치형(Setup.exe)", readme)
+        self.assertIn("사용자 데이터 보존", readme)
+        self.assertIn("PhotoShop.exe", readme)
