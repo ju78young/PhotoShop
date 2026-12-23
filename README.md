@@ -39,6 +39,7 @@
 - **삭제**: Windows **설정 → 앱 → 설치된 앱**(또는 제어판 → 프로그램 및 기능)에서 `LiveCG Studio` 제거, 또는 시작 메뉴의 **LiveCG Studio 제거**. 프로그램 파일 · 아이콘 · 시작 메뉴가 정리되고 사용자 데이터는 남습니다.
 - **ffmpeg(DeckLink 송출용)**: 설치 폴더 최상위 `{app}\ffmpeg.exe` 에 두면 인식합니다(Program Files 에 쓰려면 관리자 권한 필요 — 설정의 사용자 지정 ffmpeg 경로를 쓰는 편이 간단합니다).
 - **병행 파일**: `LiveCGStudio-Portable-v<버전>-windows.zip`(압축을 풀면 최상위에 `LiveCGStudio.exe`), `PhotoShop.exe` · `PhotoShop-windows.zip`(기존 단일 파일 호환용 — 가볍게 테스트할 때만).
+- **기존 단일 `PhotoShop.exe`에서 옮겨오기**: 옛 앱을 오른쪽 위 **[종료]**로 닫은 뒤 `LiveCGStudio-Setup-v<버전>.exe`를 실행하세요. 같은 `%APPDATA%\PhotoShop` 데이터와 `http://127.0.0.1:8795` 화면 목록을 그대로 이어서 씁니다.
 
 창은 하나만 열립니다. 이미 열려 있을 때 exe를 또 눌러도 새 창이 열리지 않고, 주소로 새 창을 열면 "이미 다른 창에서 열려 있습니다" 안내와 함께 [이 창에서 사용하기] 버튼으로 넘겨받을 수 있습니다.
 
