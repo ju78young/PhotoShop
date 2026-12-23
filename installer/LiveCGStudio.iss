@@ -55,8 +55,8 @@ RestartApplications=no
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 
 [Tasks]
-; 바탕화면 바로가기는 선택 사항. 최초 설치 때만 기본 체크되고, 사용자가 해제하면 업그레이드 때도 유지된다.
-Name: "desktopicon"; Description: "바탕화면에 LiveCG Studio 바로가기 만들기"; GroupDescription: "추가 작업:"; Flags: checkedonce
+; 바탕화면 바로가기는 선택 사항. 최초 설치에는 기본 체크, 업그레이드 때는 이전 선택(UsePreviousTasks 기본 yes)을 따른다.
+Name: "desktopicon"; Description: "바탕화면에 LiveCG Studio 바로가기 만들기"; GroupDescription: "추가 작업:"
 
 [Files]
 ; onedir 결과 전체 — 최상위 LiveCGStudio.exe + _internal\ (static · fonts · tpl · Python 런타임)

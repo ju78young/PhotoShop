@@ -11906,9 +11906,11 @@ class TestInstallerOnedirSetup(unittest.TestCase):
         # 설치형 표식 — server.py 의 INSTALLED_MARKER 와 같은 이름
         self.assertIn(f'#define InstalledMarker "{server.INSTALLED_MARKER}"', text)
         self.assertIn('Source: "installed.marker"; DestDir: "{app}"; DestName: "{#InstalledMarker}"', text)
-        # 바로가기: 시작 메뉴 항상, 바탕화면은 선택(desktopicon 작업)
-        self.assertIn('Name: "desktopicon"', text)
-        self.assertIn("Flags: checkedonce", text)
+        # 바로가기: 시작 메뉴 항상, 바탕화면은 선택(desktopicon 작업 — 기본 체크, 업그레이드엔 이전 선택 유지)
+        self.assertIn('Name: "desktopicon"; Description: "바탕화면에 LiveCG Studio 바로가기 만들기"; GroupDescription: "추가 작업:"', text)
+        task_line = [ln for ln in text.splitlines() if ln.strip().startswith('Name: "desktopicon"')][0]
+        self.assertNotIn("unchecked", task_line)
+        self.assertNotIn("checkedonce", task_line)
         self.assertIn('Name: "{group}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"', text)
         self.assertIn('Name: "{group}\\{#MyAppName} 제거"; Filename: "{uninstallexe}"', text)
         self.assertIn('Name: "{autodesktop}\\{#MyAppName}"; Filename: "{app}\\{#MyAppExeName}"', text)
