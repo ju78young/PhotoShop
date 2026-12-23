@@ -2828,7 +2828,7 @@ def create_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=N
             encoding="utf-8")
     except OSError as exc:
         return False, f"바로가기를 만들지 못했습니다: {exc}" + (f" (PowerShell: {err_detail})" if err_detail else ""), ""
-    msg = "바탕화면에 PhotoShop 바로가기를 만들었습니다: " + str(url_file)
+    msg = "바탕화면에 LiveCG Studio 바로가기를 만들었습니다: " + str(url_file)
     if os.name == "nt":
         msg += " (.lnk 대신 .url로 만듦" + (f" · 사유: {err_detail}" if err_detail else "") + ")"
     else:
@@ -3583,7 +3583,7 @@ class Handler(SimpleHTTPRequestHandler):
                             status=200 if ok else 500)
             return
         if self.path == "/api/shutdown":
-            self._send_json({"ok": True, "message": "PhotoShop을 종료합니다."})
+            self._send_json({"ok": True, "message": "LiveCG Studio를 종료합니다."})
             self._schedule_shutdown()
             return
         if self.path.startswith("/api/update/"):
@@ -3728,14 +3728,14 @@ def main() -> int:
                 return _serve(make_server(PORT))
             except OSError:
                 continue
-        print("옛 버전을 종료하지 못했습니다. 작업 관리자에서 PhotoShop을 "
+        print("옛 버전을 종료하지 못했습니다. 작업 관리자에서 LiveCG Studio(PhotoShop.exe)를 "
               "종료한 뒤 다시 실행해 주세요.")
         return 1
     # 같은 버전이 이미 열려 있음: 주인 창이 살아 있으면 새 창을 열지 않는다.
     if should_open_window(fetch_owner_alive(PORT)):
         open_app_window(url)
     else:
-        print("PhotoShop 창이 이미 열려 있습니다. 그 창을 사용하세요.")
+        print("LiveCG Studio 창이 이미 열려 있습니다. 그 창을 사용하세요.")
     return 0
 
 
