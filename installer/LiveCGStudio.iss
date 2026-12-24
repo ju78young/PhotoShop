@@ -1,7 +1,7 @@
 ; LiveCG Studio — Windows 설치형 (Inno Setup 6)
 ;
 ;   iscc installer\LiveCGStudio.iss
-;   iscc /DMyAppVersion=1.6.20 installer\LiveCGStudio.iss
+;   iscc /DMyAppVersion=1.6.21 installer\LiveCGStudio.iss
 ;
 ; 사전 준비: PyInstaller onedir 결과 dist\LiveCGStudio\ (최상위 LiveCGStudio.exe + _internal\)
 ;   python -m PyInstaller --onedir --clean --noconfirm --name LiveCGStudio ^
@@ -13,7 +13,7 @@
 ;   - 화면 목록·로고 세트(localStorage)는 http://127.0.0.1:8795 출처에 남아, 포트가 같으므로 그대로 보존된다.
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.6.20"
+  #define MyAppVersion "1.6.21"
 #endif
 
 #define MyAppName "LiveCG Studio"

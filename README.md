@@ -57,6 +57,11 @@
 
 ## 버전
 
+### v1.6.21 — 🖼️ 스크롤 미리보기 재생 중 PGM 미갱신 수정 · 정지 썸네일/PNG 내보내기에 스크롤 문구 표시
+- **재생 중 PGM 미리보기 갱신**: 50ms 미리보기 갱신 루프가 송출(DeckLink)이 켜져 있거나 PVW 장면이 움직이는 장면일 때만 `drawCgPvw` 를 다시 불러서, 송출 꺼짐 상태에서 스크롤 장면을 TAKE 하고 `▶ 스크롤 재생` 을 누르면 `재생 N/N회차` 표시만 바뀌고 PGM 미리보기는 오프셋 0(오른쪽 바깥)에서 멈춘 프레임만 보이던 문제를 고쳤습니다. 스크롤 시퀀스가 대기(`lead`)·재생(`playing`) 중이거나 PGM 장면이 움직이는 장면(스크롤·GIF·영상)이면 DeckLink 송출 상태와 무관하게 미리보기를 갱신합니다.
+- **정지 미리보기에서 스크롤 문구**: 목록 썸네일·전체 PNG 내보내기처럼 시각(`now`)을 넘기지 않는 정지 미리보기에서는 대기(`lead`) 장면이어도 스크롤 문구가 라벨 오른쪽에서 시작해 보이도록 했습니다(종전엔 라벨 띠만 빈 채로 나왔습니다). PVW/PGM 대기 프레임은 종전처럼 라벨만 표시합니다.
+- **버전 표기·테스트**: `server.py` `VERSION`·화면 버전 표시·내보내기 JSON `version` 을 `1.6.21` 로 올렸습니다. `TestV1621ScrollPreviewRepaint` 신규 추가(정적 토큰 · 송출 꺼짐에서 PGM 스크롤 재생 프레임 갱신·자동 아웃 · 정지 썸네일/PNG 문구 표시)와 기존 테스트를 함께 통과합니다.
+
 ### v1.6.20 — 🛡️ 방송 로고 송출 안정성 5항목(실제 송출 상태 분리 · 비동기 경합 방지 · 자동·수동 재생 분리 · 고유 ID 목록 추적 · 페이드/단축키) + 크로스페이드 시간 조절 · 1920×1080 풀화면 맞춤
 - **실제 송출 상태 분리**: `state.logoOut.outputState` 를 `off` / `decklink`(DeckLink 실제 출력 성공) / `preview`(미리보기 전용 — 장치 미연결·미설정, 실제 출력 없음) / `error`(출력 오류)로 나눴습니다. 칩·탈리·미니 리모컨·PGM 램프가 각각 `ON AIR`(빨강) / `PREVIEW`(노랑) / `ERROR` / `OFF` 로 표시되고, **DeckLink 시작에 실패하면 실제로 송출되지 않은 상태(`outputState="error"`, `onAir=false`)로 표시**해 실제 송출 중인 것처럼 보이지 않습니다. 미리보기 전용 모드에서는 탈리·버튼이 붉은 ON AIR 색이 아니라 노란 미리보기 색으로 표시되고 덱링크 표시(`로고 DeckLink OFF · 미리보기 전용`)도 장치 상태와 일치합니다.
 - **비동기 요청 경합 방지**: `logoBroadcastOn`/`logoBroadcastOff`/`logoOutStart`/`logoOutPush` 를 전수 정리했습니다. ON 시작 때 세대 번호(`generation`)와 시작 시점 스냅샷(`logoPlayCmdSnapshot`)을 찍어, 기다리는 동안 **OFF 명령이 오면 이전 ON 결과로 재송출하지 않고**(OFF 최우선), `logoOutStart` 도 늦게 끝난 이전 세대 결과로 현재 상태를 덮지 않습니다. `logoOutPush` 는 전송 시작 시 `pushRev`·세대를 기억해 전송 중 새 송출 상태가 생기면 `dirty` 를 유지하고 `pendingPush` 로 최신 프레임을 다시 보내며, 상태 조회(`refreshLogoOutStatus`)도 순서 번호로 이전 응답을 무시합니다. 타임아웃·예외 때는 `finally` 의 잠금 소유권 토큰으로 `busy`/`toggling`/`sending`/`onPending` 이 정상 해제됩니다.

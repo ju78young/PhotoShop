@@ -275,7 +275,7 @@ class TestWindowGuardStatic(unittest.TestCase):
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
         self.assertIn("v1.6.7", html)
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         for token in ["sessionStorage", "photoshop-window-id",
                       "/api/window/claim", "/api/window/heartbeat",
                       "/api/window/release", "force:true", "2000"]:
@@ -1007,7 +1007,7 @@ class TestV161ProductionSplit(unittest.TestCase):
         self.assertIn(".layout.prod3>.edit-panel{grid-column:2", html)
 
     def test_version_161_and_readme(self):
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
@@ -1166,7 +1166,7 @@ class TestV160GpuIcon(unittest.TestCase):
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
             self.assertIn("ai_provider", h)
-            self.assertEqual(h["version"], "1.6.20")
+            self.assertEqual(h["version"], "1.6.21")
         finally:
             srv.shutdown()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
@@ -2605,7 +2605,7 @@ class TestV163SceneListLoad(unittest.TestCase):
               const p = JSON.parse(saved || '{}');
               return { version: p.version, app: p.app, backupVersion: p.backupVersion, n: (p.scenes||[]).length, ids: (p.scenes||[]).every(s => typeof s.id === 'string' && s.id) };
             }""")
-            self.assertEqual(r["version"], "1.6.20")
+            self.assertEqual(r["version"], "1.6.21")
             self.assertEqual(r["app"], "PhotoShop")
             self.assertEqual(r["backupVersion"], 1)
             self.assertEqual(r["n"], 3)
@@ -2908,7 +2908,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("<title>LiveCG Studio", html)
         self.assertIn('class="logo">Live<b>CG</b> Studio', html)
         self.assertIn("LiveCG Studio.lnk", src)
@@ -3513,7 +3513,7 @@ class TestV165Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("### v1.6.6", readme)
         self.assertIn("### v1.6.5", readme)
@@ -4873,7 +4873,7 @@ class TestV166Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.6", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="appModal"', 'id="appModalInput"', 'id="btnScrollStop"', 'id="scrollSeqStatus"',
@@ -5987,7 +5987,7 @@ class TestV167Static(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.7", readme)
         self.assertIn("v1.6.7", html)
         for token in ['id="btnShortcutTop"', 'id="btnUpdateCheckTop"', 'id="btnCgClearAll"', "⏹ 전체 비우기",
@@ -6547,7 +6547,7 @@ class TestV168StaticAndServer(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.8", readme)
         self.assertIn('v1.6.8', html)
         self.assertTrue((ROOT / "static" / "stickers.js").exists())
@@ -7368,12 +7368,12 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.9", readme)
         self.assertIn("8795", readme)
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
         # server.py: 8795 기본 · CI 8791 호환 · PHOTOSHOP_PORT
         for token in ["DEFAULT_PORT = 8795", "CI_COMPAT_PORT = 8791", "PHOTOSHOP_PORT",
                       'os.environ.get("GITHUB_ACTIONS") == "true"', "PORT = _resolve_port()"]:
@@ -7394,7 +7394,7 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health") as r:
                 h = json.loads(r.read())
-            self.assertEqual(h["version"], "1.6.20")
+            self.assertEqual(h["version"], "1.6.21")
         finally:
             srv.shutdown()
             srv.server_close()
@@ -7411,11 +7411,11 @@ class TestV1610CompactUI(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.10", readme)
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
         # 헤더·탭·툴바·본문 기본 크기 슬림화
         for token in [
             ".logo{font-size:22px",
@@ -7526,11 +7526,11 @@ class TestV1611LogoBroadcast(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.11", readme)
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
         # 1) 탭 이름·위치: 🏷️ 로고송출 은 📡 방송송출 바로 오른쪽(2번째)
         tabs = re.findall(r'<button data-page="(\w+)"', html)
         self.assertEqual(tabs[:3], ["broadcast", "logo", "cut"])
@@ -7991,11 +7991,11 @@ class TestV1612LogoPvw(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.12", readme)
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
         # 1) 로고송출 탭이 방송송출과 같은 툴바 + 목록 + 2분할 PVW/PGM 구조
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
@@ -8256,11 +8256,11 @@ class TestV1613LogoUpright(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.13", readme)
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
         # 1) CORE: UBC·SBS 벡터 워드마크 글리프 + 우상단 정렬 레이아웃
         for tok in ["UBC_WORDMARK_GLYPHS", "UBC_CLOCK_SX", "function ubcWordmarkUnits", "function ubcWordmarkWidth",
                     "function ubcWordmarkPaths", "function ubcClockLineLayout", "function ubcLogoPlan"]:
@@ -8477,7 +8477,7 @@ class TestV1613LogoShortcutPower(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -8647,11 +8647,11 @@ class TestV1613LogoShortcutPower(unittest.TestCase):
             }""")
             self.assertTrue(r1["running"]); self.assertTrue(r1["onAir"]); self.assertTrue(r1["playing"])
             self.assertEqual(r1["idx"], 0); self.assertEqual(r1["mode"], "all")
-            self.assertEqual(r1["toggleText"], "◐ 미리보기 ON · 출력 없음")   # v1.6.20: 미리보기 전용 라벨(실제 ON AIR 아님)
+            self.assertEqual(r1["toggleText"], "◐ 미리보기 ON · 출력 없음")   # v1.6.21: 미리보기 전용 라벨(실제 ON AIR 아님)
             self.assertEqual(r1["remoteText"], "◐ 미리보기 ON · 출력 없음")    # 미니 리모컨도 같은 라벨
             self.assertFalse(r1["onClass"]); self.assertFalse(r1["groupOn"])     # 붉은 ON AIR 강조 아님
             self.assertFalse(r1["tallyOn"]); self.assertIn("PREVIEW", r1["tallyText"]); self.assertNotIn("ON AIR", r1["tallyText"])
-            self.assertNotIn("255, 90, 80", r1["btnBg"]); self.assertNotIn("255, 69, 58", r1["btnBg"])  # v1.6.20: 미리보기는 붉은 ON AIR 색이 아니다
+            self.assertNotIn("255, 90, 80", r1["btnBg"]); self.assertNotIn("255, 69, 58", r1["btnBg"])  # v1.6.21: 미리보기는 붉은 ON AIR 색이 아니다
             self.assertFalse(r1["pillLive"]); self.assertIn("OFF", r1["pillText"]); self.assertIn("미리보기", r1["pillText"])
             self.assertFalse(r1["remoteOn"]); self.assertEqual(r1["remoteAria"], "true")
             self.assertIn("미리보기 전용", r1["chip"]); self.assertEqual(r1["chipState"], "preview"); self.assertNotIn("ON AIR", r1["chip"])
@@ -8767,11 +8767,11 @@ class TestV1614LogoEditModes(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.14", readme)
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -8870,7 +8870,7 @@ class TestV1614LogoEditModes(unittest.TestCase):
             self.assertEqual(r["pair1"]["mode"], "section")
             self.assertEqual(r["pair1"]["names"], ["공지", "UBC"])
             self.assertEqual(r["pair1"]["idx"], 0)
-            self.assertIn("PREVIEW", r["pair1"]["tally"])      # v1.6.20: 장치 미설정은 미리보기 전용 표시
+            self.assertIn("PREVIEW", r["pair1"]["tally"])      # v1.6.21: 장치 미설정은 미리보기 전용 표시
             self.assertNotIn("ON AIR", r["pair1"]["tally"])
             self.assertIn("공지", r["pair1"]["pgmName"])
             self.assertEqual(r["pair2"]["names"], ["SBS", "날씨"])
@@ -9253,11 +9253,11 @@ class TestV1615DefaultLogoSeeds(unittest.TestCase):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.15", readme)
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -9655,7 +9655,7 @@ class TestV1615DefaultLogoSeeds(unittest.TestCase):
                 d.save_as(dl_path)
                 payload = json.loads(Path(dl_path).read_text(encoding="utf-8"))
                 self.assertEqual(payload["kind"], "logo-presets")
-                self.assertEqual(payload["version"], "1.6.20")
+                self.assertEqual(payload["version"], "1.6.21")
                 self.assertEqual([p["name"] for p in payload["presets"]],
                                  ["1→2 화면해설 · UBC", "3→4 화면해설 · UBC|SBS", "5→6 화면해설 · UBC+시계 LIVE"])
                 self.assertEqual(len(payload["items"]), 6)
@@ -9664,7 +9664,7 @@ class TestV1615DefaultLogoSeeds(unittest.TestCase):
 
                 # 2) 📥 세트 불러오기 — JSON 파일 업로드 후 목록·세트 반영 + 첫 세트 적용
                 imp = {
-                    "kind": "logo-presets", "version": "1.6.20",
+                    "kind": "logo-presets", "version": "1.6.21",
                     "presets": [{
                         "id": "imp1", "name": "가져온 화면해설 세트", "mode": "section", "sectionIds": ["oldA", "oldB"],
                         "items": [
@@ -9733,11 +9733,11 @@ class TestV1616LogoOffFadeOut(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         self.assertIn("### v1.6.16", readme)
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
         # 1) 상단/미니 리모컨 단일 토글 버튼 + 하단 덱링크 장치 끄기 버튼
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
@@ -10055,15 +10055,15 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
     """v1.6.17 캐시 금지 헤더 · PGM 페이드 아웃 · 우클릭 메뉴 전 영역 · 상시 파일 추가 버튼."""
 
     def test_v1617_cache_no_store_headers_and_assets_version(self):
-        self.assertEqual(server.VERSION, "1.6.20")
+        self.assertEqual(server.VERSION, "1.6.21")
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
-        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.20"', js)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
+        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.21"', js)
         # v1.6.18: index.html 은 ?v= 플레이스홀더를 쓰고 서버가 VERSION 으로 치환한다
         self.assertIn('<script src="stickers.js?v=__APP_VERSION__"></script>', html)
         self.assertIn('<script src="app.js?v=__APP_VERSION__"></script>', html)
@@ -10098,7 +10098,7 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
                     return r.headers
 
             cc = "no-store, no-cache, must-revalidate, max-age=0"
-            for path in ["/", "/index.html", "/app.js?v=1.6.20", "/app.js", "/stickers.js"]:
+            for path in ["/", "/index.html", "/app.js?v=1.6.21", "/app.js", "/stickers.js"]:
                 h = head(path)
                 self.assertEqual(h.get("Cache-Control"), cc, path)
                 self.assertEqual(h.get("Pragma"), "no-cache", path)
@@ -10163,8 +10163,8 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
               return {onPx,t0px,t0Fade,t0onAir,t0raf,t200px,t200Fade,t550px,t550Fade,done,scripts};
             }""")
             # 실행 중 스크립트는 서버 VERSION 쿼리로 불러온다
-            self.assertIn("app.js?v=1.6.20", r["scripts"])
-            self.assertIn("stickers.js?v=1.6.20", r["scripts"])
+            self.assertIn("app.js?v=1.6.21", r["scripts"])
+            self.assertIn("stickers.js?v=1.6.21", r["scripts"])
             # ON 완료 뒤에는 로고가 진하게 보인다
             self.assertGreater(r["onPx"][0], 240); self.assertLess(r["onPx"][1], 80)
             # t=0ms 직후: 페이드 아웃 시작(out), 아직 거의 원래 색
@@ -10729,12 +10729,12 @@ class TestV1618LogoOffRobustness(unittest.TestCase):
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
-        self.assertIn('VERSION = "1.6.20"', src)
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
-        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.20"', js)
+        self.assertEqual(server.VERSION, "1.6.21")
+        self.assertIn('VERSION = "1.6.21"', src)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
+        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.21"', js)
         for tok in ["CG_POST_TIMEOUT_MS", "CG_POST_SHORT_TIMEOUT_MS", "AbortController",
                     "function logoOutMarkBusy", "function logoOutReleaseBusy",
                     "function logoOutMarkToggling", "function logoOutReleaseToggling",
@@ -10757,19 +10757,19 @@ class TestV1618LogoOffRobustness(unittest.TestCase):
 # =====================================================================
 
 class TestV1619LogoManualAndLayout(unittest.TestCase):
-    """v1.6.20 로고송출 목록·세트·수동송출 개편."""
+    """v1.6.21 로고송출 목록·세트·수동송출 개편."""
 
     def test_v1619_static_tokens_version_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
-        self.assertIn('VERSION = "1.6.20"', src)
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
-        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.20"', js)
+        self.assertEqual(server.VERSION, "1.6.21")
+        self.assertIn('VERSION = "1.6.21"', src)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
+        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.21"', js)
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -11279,19 +11279,19 @@ class TestV1619LogoManualAndLayout(unittest.TestCase):
 # =====================================================================
 
 class TestV1620LogoStabilityAndCrossfade(unittest.TestCase):
-    """v1.6.20 로고 송출 안정성 5항목 · 크로스페이드 시간 조절 · 1920×1080 풀화면 맞춤."""
+    """v1.6.21 로고 송출 안정성 5항목 · 크로스페이드 시간 조절 · 1920×1080 풀화면 맞춤."""
 
     def test_v1620_static_tokens_version_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(server.VERSION, "1.6.20")
-        self.assertIn('VERSION = "1.6.20"', src)
-        self.assertIn('id="verNow">v1.6.20', html)
-        self.assertIn('id="settingsVersion">현재 v1.6.20', html)
-        self.assertEqual(js.count('version:"1.6.20"'), 2)
-        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.20"', js)
+        self.assertEqual(server.VERSION, "1.6.21")
+        self.assertIn('VERSION = "1.6.21"', src)
+        self.assertIn('id="verNow">v1.6.21', html)
+        self.assertIn('id="settingsVersion">현재 v1.6.21', html)
+        self.assertEqual(js.count('version:"1.6.21"'), 2)
+        self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.21"', js)
         l0 = html.index('<section class="page" id="page-logo">')
         l1 = html.index('<section class="page" id="page-thumb">', l0)
         logo = html[l0:l1]
@@ -11875,6 +11875,106 @@ class TestV1620LogoStabilityAndCrossfade(unittest.TestCase):
             self.assertEqual(r5["preview"], r5["sceneIds"][1], "방송송출 repeat Enter 는 스탠바이를 반복 실행하면 안 된다")
             self.assertEqual(errs, [])
 
+
+class TestV1621ScrollPreviewRepaint(unittest.TestCase):
+    """v1.6.21 스크롤 재생 표시는 뜨는데 PVW/PGM 미리보기에 스크롤 문구가 안 보이던 문제.
+
+    원인: 50ms 미리보기 갱신 루프가 (송출 state.cgRunning 켜짐) 또는 (PVW 장면이 움직이는 장면)일 때만
+    drawCgPvw 를 호출해서, 송출 꺼짐 상태에서 스크롤을 TAKE(PVW 는 다음 장면)한 뒤 ▶스크롤 재생을 누르면
+    오프셋 0(오른쪽 바깥)에서 멈춘 리드 프레임만 보이고 '재생 N/N회차' 표시만 바뀌었다.
+    함께: 목록 썸네일·PNG 내보내기(정지 미리보기)에서 대기 장면이 빈 띠(라벨만)로 나오던 것도 문구가 보이게 고침.
+    """
+
+    def test_v1621_static_tokens(self):
+        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        for tok in ["const scrollSeqNow=state.scrollSeq||{};",
+                    'const scrollSeqActive=!!(scrollSeqNow.sceneId&&(scrollSeqNow.phase==="lead"||scrollSeqNow.phase==="playing")',
+                    "const pgmAnim=animated(pgmScene());",
+                    "if(anyAnimated||animated(pv)||scrollSeqActive||pgmAnim)drawCgPvw(true);",
+                    "const staticShot=!!(sceneId&&now==null);",
+                    "if(staticShot||!(sceneId&&seq&&seq.phase===\"lead\")){",
+                    "if(staticShot)tx=labW+28;"]:
+            self.assertIn(tok, js, tok)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        sec = readme[readme.index("### v1.6.21"):readme.index("### v1.6.20")]
+        for tok in ["스크롤 미리보기", "정지 미리보기", "썸네일", "PNG", "1.6.21", "TestV1621ScrollPreviewRepaint"]:
+            self.assertIn(tok, sec, tok)
+
+    def test_v1621_pgm_scroll_preview_keeps_animating_when_preview_only(self):
+        """송출 꺼짐(cgRunning=false) · PVW=다른 장면에서도 PGM 스크롤이 흘러가고, 대기(lead)는 종전대로 띠만 보인다."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.click('#tabs button[data-page="broadcast"]'); page.wait_for_timeout(400)
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              state.cgRunning=false;
+              const sc={id:newSceneId(), type:'scroll', tpl:'scroll_lower',
+                fields:Object.assign({}, scrollFieldsFromTemplate(SCROLL_TEMPLATES[0]),
+                  {ovTickerText:'가나다라마바사 아자차카타파하 스크롤 시험 문구', scRepeat:'2'})};
+              state.scenes.unshift(sc);
+              setCgCursor(0); setCgPreview(0); renderScenes(); drawCgPvw();
+              await cgTake();
+              const cv=document.getElementById('cvCgPgm');
+              const snap=()=>{const d=cv.getContext('2d').getImageData(0,0,1920,1080).data;
+                let bright=0; for(let y=900;y<1080;y++)for(let x=400;x<1920;x++){const k=(y*1920+x)*4;
+                  if(d[k]>230&&d[k+1]>230&&d[k+2]>230)bright++;}
+                return {bright, hash:(function(){let h=0;for(let i=0;i<d.length;i+=4096)h=(h*31+d[i])|0;return h;})()};};
+              const out={pvwType:state.scenes[state.cgPreview]&&state.scenes[state.cgPreview].type,
+                phaseTake:state.scrollSeq.phase, cgRunning:state.cgRunning};
+              // 대기(lead) 상태: 라벨 띠만 보이고 문구는 아직 나오지 않는다 (종전 동작 유지)
+              const lead=snap(); out.leadBright=lead.bright;
+              document.getElementById('btnScrollPlay').click();
+              await wait(300);
+              const a=snap(); out.phasePlay=state.scrollSeq.phase;
+              out.bigPlay=document.getElementById('btnScrollPlayBig').textContent;
+              out.chip=document.getElementById('scrollSeqStatus').textContent;
+              out.bright300=a.bright; out.hash300=a.hash;
+              await wait(1500);
+              const b=snap(); out.bright1800=b.bright; out.hash1800=b.hash;
+              await wait(800);
+              const c=snap(); out.bright2600=c.bright; out.hash2600=c.hash;
+              // 자동 아웃: 2회 반복이 끝난 시점으로 시간을 돌리면 PGM 이 비워진다
+              state.scrollSeq.startedAt=Date.now()-999999; scrollSeqTick(Date.now());
+              await wait(150);
+              out.phaseAfterOut=state.scrollSeq.phase; out.pgmAfterOut=state.cgPgmId;
+              return out;
+            }""")
+            self.assertEqual(r["pvwType"], "news")                 # TAKE 뒤 PVW 는 스크롤이 아닌 다음 장면
+            self.assertFalse(r["cgRunning"])                        # 송출 꺼짐(미리보기 전용)
+            self.assertEqual(r["phaseTake"], "lead")
+            self.assertEqual(r["leadBright"], 0)                    # 대기 중에는 띠만(문구 숨김 유지)
+            self.assertEqual(r["phasePlay"], "playing")
+            self.assertIn("스크롤 재생 중", r["bigPlay"])
+            self.assertIn("재생", r["chip"])
+            self.assertGreater(r["bright300"], 300)                 # 재생 직후 PGM 미리보기에 문구가 들어온다
+            self.assertGreater(r["bright1800"], r["bright300"] + 1000)  # 흘러가며 글자 영역이 커진다
+            self.assertNotEqual(r["hash300"], r["hash1800"])       # 프레임이 실제로 바뀐다
+            self.assertNotEqual(r["hash1800"], r["hash2600"])
+            self.assertGreater(r["bright2600"], 0)
+            self.assertEqual(r["phaseAfterOut"], "out")
+            self.assertIsNone(r["pgmAfterOut"])
+            self.assertEqual(errs, [])
+
+    def test_v1621_static_thumbnail_and_export_show_scroll_text(self):
+        """정지 미리보기(목록 썸네일·전체 PNG 내보내기)에 스크롤 문구가 보인다."""
+        with _pw_page(viewport=(1920, 1080)) as (page, errs):
+            page.click('#tabs button[data-page="broadcast"]'); page.wait_for_timeout(400)
+            r = page.evaluate("""() => {
+              const count = (c) => {const d=c.getContext('2d').getImageData(0,0,1920,1080).data;
+                let bright=0; for(let y=900;y<1080;y++)for(let x=400;x<1920;x++){const k=(y*1920+x)*4;
+                  if(d[k]>230&&d[k+1]>230&&d[k+2]>230)bright++;} return bright;};
+              const sc={id:newSceneId(), type:'scroll', tpl:'scroll_lower',
+                fields:Object.assign({}, scrollFieldsFromTemplate(SCROLL_TEMPLATES[0]),
+                  {ovTickerText:'가나다라마바사 스크롤 시험 문구', scRepeat:'2'})};
+              scrollSeqReset();
+              const still=renderSceneFinal(sc,null);               // 썸네일·PNG 내보내기 경로
+              const lead=composeBroadcast(sc, Date.now());          // PVW/PGM 대기 프레임
+              const thumbUrl=sceneThumb(sc);
+              return {still:count(still), lead:count(lead), thumbLen:(thumbUrl||'').length};
+            }""")
+            self.assertGreater(r["still"], 500)                      # 정지 미리보기에 문구가 그려진다
+            self.assertEqual(r["lead"], 0)                          # 대기 프레임은 종전대로 라벨만
+            self.assertGreater(r["thumbLen"], 1000)
+            self.assertEqual(errs, [])
 
 
 # =====================================================================

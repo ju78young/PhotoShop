@@ -3375,10 +3375,19 @@ setInterval(()=>{
   const animated=sc=>!!sc&&(sc.type==="scroll"||sceneGif(sc)||(typeof isVideoSrc==="function"&&sc.fields&&isVideoSrc(sc.fields.nLogoImg)));
   /* v1.6.14: 시계·날씨는 방송송출 PGM에서 빠졌다 — 자막·스크롤 GIF/영상만 프레임 갱신 */
   const anyAnimated=animated(pg);
+  /* v1.6.21: 스크롤 '재생 N/N회차' 표시는 켜지는데 PVW/PGM 미리보기가 멈춰 있던 문제.
+     종전엔 송출(state.cgRunning)이 켜져 있거나 PVW 장면이 움직이는 장면일 때만 미리보기를 다시 그려서,
+     송출 꺼짐 상태에서 PGM에 스크롤을 TAKE하고 ▶스크롤 재생을 누르면(PVW는 다음 장면)
+     오프셋 0(오른쪽 바깥)에서 멈춘 프레임만 보였다. 스크롤 시퀀스가 대기·재생 중이거나
+     PGM에 움직이는 장면(스크롤·GIF·영상)이 있으면 송출 상태와 무관하게 미리보기를 갱신한다. */
+  const scrollSeqNow=state.scrollSeq||{};
+  const scrollSeqActive=!!(scrollSeqNow.sceneId&&(scrollSeqNow.phase==="lead"||scrollSeqNow.phase==="playing")&&
+    state.scenes.some(sc=>sc&&sc.id===scrollSeqNow.sceneId));
+  const pgmAnim=animated(pgmScene());
   // 1) 보이는 방송송출 화면의 PVW/PGM 미리보기만 그린다
   if(!hidden&&isPageOn("broadcast")){
     const pv=pvwScene();
-    if(anyAnimated||animated(pv))drawCgPvw(true);
+    if(anyAnimated||animated(pv)||scrollSeqActive||pgmAnim)drawCgPvw(true);
   }
   // 2) 송출 중이면 PGM 애니메이션 프레임을 송출로 갱신 (TAKE·페이드 중에는 대기)
   if(anyAnimated&&pg&&!state.cgSending&&!state.cgBusy&&performance.now()>=state.cgFadeUntil){
@@ -4623,7 +4632,7 @@ function sceneListFileName(){
 }
 function saveSceneListFile(){
   const shapes=(typeof customShapesList==="function"?customShapesList():[]);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.20",savedAt:new Date().toISOString(),
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.21",savedAt:new Date().toISOString(),
     scenes:state.scenes,customShapes:shapes,customShapesVersion:(typeof CUSTOM_SHAPES_BACKUP_VERSION==="number"?CUSTOM_SHAPES_BACKUP_VERSION:1)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),sceneListFileName());
   toast("💾 페이지 목록 "+state.scenes.length+"장을 저장했습니다 (뉴스·예능·스크롤·변환 · 프리셋 "+shapes.length+"개 · backupVersion 1)");
@@ -5766,6 +5775,9 @@ function drawScrollScene(cv,now,opts){
   const f=scrollFieldsFromAny(rawF);
   // 장면(방송송출/PVW/PGM/썸네일)인 경우 시퀀스 상태를 따른다
   const sceneId=opts&&opts.sceneId;
+  /* v1.6.21: 목록 썸네일·PNG 내보내기처럼 시각(now)을 넘기지 않는 정지 미리보기에서는
+     대기(lead) 장면이어도 스크롤 문구를 보이게 그린다 — 종전엔 라벨 띠만 빈 채로 나왔다. */
+  const staticShot=!!(sceneId&&now==null);
   let seq=null;
   if(sceneId)seq=scrollSeqOf(sceneId);
   if(sceneId&&(!seq||seq.phase==="idle")){seq=Object.assign({phase:"lead",startedAt:Date.now(),repeats:Math.max(1,Math.min(5,+f.repeat||2))},{_local:true});}
@@ -5798,12 +5810,13 @@ function drawScrollScene(cv,now,opts){
   x.fillStyle="rgba(255,255,255,.22)";x.fillRect(labW-4,y,4,bandH);
   x.fillStyle="#ffffff";x.textAlign="center";x.textBaseline="middle";
   x.fillText(label,labW/2,y+bandH/2+2);
-  if(!(sceneId&&seq&&seq.phase==="lead")){
+  if(staticShot||!(sceneId&&seq&&seq.phase==="lead")){
     x.save();x.beginPath();x.rect(labW,y,W-labW,bandH);x.clip();
     try{x.letterSpacing=B.spacing+"px";}catch(e){}
     x.font=`${st.italic?"italic ":""}${B.weight} ${B.size}px ${FF}`;x.textAlign="left";x.textBaseline="middle";
     let tx;
-    if(f.dir==="right")tx=labW-B.tw+offset;
+    if(staticShot)tx=labW+28;                 // 정지 미리보기: 문구 첫머리가 라벨 오른쪽에서 시작
+    else if(f.dir==="right")tx=labW-B.tw+offset;
     else tx=W-offset;
     paintStyledText(x,B.text,tx,y+bandH/2+2,st,{size:B.size,fill:f.color||"#ffffff",single});
     try{x.letterSpacing="0px";}catch(e){}
@@ -8246,7 +8259,7 @@ function snapshotLogoItems(){return JSON.parse(JSON.stringify(state.logoItems||[
    · 내보내기: 현재 로고 세트(logoPresets)와 로고 목록(logoItems)을 JSON 파일로 내려받기
    · 불러오기: JSON 파일의 세트/슬롯을 안전하게 추가(이름 중복 시 자동 새 이름) + 첫 세트 적용
    ===================================================================== */
-const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.6.20";
+const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.6.21";
 function logoPresetExportPayload(){
   return {app:"PhotoShop",appName:"LiveCG Studio",kind:LOGO_PRESET_EXPORT_KIND,backupVersion:1,version:LOGO_PRESET_EXPORT_VERSION,
     exportedAt:new Date().toISOString(),
@@ -11960,7 +11973,7 @@ function workListFileName(kind){
 }
 function saveWorkListFile(kind){
   const list=workListOf(kind);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.20",
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.21",
     savedAt:new Date().toISOString(),scenes:deepCloneV168(list)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),workListFileName(kind));
   toast("💾 "+kindLabelV168(kind)+" 제작 목록 "+list.length+"장을 저장했습니다 — 방송송출 탭 [📂 목록 불러오기]로도 그대로 불러올 수 있습니다");
