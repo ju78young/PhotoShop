@@ -43,6 +43,9 @@ class LiveDataOverlayTest(unittest.TestCase):
         # 텍스트 파일 불러오기 + 세트 프리셋
         self.assertIn("ldTickerTxt", js)
         self.assertIn("ldSetSave", js)
+        # 로고 ON/OFF 큰 스위치: 기존 로고 표시 체크박스를 눌러 페이드 로직 재사용
+        self.assertIn("btnLayerLogo", js)
+        self.assertIn("logoMasterOn", js)
 
     def test_pure_functions_with_node(self):
         node = shutil.which("node")

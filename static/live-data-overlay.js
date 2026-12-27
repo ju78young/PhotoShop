@@ -270,7 +270,10 @@ function statusText(){
 function refreshPanel(){
   var b=el("btnLayerTicker");
   if(b){b.classList.toggle("on",!!cfg.tickerOn);b.setAttribute("aria-pressed",cfg.tickerOn?"true":"false");}
-  ["btnLayerClock","btnLayerWeather","btnLogoToolLive","btnLayerTicker"].forEach(function(id){
+  var lb=el("btnLayerLogo");
+  if(lb){var logoOn=true;try{logoOn=state.logoMaster!==false;}catch(e){}
+    lb.classList.toggle("on",logoOn);}
+  ["btnLayerLogo","btnLayerClock","btnLayerWeather","btnLogoToolLive","btnLayerTicker"].forEach(function(id){
     var btn=el(id);if(!btn)return;
     var chip=btn.querySelector(".ld-statechip");
     if(!chip){chip=document.createElement("span");chip.className="ld-statechip";btn.appendChild(chip);}
@@ -298,6 +301,20 @@ function buildPanel(){
      기존 스크롤 장면 데이터는 건드리지 않는다(탭 버튼만 숨김). */
   document.querySelectorAll('button[data-page="scroll"]').forEach(function(t){t.style.display="none";});
   var group=el("logoLayerToggles");
+  if(group&&!el("btnLayerLogo")){
+    var lbtn=document.createElement("button");
+    lbtn.className="tbtn layer";lbtn.id="btnLayerLogo";lbtn.type="button";
+    lbtn.title="로고 표시 ON/OFF — 로고송출 PVW/PGM·LOGO_OUT에서 페이드로 전환됩니다";
+    lbtn.innerHTML="🏷 로고";
+    lbtn.addEventListener("click",function(){
+      var chk=el("logoMasterOn");
+      if(chk){chk.checked=!chk.checked;chk.dispatchEvent(new Event("change",{bubbles:true}));}
+      refreshPanel();
+    });
+    var clockBtn=el("btnLayerClock");
+    if(clockBtn&&clockBtn.parentNode===group)group.insertBefore(lbtn,clockBtn);
+    else group.insertBefore(lbtn,group.firstChild);
+  }
   if(group&&!el("btnLayerTicker")){
     var btn=document.createElement("button");
     btn.className="tbtn layer";btn.id="btnLayerTicker";btn.type="button";
