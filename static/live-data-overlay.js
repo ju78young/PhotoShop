@@ -13,7 +13,7 @@ var DEFAULTS={tickerOn:false,tickerLabel:"UBC",tickerText:"",tickerSpeed:5,
   tickerBg:"#0a1a33",tickerAccent:"#0b4ea2",tickerColor:"#ffffff",tickerSize:52,
   logoMotion:"none",motionAmp:8,
   captionOn:false,captionText:"",captionPos:"bottom",captionSize:64,
-  captionColor:"#ffffff",captionBg:true};
+  captionColor:"#ffffff",captionBg:true,captionPresets:[],tickerPresets:[]};
 function load(){
   try{var s=JSON.parse(localStorage.getItem(KEY)||"{}");return Object.assign({},DEFAULTS,s||{});}
   catch(e){return Object.assign({},DEFAULTS);}
@@ -163,7 +163,23 @@ function statusText(){
 function refreshPanel(){
   var b=el("btnLayerTicker");
   if(b){b.classList.toggle("on",!!cfg.tickerOn);b.setAttribute("aria-pressed",cfg.tickerOn?"true":"false");}
+  ["btnLayerClock","btnLayerWeather","btnLogoToolLive","btnLayerTicker"].forEach(function(id){
+    var btn=el(id);if(!btn)return;
+    var chip=btn.querySelector(".ld-statechip");
+    if(!chip){chip=document.createElement("span");chip.className="ld-statechip";btn.appendChild(chip);}
+    var on=btn.classList.contains("on");
+    chip.textContent=on?"ON":"OFF";
+    btn.setAttribute("aria-pressed",on?"true":"false");
+  });
+  var cap=el("ldCaptionToggle");
+  if(cap){cap.textContent=cfg.captionOn?"기본 자막 ON":"기본 자막 OFF";
+    cap.classList.toggle("ld-on",!!cfg.captionOn);}
   var st=el("liveDataStatus");if(st)st.textContent=statusText();
+  var panel=el("liveDataPanel");
+  if(panel&&panel.dataset.open==="1"){
+    var logoPage=el("page-logo");
+    panel.style.display=(logoPage&&logoPage.classList.contains("on"))?"block":"none";
+  }
 }
 function redraw(){
   save();refreshPanel();
@@ -176,7 +192,7 @@ function buildPanel(){
     var btn=document.createElement("button");
     btn.className="tbtn layer";btn.id="btnLayerTicker";btn.type="button";
     btn.title="상시 스크롤 티커 레이어 ON/OFF — 장면과 무관하게 로고송출 PVW/PGM·LOGO_OUT 하단에 계속 나갑니다";
-    btn.innerHTML="📜 스크롤 <span class=\"airchip\">ON</span>";
+    btn.innerHTML="📜 스크롤";
     btn.addEventListener("click",function(){
       cfg.tickerOn=!cfg.tickerOn;
       if(cfg.tickerOn)tickerStart=Date.now();
@@ -188,30 +204,34 @@ function buildPanel(){
   if(el("liveDataPanel"))return;
   var panel=document.createElement("div");
   panel.id="liveDataPanel";
-  panel.style.cssText="position:fixed;right:14px;bottom:14px;z-index:60;width:min(430px,calc(100vw - 28px));"
-    +"background:rgba(10,22,40,.96);color:#eef4fb;border:1px solid rgba(125,190,255,.45);border-radius:14px;"
-    +"padding:14px 16px;box-shadow:0 14px 40px rgba(0,0,0,.45);font-size:15px;line-height:1.45;display:none";
+  panel.dataset.open="1";
+  panel.style.cssText="position:fixed;left:12px;right:12px;bottom:10px;z-index:60;width:auto;max-height:40vh;overflow:auto;"
+    +"background:rgba(10,22,40,.97);color:#eef4fb;border:1px solid rgba(125,190,255,.55);border-radius:14px;"
+    +"padding:12px 16px;box-shadow:0 14px 40px rgba(0,0,0,.45);font-size:16px;line-height:1.45;display:block";
   panel.innerHTML=
     "<div style='font-weight:900;font-size:17px;margin-bottom:4px'>📡 실시간 데이터 송출</div>"
     +"<div id='liveDataStatus' style='opacity:.85;margin-bottom:10px'></div>"
-    +"<label style='display:flex;align-items:center;gap:8px;font-weight:800;margin:8px 0 4px'>"
-    +"<input type='checkbox' id='ldCaptionOn' style='width:20px;height:20px'> 기본 자막 (2D)</label>"
-    +"<textarea id='ldCaptionText' rows='2' style='width:100%;box-sizing:border-box;font-size:17px;padding:8px;border-radius:8px' placeholder='자막 문구 (줄바꿈 가능)'></textarea>"
+    +"<div class='ld-cols'><div class='ld-col'>"
+    +"<button type='button' id='ldCaptionToggle' class='ld-bigbtn' style='margin:4px 0 8px'>기본 자막 OFF</button>"
+    +"<input type='checkbox' id='ldCaptionOn' style='display:none'>"
+    +"<textarea id='ldCaptionText' rows='3' style='width:100%;box-sizing:border-box;font-size:21px;font-weight:700;padding:12px;border-radius:10px;line-height:1.4' placeholder='자막 문구 (줄바꿈 가능)'></textarea>"
+    +"<div class='ld-presets'><button type='button' id='ldCaptionSave' class='ld-savebtn'>＋ 지금 문구 저장</button><span id='ldCaptionPresets'></span></div>"
     +"<div style='display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center'>"
     +"<label>위치 <select id='ldCaptionPos' style='font-size:15px;padding:6px;border-radius:8px'>"
     +"<option value='bottom'>하단</option><option value='center'>중앙</option><option value='top'>상단</option></select></label>"
     +"<label>크기 <input id='ldCaptionSize' type='range' min='36' max='110' step='2' style='vertical-align:middle'></label>"
     +"<label>글자색 <input id='ldCaptionColor' type='color' style='vertical-align:middle'></label>"
     +"<label><input type='checkbox' id='ldCaptionBg'> 배경 바</label>"
-    +"</div>"
-    +"<label style='display:block;font-weight:800;margin:12px 0 4px'>스크롤 문구</label>"
-    +"<textarea id='ldTickerText' rows='2' style='width:100%;box-sizing:border-box;font-size:16px;padding:8px;border-radius:8px' placeholder='예: 울산 날씨와 교통 정보를 전해드립니다'></textarea>"
+    +"</div></div><div class='ld-col'>"
+    +"<label style='display:block;font-weight:900;font-size:18px;margin:4px 0 8px'>📜 스크롤 문구</label>"
+    +"<textarea id='ldTickerText' rows='3' style='width:100%;box-sizing:border-box;font-size:21px;font-weight:700;padding:12px;border-radius:10px;line-height:1.4' placeholder='예: 울산 날씨와 교통 정보를 전해드립니다'></textarea>"
+    +"<div class='ld-presets'><button type='button' id='ldTickerSave' class='ld-savebtn'>＋ 지금 문구 저장</button><span id='ldTickerPresets'></span></div>"
     +"<div style='display:flex;gap:8px;margin-top:8px;flex-wrap:wrap'>"
     +"<label>라벨 <input id='ldTickerLabel' size='6' style='font-size:15px;padding:6px;border-radius:8px'></label>"
     +"<label>속도 <input id='ldTickerSpeed' type='range' min='1' max='12' step='1' style='vertical-align:middle'></label>"
     +"<label>크기 <input id='ldTickerSize' type='range' min='32' max='76' step='2' style='vertical-align:middle'></label>"
-    +"</div>"
-    +"<label style='display:block;font-weight:800;margin:12px 0 4px'>로고 움직임</label>"
+    +"</div></div><div class='ld-col'>"
+    +"<label style='display:block;font-weight:900;font-size:18px;margin:4px 0 8px'>로고 움직임</label>"
     +"<div style='display:flex;gap:8px;flex-wrap:wrap'>"
     +[["none","없음"],["float","둥실"],["sway","좌우"],["pulse","맥동"]].map(function(p){
         return "<button type='button' class='ldMotion' data-motion='"+p[0]+"' "
@@ -224,9 +244,25 @@ function buildPanel(){
     +"<button type='button' id='ldClockSync' style='font-size:15px;font-weight:800;padding:9px 14px;border-radius:9px;cursor:pointer'>🕒 시계 맞추기</button>"
     +"<button type='button' id='ldClose' style='font-size:15px;font-weight:800;padding:9px 14px;border-radius:9px;cursor:pointer;margin-left:auto'>닫기</button>"
     +"</div>"
+    +"</div></div>"
     +"<div style='opacity:.75;margin-top:10px'>날씨는 Open-Meteo에서 주기적으로 가져오고, 끊기면 마지막 정상 값을 유지합니다. 시계·날씨 ON/OFF는 위 F7·F8 버튼, 로고는 기존 목록·TAKE 그대로입니다.</div>";
   var style=document.createElement("style");
-  style.textContent="#liveDataPanel input,#liveDataPanel textarea,#liveDataPanel select{"
+  style.textContent=
+    "#logoLayerToggles .tbtn.layer{height:54px!important;min-width:158px!important;font-size:19px!important;font-weight:900!important;padding:0 16px!important;border-radius:11px!important;border:2px solid #3b4a5e!important;background:#141d29!important;color:#7e93ab!important;gap:8px!important}"
+    +"#logoLayerToggles .tbtn.layer kbd{font-size:14px!important;padding:3px 8px!important;border-radius:6px!important}"
+    +"#logoLayerToggles .tbtn.layer.on{background:linear-gradient(180deg,#f04444,#b91c1c)!important;border-color:#ffb4b4!important;color:#fff!important;box-shadow:0 0 18px rgba(255,60,60,.75),inset 0 1px 0 rgba(255,255,255,.35)!important}"
+    +"#logoLayerToggles .tbtn.layer .airchip{display:none!important}"
+    +"#logoLayerToggles .ld-statechip{font-size:14px;font-weight:900;letter-spacing:.06em;padding:3px 10px;border-radius:999px;background:#2a3646;color:#8fa3ba;border:1px solid #46566b}"
+    +"#logoLayerToggles .tbtn.layer.on .ld-statechip{background:#fff;color:#c62828;border-color:#fff}"
+    +"#btnLiveDataPanel{background:linear-gradient(180deg,#2f7cf6,#1d55c4)!important;border-color:#8dbcff!important;color:#fff!important}"
+    +"#liveDataPanel .ld-bigbtn{font-size:19px;font-weight:900;padding:12px 22px;border-radius:11px;border:2px solid #46566b;background:#141d29;color:#8fa3ba;cursor:pointer;min-height:54px}"
+    +"#liveDataPanel .ld-bigbtn.ld-on{background:linear-gradient(180deg,#f04444,#b91c1c);border-color:#ffb4b4;color:#fff;box-shadow:0 0 16px rgba(255,60,60,.7)}"
+    +"#liveDataPanel .ld-presets{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}"
+    +"#liveDataPanel .ld-savebtn,#liveDataPanel .ld-chip{font-size:16px;font-weight:800;padding:10px 14px;border-radius:999px;border:1px solid rgba(125,190,255,.55);background:#12263f;color:#dbeafe;cursor:pointer;min-height:44px}"
+    +"#liveDataPanel .ld-chip{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+    +"#liveDataPanel .ld-cols{display:grid;grid-template-columns:1fr 1fr 400px;gap:22px;align-items:start}"
+    +"@media (max-width:1200px){#liveDataPanel .ld-cols{grid-template-columns:1fr 1fr}}"
+    +"#liveDataPanel input,#liveDataPanel textarea,#liveDataPanel select{"
     +"background:#0f1f38;color:#eef4fb;border:1px solid rgba(125,190,255,.4)}"
     +"#liveDataPanel input[type=range]{accent-color:#2f7fd0;background:transparent;border:0}"
     +"#liveDataPanel input[type=color]{padding:2px;height:34px}";
@@ -264,6 +300,40 @@ function buildPanel(){
     });
   }
   markMotion();
+  el("ldCaptionToggle").addEventListener("click",function(){
+    cfg.captionOn=!cfg.captionOn;el("ldCaptionOn").checked=cfg.captionOn;redraw();});
+  function renderPresets(kind){
+    var box=el(kind==="caption"?"ldCaptionPresets":"ldTickerPresets");
+    var list=(kind==="caption"?cfg.captionPresets:cfg.tickerPresets)||[];
+    box.innerHTML="";
+    list.forEach(function(text,i){
+      var chip=document.createElement("button");
+      chip.type="button";chip.className="ld-chip";chip.textContent=text;chip.title="누르면 불러오기 · 우클릭 삭제";
+      chip.addEventListener("click",function(){
+        if(kind==="caption"){cfg.captionText=text;el("ldCaptionText").value=text;}
+        else{cfg.tickerText=text;el("ldTickerText").value=text;tickerStart=Date.now();}
+        redraw();
+      });
+      chip.addEventListener("contextmenu",function(ev){
+        ev.preventDefault();list.splice(i,1);save();renderPresets(kind);
+      });
+      box.appendChild(chip);
+    });
+  }
+  function savePreset(kind){
+    var text=(kind==="caption"?cfg.captionText:cfg.tickerText||"").trim();
+    if(!text){if(typeof toast==="function")toast("저장할 문구가 비어 있습니다");return;}
+    var list=kind==="caption"?cfg.captionPresets:cfg.tickerPresets;
+    if(!Array.isArray(list)){list=[];if(kind==="caption")cfg.captionPresets=list;else cfg.tickerPresets=list;}
+    if(list.indexOf(text)<0)list.unshift(text);
+    cfg.captionPresets=(cfg.captionPresets||[]).slice(0,12);
+    cfg.tickerPresets=(cfg.tickerPresets||[]).slice(0,12);
+    save();renderPresets(kind);
+    if(typeof toast==="function")toast("문구를 저장했습니다");
+  }
+  el("ldCaptionSave").addEventListener("click",function(){savePreset("caption");});
+  el("ldTickerSave").addEventListener("click",function(){savePreset("ticker");});
+  renderPresets("caption");renderPresets("ticker");
   el("ldWeatherRefresh").addEventListener("click",function(){
     if(typeof ensureWeatherLoaded==="function")ensureWeatherLoaded(true);
     setTimeout(refreshPanel,800);
@@ -272,18 +342,19 @@ function buildPanel(){
     if(typeof syncNaverClock==="function")syncNaverClock(true);
     setTimeout(refreshPanel,800);
   });
-  el("ldClose").addEventListener("click",function(){panel.style.display="none";});
+  el("ldClose").addEventListener("click",function(){panel.dataset.open="0";panel.style.display="none";});
   var open=document.createElement("button");
   open.id="btnLiveDataPanel";open.type="button";open.className="tbtn layer";
   open.title="실시간 데이터 송출 패널 — 스크롤 문구·로고 움직임·날씨/시계 상태";
-  open.textContent="📡 데이터";
+  open.textContent="📡 데이터 입력";
   open.addEventListener("click",function(){
-    panel.style.display=panel.style.display==="none"?"block":"none";
+    panel.dataset.open=panel.dataset.open==="1"?"0":"1";
+    panel.style.display=panel.dataset.open==="1"?"block":"none";
     refreshPanel();
   });
   if(group)group.appendChild(open);
   refreshPanel();
-  setInterval(refreshPanel,5000);
+  setInterval(refreshPanel,1000);
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",buildPanel);
 else buildPanel();
