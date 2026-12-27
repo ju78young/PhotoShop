@@ -27,6 +27,14 @@ class LiveDataOverlayTest(unittest.TestCase):
         self.assertIn("motionTransform", js)
         # 기존 운용 키를 새로 가로채지 않는다
         self.assertNotIn("addEventListener(\"keydown\"", js)
+        # 스크롤은 날씨 옆에 붙고, 버튼 순서는 시계-날씨-스크롤
+        self.assertIn("getOverlayRect(\"weather\"", js)
+        self.assertIn("insertBefore(btn,weatherBtn.nextSibling)", js)
+        # 인/아웃 애니메이션 선택지
+        for mode in ("fade", "slide", "side", "wipe", "bounce"):
+            self.assertIn(mode, js)
+        # 별도 스크롤 탭은 숨기되 장면 데이터는 건드리지 않는다
+        self.assertIn('button[data-page="scroll"]', js)
 
     def test_pure_functions_with_node(self):
         node = shutil.which("node")
@@ -42,6 +50,14 @@ class LiveDataOverlayTest(unittest.TestCase):
             "if(!(Math.abs(L.motionTransform('float',1000,8).dy)>0))process.exit(3);"
             "if(!L.overlayAnimated({tickerOn:true,tickerText:'x',logoMotion:'none'}))process.exit(4);"
             "if(L.overlayAnimated({tickerOn:false,tickerText:'',logoMotion:'none'}))process.exit(5);"
+            "if(L.tickerAnimState('fade',0).alpha!==0)process.exit(6);"
+            "if(L.tickerAnimState('fade',1).alpha!==1)process.exit(7);"
+            "if(!(L.tickerAnimState('slide',0).slide>0))process.exit(8);"
+            "if(!(L.tickerAnimState('side',0).side>0))process.exit(9);"
+            "if(L.tickerAnimState('wipe',0).wipe!==0)process.exit(10);"
+            "if(L.tickerAnimState('wipe',1).wipe!==1)process.exit(11);"
+            "if(L.tickerAnimState('bounce',1).slide!==0)process.exit(12);"
+            "if(L.tickerAnimState('none',0).alpha!==1)process.exit(13);"
             "console.log('ok');"
         )
         r = subprocess.run([node, "-e", code], cwd=ROOT, capture_output=True, text=True, timeout=30)

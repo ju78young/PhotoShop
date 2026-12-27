@@ -10,7 +10,7 @@
 "use strict";
 var KEY="photoshop-live-data-overlay";
 var DEFAULTS={tickerOn:false,tickerLabel:"UBC",tickerText:"",tickerSpeed:5,
-  tickerBg:"#0a1a33",tickerAccent:"#0b4ea2",tickerColor:"#ffffff",tickerSize:52,
+  tickerBg:"#0a1a33",tickerAccent:"#0b4ea2",tickerColor:"#ffffff",tickerSize:52,tickerAnim:"slide",tickerAnimMs:450,
   logoMotion:"none",motionAmp:8,
   captionOn:false,captionText:"",captionPos:"bottom",captionSize:64,
   captionColor:"#ffffff",captionBg:true,captionPresets:[],tickerPresets:[]};
@@ -36,43 +36,123 @@ function motionTransform(motion,now,amp){
   return {dx:0,dy:0,scale:1};
 }
 function overlayAnimated(c){return !!(c&&(c.tickerOn&&String(c.tickerText||"").trim()||c.logoMotion&&c.logoMotion!=="none"));}
+function tickerAnimState(mode,progress){
+  var p=Math.max(0,Math.min(1,+progress||0));
+  var e=1-Math.pow(1-p,3); /* easeOutCubic */
+  if(mode==="fade")return {alpha:e,slide:0,side:0,wipe:1};
+  if(mode==="slide")return {alpha:1,slide:1-e,side:0,wipe:1};
+  if(mode==="side")return {alpha:Math.min(1,e*1.4),slide:0,side:1-e,wipe:1};
+  if(mode==="wipe")return {alpha:1,slide:0,side:0,wipe:e};
+  if(mode==="bounce"){
+    var b=p<0.5?2*p*p:1-Math.pow(-2*p+2,2)/2; /* easeInOutQuad 기반 + 끝 튐 */
+    var over=Math.sin(Math.min(1,p)*Math.PI)*0.18*(1-p);
+    return {alpha:1,slide:Math.max(-0.18,1-b-over),side:0,wipe:1};
+  }
+  return {alpha:1,slide:0,side:0,wipe:1};
+}
 function captionY(pos,size,H){var h=+H||1080,sz=+size||64;
   if(pos==="top")return Math.round(sz*1.15);
   if(pos==="center")return Math.round(h/2);
   return Math.round(h-sz*2.15);}
 window.LiveDataOverlay={defaults:DEFAULTS,tickerSpeedPx:tickerSpeedPx,tickerOffset:tickerOffset,
-  motionTransform:motionTransform,overlayAnimated:overlayAnimated,captionY:captionY,
+  motionTransform:motionTransform,overlayAnimated:overlayAnimated,captionY:captionY,tickerAnimState:tickerAnimState,
   getConfig:function(){return Object.assign({},cfg);}};
 
 if(typeof document==="undefined")return;
 var tickerStart=Date.now();
+/* 스크롤 인/아웃 애니메이션 상태: animValue 0=숨김 1=완전 표시 */
+var tickerAnimValue=cfg.tickerOn?1:0,tickerAnimFrom=tickerAnimValue,
+    tickerAnimTarget=tickerAnimValue,tickerAnimStart=0;
+function tickerAnimProgress(now){
+  if(cfg.tickerAnim==="none"||!cfg.tickerAnim)return tickerAnimTarget;
+  var ms=Math.max(80,Math.min(2000,+cfg.tickerAnimMs||450));
+  var p=(now-tickerAnimStart)/ms;
+  if(p>=1)return tickerAnimTarget;
+  if(p<=0)return tickerAnimFrom;
+  return tickerAnimFrom+(tickerAnimTarget-tickerAnimFrom)*p;
+}
+function tickerAnimating(now){
+  return cfg.tickerAnim&&cfg.tickerAnim!=="none"
+    &&tickerAnimProgress(now==null?Date.now():now)!==tickerAnimTarget;
+}
+function setTickerOn(on){
+  var now=Date.now();
+  tickerAnimFrom=tickerAnimProgress(now);
+  tickerAnimTarget=on?1:0;tickerAnimStart=now;
+  cfg.tickerOn=!!on;
+  if(on)tickerStart=now;
+}
 
 /* ---- 상시 스크롤 티커 그리기 (1920x1080 기준, 하단 띠) ---- */
 function drawTickerLayer(x,now){
-  if(!cfg.tickerOn)return false;
   var text=String(cfg.tickerText||"").trim();
   if(!text)return false;
+  var prog=tickerAnimProgress(now);
+  if(prog<=0&&!cfg.tickerOn)return false;
+  var anim=tickerAnimState(cfg.tickerAnim,prog);
   var W=1920,H=1080,size=Math.max(28,Math.min(84,+cfg.tickerSize||52));
-  var bandH=Math.round(size*1.55),y=H-bandH;
+  /* 날씨가 켜져 있으면 날씨 박스 옆에 붙인다(같은 높이, 한 줄).
+     날씨가 오른쪽에 있으면 왼쪽으로, 시계가 같은 줄에 있으면 시계 앞까지만. */
+  var attached=null;
+  try{
+    if(typeof logoWeatherLayerOn==="function"&&logoWeatherLayerOn()
+       &&typeof getOverlayRect==="function"){
+      var wr=getOverlayRect("weather",W,H);
+      if(wr&&isFinite(wr.x)&&isFinite(wr.y)&&wr.w>0&&wr.h>0){
+        var x0,x1;
+        if(wr.x>W/2){x1=wr.x;x0=48;}
+        else{x0=wr.x+wr.w;x1=W-48;}
+        try{
+          if(typeof logoClockLayerOn==="function"&&logoClockLayerOn()){
+            var cr=getOverlayRect("clock",W,H);
+            if(cr&&Math.abs(cr.y-wr.y)<wr.h){
+              if(wr.x<=W/2&&cr.x>x0)x1=Math.min(x1,cr.x);
+              if(wr.x>W/2&&cr.x+cr.w<x1)x0=Math.max(x0,cr.x+cr.w);
+            }
+          }
+        }catch(e){}
+        if(x1-x0>=240)attached={x0:x0,x1:x1,y:wr.y,h:wr.h};
+      }
+    }
+  }catch(e){}
+  var bandH,y,stripX0,stripX1;
+  if(attached){
+    bandH=Math.round(attached.h);y=Math.round(attached.y);
+    stripX0=Math.round(attached.x0);stripX1=Math.round(attached.x1);
+    size=Math.min(size,Math.max(26,Math.round(bandH*0.52)));
+  }else{
+    bandH=Math.round(size*1.55);y=H-bandH;stripX0=0;stripX1=W;
+  }
+  var slideDy=0,sideDx=0;
+  if(cfg.tickerAnim==="side")sideDx=Math.round(280*anim.side);
+  if(cfg.tickerAnim==="slide"||cfg.tickerAnim==="bounce"){
+    /* 상단(날씨 옆)이면 위에서 내려오고, 하단이면 아래에서 올라온다 */
+    slideDy=(y<H/2?-1:1)*Math.round(bandH*anim.slide);
+  }
   var fam=(typeof fontFamily==="function")?fontFamily("Pretendard"):"sans-serif";
   x.save();
-  x.fillStyle=cfg.tickerBg||"#0a1a33";x.fillRect(0,y,W,bandH);
-  x.fillStyle="rgba(255,255,255,.18)";x.fillRect(0,y,W,4);
+  x.globalAlpha=Math.max(0,Math.min(1,anim.alpha));
+  var wipeW=(stripX1-stripX0)*Math.max(0,Math.min(1,anim.wipe==null?1:anim.wipe));
+  var wipeX=(attached&&stripX0>W/2)?stripX1-wipeW:stripX0;
+  x.beginPath();x.rect(wipeX,attached?y:0,wipeW,attached?bandH:H);x.clip();
+  x.translate(sideDx,slideDy);
+  x.fillStyle=cfg.tickerBg||"#0a1a33";x.fillRect(stripX0,y,stripX1-stripX0,bandH);
+  x.fillStyle="rgba(255,255,255,.18)";x.fillRect(stripX0,y,stripX1-stripX0,4);
   x.font="900 "+Math.round(size*0.82)+"px "+fam;
   var label=String(cfg.tickerLabel||"").trim();
   var labW=label?Math.ceil(x.measureText(label).width)+56:0;
   if(label){
-    x.fillStyle=cfg.tickerAccent||"#0b4ea2";x.fillRect(0,y,labW,bandH);
+    x.fillStyle=cfg.tickerAccent||"#0b4ea2";x.fillRect(stripX0,y,labW,bandH);
     x.fillStyle="#ffffff";x.textAlign="center";x.textBaseline="middle";
-    x.fillText(label,labW/2,y+bandH/2+2);
+    x.fillText(label,stripX0+labW/2,y+bandH/2+2);
   }
   x.font="800 "+size+"px "+fam;
   var tw=x.measureText(text).width,span=tw+320;
   var off=tickerOffset(now,tickerStart,span,cfg.tickerSpeed);
-  x.beginPath();x.rect(labW,y,W-labW,bandH);x.clip();
+  x.beginPath();x.rect(stripX0+labW,y,stripX1-stripX0-labW,bandH);x.clip();
   x.fillStyle=cfg.tickerColor||"#ffffff";x.textAlign="left";x.textBaseline="middle";
-  x.fillText(text,W-off,y+bandH/2+2);
-  x.fillText(text,W-off+span,y+bandH/2+2);
+  x.fillText(text,stripX1-off,y+bandH/2+2);
+  x.fillText(text,stripX1-off+span,y+bandH/2+2);
   x.restore();
   return true;
 }
@@ -127,14 +207,14 @@ if(typeof drawLogoItemAt==="function"){
 ["logoOutAnimated","logoPreviewAnimated"].forEach(function(name){
   if(typeof window[name]==="function"){
     var orig=window[name];
-    window[name]=function(){return orig()||overlayAnimated(cfg);};
+    window[name]=function(){return orig()||overlayAnimated(cfg)||tickerAnimating();};
   }
 });
 
 /* 티커/모션이 켜져 있으면 LOGO_OUT 프레임을 계속 보낸다.
    logoOutPush 자체가 전송 중·페이드·OFF 상태를 막으므로 여기서는 요청만 한다. */
 setInterval(function(){
-  if(!overlayAnimated(cfg))return;
+  if(!overlayAnimated(cfg)&&!tickerAnimating())return;
   try{
     if(typeof state!=="undefined"&&state.logoOut&&state.logoOut.onAir&&state.logoOut.running
        &&!state.logoOut.sending&&typeof logoOutPush==="function")logoOutPush(0);
@@ -187,19 +267,23 @@ function redraw(){
   try{if(typeof logoOutSync==="function")logoOutSync();}catch(e){}
 }
 function buildPanel(){
+  /* 별도 스크롤 탭 숨김: 스크롤은 로고송출 탭에서 날씨 옆 배치+버튼으로 운용.
+     기존 스크롤 장면 데이터는 건드리지 않는다(탭 버튼만 숨김). */
+  document.querySelectorAll('button[data-page="scroll"]').forEach(function(t){t.style.display="none";});
   var group=el("logoLayerToggles");
   if(group&&!el("btnLayerTicker")){
     var btn=document.createElement("button");
     btn.className="tbtn layer";btn.id="btnLayerTicker";btn.type="button";
-    btn.title="상시 스크롤 티커 레이어 ON/OFF — 장면과 무관하게 로고송출 PVW/PGM·LOGO_OUT 하단에 계속 나갑니다";
+    btn.title="상시 스크롤 티커 레이어 ON/OFF — 날씨 옆에 붙어 로고송출 PVW/PGM·LOGO_OUT에 계속 나갑니다";
     btn.innerHTML="📜 스크롤";
     btn.addEventListener("click",function(){
-      cfg.tickerOn=!cfg.tickerOn;
-      if(cfg.tickerOn)tickerStart=Date.now();
+      setTickerOn(!cfg.tickerOn);
       redraw();
       if(typeof toast==="function")toast(cfg.tickerOn?"스크롤 티커 ON AIR — 로고송출에 합성됩니다":"스크롤 티커 꺼짐");
     });
-    group.appendChild(btn);
+    var weatherBtn=el("btnLayerWeather");
+    if(weatherBtn&&weatherBtn.parentNode===group)group.insertBefore(btn,weatherBtn.nextSibling);
+    else group.appendChild(btn);
   }
   if(el("liveDataPanel"))return;
   var panel=document.createElement("div");
@@ -230,7 +314,14 @@ function buildPanel(){
     +"<label>라벨 <input id='ldTickerLabel' size='6' style='font-size:15px;padding:6px;border-radius:8px'></label>"
     +"<label>속도 <input id='ldTickerSpeed' type='range' min='1' max='12' step='1' style='vertical-align:middle'></label>"
     +"<label>크기 <input id='ldTickerSize' type='range' min='32' max='76' step='2' style='vertical-align:middle'></label>"
-    +"</div></div><div class='ld-col'>"
+    +"</div>"
+    +"<div style='margin-top:10px'><div style='font-weight:900;font-size:16px;margin-bottom:6px'>인/아웃 애니메이션 (누르면 미리보기 재생)</div>"
+    +"<div style='display:flex;gap:8px;flex-wrap:wrap'>"
+    +[["none","없음"],["fade","페이드"],["slide","아래에서 슬라이드"],["side","옆에서 슬라이드"],["wipe","펼쳐지기"],["bounce","바운스"]].map(function(p){
+        return "<button type='button' class='ldTickerAnimBtn' data-anim='"+p[0]+"' "
+          +"style='font-size:16px;font-weight:800;padding:10px 14px;border-radius:9px;border:1px solid rgba(255,255,255,.35);background:transparent;color:inherit;cursor:pointer;min-height:44px'>"
+          +p[1]+"</button>";}).join("")
+    +"</div></div></div><div class='ld-col'>"
     +"<label style='display:block;font-weight:900;font-size:18px;margin:4px 0 8px'>로고 움직임</label>"
     +"<div style='display:flex;gap:8px;flex-wrap:wrap'>"
     +[["none","없음"],["float","둥실"],["sway","좌우"],["pulse","맥동"]].map(function(p){
@@ -289,6 +380,22 @@ function buildPanel(){
   el("ldTickerLabel").addEventListener("input",function(){cfg.tickerLabel=this.value;redraw();});
   el("ldTickerSpeed").addEventListener("input",function(){cfg.tickerSpeed=+this.value;redraw();});
   el("ldTickerSize").addEventListener("input",function(){cfg.tickerSize=+this.value;redraw();});
+  function markTickerAnim(){
+    panel.querySelectorAll(".ldTickerAnimBtn").forEach(function(b){
+      var on=b.dataset.anim===(cfg.tickerAnim||"slide");
+      b.style.background=on?"#0b4ea2":"transparent";
+      b.style.borderColor=on?"#8dbcff":"rgba(255,255,255,.35)";
+    });
+  }
+  panel.querySelectorAll(".ldTickerAnimBtn").forEach(function(b){
+    b.addEventListener("click",function(){
+      cfg.tickerAnim=b.dataset.anim;markTickerAnim();
+      /* 미리보기 바로 확인: 인 애니메이션을 처음부터 재생 */
+      tickerAnimFrom=0;tickerAnimTarget=1;tickerAnimStart=Date.now();cfg.tickerOn=true;
+      redraw();
+    });
+  });
+  markTickerAnim();
   el("ldMotionAmp").addEventListener("input",function(){cfg.motionAmp=+this.value;redraw();});
   panel.querySelectorAll(".ldMotion").forEach(function(b){
     b.addEventListener("click",function(){cfg.logoMotion=b.dataset.motion;markMotion();redraw();});
