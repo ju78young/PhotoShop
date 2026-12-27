@@ -10,7 +10,7 @@
 "use strict";
 var KEY="photoshop-live-data-overlay";
 var DEFAULTS={tickerOn:false,tickerLabel:"UBC",tickerText:"",tickerSpeed:5,
-  tickerBg:"#0a1a33",tickerAccent:"#0b4ea2",tickerColor:"#ffffff",tickerSize:52,tickerAnim:"slide",tickerAnimMs:450,
+  tickerBg:"#0a1a33",tickerAccent:"#0b4ea2",tickerColor:"#ffffff",tickerSize:52,tickerAnim:"slide",tickerAnimMs:450,tickerRepeat:2,
   logoMotion:"none",motionAmp:8,
   captionOn:false,captionText:"",captionPos:"bottom",captionSize:64,
   captionColor:"#ffffff",captionBg:true,captionPresets:[],tickerPresets:[],
@@ -29,6 +29,17 @@ function tickerOffset(now,startAt,span,speed){
   var sp=Math.max(1,+span||1);
   var elapsed=Math.max(0,(+now||0)-(+startAt||0));
   return ((elapsed/1000*tickerSpeedPx(speed))%sp+sp)%sp;
+}
+/* 반복 횟수: 문구 한 바퀴(span 이동)를 1회로 센다. 0 이하 = 계속 반복 */
+function tickerPasses(now,startAt,span,speed){
+  var sp=Math.max(1,+span||1);
+  var elapsed=Math.max(0,(+now||0)-(+startAt||0));
+  return Math.floor(elapsed/1000*tickerSpeedPx(speed)/sp);
+}
+function tickerShouldAutoOut(now,startAt,span,speed,repeat){
+  var r=Math.floor(+repeat||0);
+  if(r<=0)return false;
+  return tickerPasses(now,startAt,span,speed)>=r;
 }
 function motionTransform(motion,now,amp){
   var a=Math.max(0,Math.min(40,+amp||0)),t=(+now||0)/1000;
@@ -78,13 +89,14 @@ function decodeTextBytes(buf){
   catch(e){return new TextDecoder("euc-kr").decode(bytes);} /* ANSI(한국어) */
 }
 var SET_KEYS=["tickerLabel","tickerText","tickerSpeed","tickerBg","tickerAccent","tickerColor",
-  "tickerSize","tickerAnim","tickerAnimMs","tickerFont","tickerWeight",
+  "tickerSize","tickerAnim","tickerAnimMs","tickerRepeat","tickerFont","tickerWeight",
   "captionText","captionPos","captionSize","captionColor","captionBg","captionFont","captionWeight",
   "logoMotion","motionAmp"];
 function snapshotSet(c){var o={};SET_KEYS.forEach(function(k){o[k]=c[k];});return o;}
 window.LiveDataOverlay={defaults:DEFAULTS,fontCss:fontCss,parseTickerText:parseTickerText,
   decodeTextBytes:decodeTextBytes,snapshotSet:snapshotSet,setKeys:SET_KEYS,tickerSpeedPx:tickerSpeedPx,tickerOffset:tickerOffset,
   motionTransform:motionTransform,overlayAnimated:overlayAnimated,captionY:captionY,tickerAnimState:tickerAnimState,
+  tickerPasses:tickerPasses,tickerShouldAutoOut:tickerShouldAutoOut,
   getConfig:function(){return Object.assign({},cfg);}};
 
 if(typeof document==="undefined")return;
@@ -176,6 +188,14 @@ function drawTickerLayer(x,now){
   }
   x.font=fontCss(cfg.tickerWeight,size,cfg.tickerFont);
   var tw=x.measureText(text).width,span=tw+320;
+  if(cfg.tickerOn&&tickerShouldAutoOut(now,tickerStart,span,cfg.tickerSpeed,cfg.tickerRepeat)){
+    /* 정한 횟수만큼 반복했으면 아웃 애니메이션과 함께 자동 OFF (버튼도 OFF로) */
+    setTimeout(function(){
+      if(!cfg.tickerOn)return;
+      setTickerOn(false);redraw();
+      if(typeof toast==="function")toast("스크롤 "+Math.floor(+cfg.tickerRepeat||0)+"회 반복 완료 — 자동 아웃");
+    },0);
+  }
   var off=tickerOffset(now,tickerStart,span,cfg.tickerSpeed);
   x.beginPath();x.rect(stripX0+labW,y,stripX1-stripX0-labW,bandH);x.clip();
   x.fillStyle=cfg.tickerColor||"#ffffff";x.textAlign="left";x.textBaseline="middle";
@@ -263,7 +283,7 @@ function statusText(){
     parts.push("날씨 "+(wOn?("ON"+(age!=null?" · "+age+"분 전 갱신":" · 데이터 없음")):"OFF"));
   }catch(e){}
   parts.push("기본자막 "+(cfg.captionOn?"ON":"OFF"));
-  parts.push("스크롤 "+(cfg.tickerOn?"ON":"OFF"));
+  parts.push("스크롤 "+(cfg.tickerOn?"ON":"OFF")+" ("+(Math.floor(+cfg.tickerRepeat||0)>0?Math.floor(+cfg.tickerRepeat)+"회 후 자동 아웃":"계속 반복")+")");
   parts.push("로고 움직임 "+({none:"없음",float:"둥실",sway:"좌우",pulse:"맥동"}[cfg.logoMotion]||"없음"));
   return parts.join(" · ");
 }
@@ -375,6 +395,10 @@ function buildPanel(){
     +"<label>라벨 <input id='ldTickerLabel' size='6' style='font-size:15px;padding:6px;border-radius:8px'></label>"
     +"<label>속도 <input id='ldTickerSpeed' type='range' min='1' max='12' step='1' style='vertical-align:middle'></label>"
     +"<label>크기 <input id='ldTickerSize' type='range' min='32' max='76' step='2' style='vertical-align:middle'></label>"
+    +"<label>반복 <select id='ldTickerRepeat' style='font-size:16px;padding:7px;border-radius:8px'>"
+    +"<option value='1'>1회 후 자동 아웃</option><option value='2'>2회 후 자동 아웃</option>"
+    +"<option value='3'>3회 후 자동 아웃</option><option value='5'>5회 후 자동 아웃</option>"
+    +"<option value='0'>계속 반복</option></select></label>"
     +"</div>"
     +"<div style='display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center'>"
     +"<label>폰트 <select id='ldTickerFont' style='font-size:16px;padding:7px;border-radius:8px;max-width:230px'></select></label>"
@@ -444,11 +468,13 @@ function buildPanel(){
   el("ldTickerLabel").value=cfg.tickerLabel||"";
   el("ldTickerSpeed").value=cfg.tickerSpeed;
   el("ldTickerSize").value=cfg.tickerSize;
+  el("ldTickerRepeat").value=String(Math.floor(+cfg.tickerRepeat||0));
   el("ldMotionAmp").value=cfg.motionAmp;
-  el("ldTickerText").addEventListener("input",function(){cfg.tickerText=this.value;redraw();});
+  el("ldTickerText").addEventListener("input",function(){cfg.tickerText=this.value;tickerStart=Date.now();redraw();});
   el("ldTickerLabel").addEventListener("input",function(){cfg.tickerLabel=this.value;redraw();});
   el("ldTickerSpeed").addEventListener("input",function(){cfg.tickerSpeed=+this.value;redraw();});
   el("ldTickerSize").addEventListener("input",function(){cfg.tickerSize=+this.value;redraw();});
+  el("ldTickerRepeat").addEventListener("change",function(){cfg.tickerRepeat=+this.value;tickerStart=Date.now();redraw();});
   function markTickerAnim(){
     panel.querySelectorAll(".ldTickerAnimBtn").forEach(function(b){
       var on=b.dataset.anim===(cfg.tickerAnim||"slide");
@@ -633,6 +659,7 @@ function buildPanel(){
     el("ldTickerLabel").value=cfg.tickerLabel||"";
     el("ldTickerSpeed").value=cfg.tickerSpeed;
     el("ldTickerSize").value=cfg.tickerSize;
+    el("ldTickerRepeat").value=String(Math.floor(+cfg.tickerRepeat||0));
     el("ldTickerWeight").value=String(cfg.tickerWeight||800);
     el("ldMotionAmp").value=cfg.motionAmp;
     refillLdFonts();markTickerAnim();markMotion();tickerStart=Date.now();

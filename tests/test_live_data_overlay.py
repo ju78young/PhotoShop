@@ -46,6 +46,10 @@ class LiveDataOverlayTest(unittest.TestCase):
         # 로고 ON/OFF 큰 스위치: 기존 로고 표시 체크박스를 눌러 페이드 로직 재사용
         self.assertIn("btnLayerLogo", js)
         self.assertIn("logoMasterOn", js)
+        # 반복 횟수 설정(기본 2회 후 자동 아웃, 계속 반복 옵션)
+        self.assertIn("ldTickerRepeat", js)
+        self.assertIn("tickerRepeat:2", js)
+        self.assertIn("계속 반복", js)
 
     def test_pure_functions_with_node(self):
         node = shutil.which("node")
@@ -81,6 +85,15 @@ class LiveDataOverlayTest(unittest.TestCase):
             "if(L.decodeTextBytes(utf8.buffer)!=='울산')process.exit(20);"
             "const snap=L.snapshotSet({tickerText:'x',tickerFont:'Jua',captionSize:64,other:1});"
             "if(snap.tickerFont!=='Jua'||snap.other!==undefined)process.exit(21);"
+            # 반복: 속도5=180px/s, span360 -> 한 바퀴 2초. 2회=4초 뒤 자동 아웃
+            "if(L.defaults.tickerRepeat!==2)process.exit(22);"
+            "if(L.tickerPasses(3999,0,360,5)!==1)process.exit(23);"
+            "if(L.tickerPasses(4000,0,360,5)!==2)process.exit(24);"
+            "if(L.tickerShouldAutoOut(3999,0,360,5,2))process.exit(25);"
+            "if(!L.tickerShouldAutoOut(4000,0,360,5,2))process.exit(26);"
+            "if(L.tickerShouldAutoOut(999999,0,360,5,0))process.exit(27);"  # 계속 반복
+            "if(!L.tickerShouldAutoOut(2000,0,360,5,1))process.exit(28);"
+            "if(L.snapshotSet({tickerRepeat:3}).tickerRepeat!==3)process.exit(29);"
             "console.log('ok');"
         )
         r = subprocess.run([node, "-e", code], cwd=ROOT, capture_output=True, text=True, timeout=30)
