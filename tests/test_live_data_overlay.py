@@ -35,6 +35,14 @@ class LiveDataOverlayTest(unittest.TestCase):
             self.assertIn(mode, js)
         # 별도 스크롤 탭은 숨기되 장면 데이터는 건드리지 않는다
         self.assertIn('button[data-page="scroll"]', js)
+        # 폰트 지정: 내장 목록 재사용 + 시스템 폰트 + 폰트 파일(기존 업로드 경로)
+        self.assertIn("ldCaptionFont", js)
+        self.assertIn("ldTickerFont", js)
+        self.assertIn("queryLocalFonts", js)
+        self.assertIn("addUserFontFiles", js)
+        # 텍스트 파일 불러오기 + 세트 프리셋
+        self.assertIn("ldTickerTxt", js)
+        self.assertIn("ldSetSave", js)
 
     def test_pure_functions_with_node(self):
         node = shutil.which("node")
@@ -58,6 +66,18 @@ class LiveDataOverlayTest(unittest.TestCase):
             "if(L.tickerAnimState('wipe',1).wipe!==1)process.exit(11);"
             "if(L.tickerAnimState('bounce',1).slide!==0)process.exit(12);"
             "if(L.tickerAnimState('none',0).alpha!==1)process.exit(13);"
+            "if(L.fontCss(800,52,'Pretendard').indexOf('800 52px')!==0)process.exit(14);"
+            "if(L.fontCss(999,52,'Pretendard').indexOf('800 ')!==0)process.exit(15);"
+            "if(L.defaults.captionFont!=='Pretendard'||L.defaults.tickerWeight!==800)process.exit(16);"
+            "const lines=L.parseTickerText('첫째\\r\\n\\n둘째\\n','lines');"
+            "if(lines.length!==2||lines[0]!=='첫째')process.exit(17);"
+            "if(L.parseTickerText('가\\n나','whole')[0]!=='가 나')process.exit(18);"
+            "const ansi=new Uint8Array([0xC7,0xD1,0xB1,0xB9]);"  # EUC-KR '한국'
+            "if(L.decodeTextBytes(ansi.buffer)!=='한국')process.exit(19);"
+            "const utf8=new TextEncoder().encode('울산');"
+            "if(L.decodeTextBytes(utf8.buffer)!=='울산')process.exit(20);"
+            "const snap=L.snapshotSet({tickerText:'x',tickerFont:'Jua',captionSize:64,other:1});"
+            "if(snap.tickerFont!=='Jua'||snap.other!==undefined)process.exit(21);"
             "console.log('ok');"
         )
         r = subprocess.run([node, "-e", code], cwd=ROOT, capture_output=True, text=True, timeout=30)

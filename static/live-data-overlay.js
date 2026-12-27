@@ -13,7 +13,9 @@ var DEFAULTS={tickerOn:false,tickerLabel:"UBC",tickerText:"",tickerSpeed:5,
   tickerBg:"#0a1a33",tickerAccent:"#0b4ea2",tickerColor:"#ffffff",tickerSize:52,tickerAnim:"slide",tickerAnimMs:450,
   logoMotion:"none",motionAmp:8,
   captionOn:false,captionText:"",captionPos:"bottom",captionSize:64,
-  captionColor:"#ffffff",captionBg:true,captionPresets:[],tickerPresets:[]};
+  captionColor:"#ffffff",captionBg:true,captionPresets:[],tickerPresets:[],
+  captionFont:"Pretendard",captionWeight:900,tickerFont:"Pretendard",tickerWeight:800,
+  systemFonts:[],setPresets:[]};
 function load(){
   try{var s=JSON.parse(localStorage.getItem(KEY)||"{}");return Object.assign({},DEFAULTS,s||{});}
   catch(e){return Object.assign({},DEFAULTS);}
@@ -54,7 +56,34 @@ function captionY(pos,size,H){var h=+H||1080,sz=+size||64;
   if(pos==="top")return Math.round(sz*1.15);
   if(pos==="center")return Math.round(h/2);
   return Math.round(h-sz*2.15);}
-window.LiveDataOverlay={defaults:DEFAULTS,tickerSpeedPx:tickerSpeedPx,tickerOffset:tickerOffset,
+function fontCss(weight,size,familyName){
+  var w=[400,500,600,700,800,900].indexOf(+weight)>=0?+weight:800;
+  var fam=(typeof fontFamily==="function")?fontFamily(familyName||"Pretendard")
+    :'"'+String(familyName||"Pretendard").replace(/"/g,"")+'","Pretendard","Malgun Gothic",sans-serif';
+  return w+" "+Math.round(+size||52)+"px "+fam;
+}
+function parseTickerText(text,mode){
+  var lines=String(text||"").replace(/^\uFEFF/,"").split(/\r\n|\r|\n/)
+    .map(function(v){return v.trim();}).filter(Boolean);
+  if(mode==="whole")return lines.length?[lines.join(" ")]:[];
+  return lines;
+}
+function decodeTextBytes(buf){
+  var bytes=new Uint8Array(buf||[]);
+  if(bytes.length>=2&&bytes[0]===0xFF&&bytes[1]===0xFE)
+    return new TextDecoder("utf-16le").decode(bytes);
+  if(bytes.length>=2&&bytes[0]===0xFE&&bytes[1]===0xFF)
+    return new TextDecoder("utf-16be").decode(bytes);
+  try{return new TextDecoder("utf-8",{fatal:true}).decode(bytes);}
+  catch(e){return new TextDecoder("euc-kr").decode(bytes);} /* ANSI(한국어) */
+}
+var SET_KEYS=["tickerLabel","tickerText","tickerSpeed","tickerBg","tickerAccent","tickerColor",
+  "tickerSize","tickerAnim","tickerAnimMs","tickerFont","tickerWeight",
+  "captionText","captionPos","captionSize","captionColor","captionBg","captionFont","captionWeight",
+  "logoMotion","motionAmp"];
+function snapshotSet(c){var o={};SET_KEYS.forEach(function(k){o[k]=c[k];});return o;}
+window.LiveDataOverlay={defaults:DEFAULTS,fontCss:fontCss,parseTickerText:parseTickerText,
+  decodeTextBytes:decodeTextBytes,snapshotSet:snapshotSet,setKeys:SET_KEYS,tickerSpeedPx:tickerSpeedPx,tickerOffset:tickerOffset,
   motionTransform:motionTransform,overlayAnimated:overlayAnimated,captionY:captionY,tickerAnimState:tickerAnimState,
   getConfig:function(){return Object.assign({},cfg);}};
 
@@ -129,7 +158,6 @@ function drawTickerLayer(x,now){
     /* 상단(날씨 옆)이면 위에서 내려오고, 하단이면 아래에서 올라온다 */
     slideDy=(y<H/2?-1:1)*Math.round(bandH*anim.slide);
   }
-  var fam=(typeof fontFamily==="function")?fontFamily("Pretendard"):"sans-serif";
   x.save();
   x.globalAlpha=Math.max(0,Math.min(1,anim.alpha));
   var wipeW=(stripX1-stripX0)*Math.max(0,Math.min(1,anim.wipe==null?1:anim.wipe));
@@ -138,7 +166,7 @@ function drawTickerLayer(x,now){
   x.translate(sideDx,slideDy);
   x.fillStyle=cfg.tickerBg||"#0a1a33";x.fillRect(stripX0,y,stripX1-stripX0,bandH);
   x.fillStyle="rgba(255,255,255,.18)";x.fillRect(stripX0,y,stripX1-stripX0,4);
-  x.font="900 "+Math.round(size*0.82)+"px "+fam;
+  x.font=fontCss(Math.min(900,(+cfg.tickerWeight||800)+100),Math.round(size*0.82),cfg.tickerFont);
   var label=String(cfg.tickerLabel||"").trim();
   var labW=label?Math.ceil(x.measureText(label).width)+56:0;
   if(label){
@@ -146,7 +174,7 @@ function drawTickerLayer(x,now){
     x.fillStyle="#ffffff";x.textAlign="center";x.textBaseline="middle";
     x.fillText(label,stripX0+labW/2,y+bandH/2+2);
   }
-  x.font="800 "+size+"px "+fam;
+  x.font=fontCss(cfg.tickerWeight,size,cfg.tickerFont);
   var tw=x.measureText(text).width,span=tw+320;
   var off=tickerOffset(now,tickerStart,span,cfg.tickerSpeed);
   x.beginPath();x.rect(stripX0+labW,y,stripX1-stripX0-labW,bandH);x.clip();
@@ -163,10 +191,9 @@ function drawCaptionLayer(x,now){
   var lines=String(cfg.captionText||"").split("\n").map(function(v){return v.trim();}).filter(Boolean);
   if(!lines.length)return false;
   var W=1920,H=1080,size=Math.max(28,Math.min(120,+cfg.captionSize||64));
-  var fam=(typeof fontFamily==="function")?fontFamily("Pretendard"):"sans-serif";
   var lh=Math.round(size*1.28),cy=captionY(cfg.captionPos,size,H);
   x.save();
-  x.font="900 "+size+"px "+fam;x.textAlign="center";x.textBaseline="middle";
+  x.font=fontCss(cfg.captionWeight,size,cfg.captionFont);x.textAlign="center";x.textBaseline="middle";
   var maxW=0;lines.forEach(function(ln){maxW=Math.max(maxW,x.measureText(ln).width);});
   if(cfg.captionBg){
     x.fillStyle="rgba(6,18,36,.78)";
@@ -289,16 +316,22 @@ function buildPanel(){
   var panel=document.createElement("div");
   panel.id="liveDataPanel";
   panel.dataset.open="1";
-  panel.style.cssText="position:fixed;left:12px;right:12px;bottom:10px;z-index:60;width:auto;max-height:40vh;overflow:auto;"
+  panel.style.cssText="position:fixed;left:12px;right:12px;bottom:10px;z-index:60;width:auto;max-height:50vh;overflow:auto;"
     +"background:rgba(10,22,40,.97);color:#eef4fb;border:1px solid rgba(125,190,255,.55);border-radius:14px;"
     +"padding:12px 16px;box-shadow:0 14px 40px rgba(0,0,0,.45);font-size:16px;line-height:1.45;display:block";
   panel.innerHTML=
     "<div style='font-weight:900;font-size:17px;margin-bottom:4px'>📡 실시간 데이터 송출</div>"
     +"<div id='liveDataStatus' style='opacity:.85;margin-bottom:10px'></div>"
+    +"<div style='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px'>"
+    +"<b style='font-size:17px'>💾 세트 저장/불러오기</b>"
+    +"<input id='ldSetName' size='18' placeholder='세트 이름 (예: 프라임뉴스)' style='font-size:16px;padding:9px;border-radius:9px'>"
+    +"<button type='button' id='ldSetSave' class='ld-savebtn'>지금 설정 저장</button>"
+    +"<span id='ldSetList' style='display:flex;gap:8px;flex-wrap:wrap'></span>"
+    +"<span style='opacity:.75'>칩 누르면 불러오기 · 우클릭 삭제 (문구+폰트+크기+애니메이션+속도 한 세트)</span></div>"
     +"<div class='ld-cols'><div class='ld-col'>"
     +"<button type='button' id='ldCaptionToggle' class='ld-bigbtn' style='margin:4px 0 8px'>기본 자막 OFF</button>"
     +"<input type='checkbox' id='ldCaptionOn' style='display:none'>"
-    +"<textarea id='ldCaptionText' rows='3' style='width:100%;box-sizing:border-box;font-size:21px;font-weight:700;padding:12px;border-radius:10px;line-height:1.4' placeholder='자막 문구 (줄바꿈 가능)'></textarea>"
+    +"<textarea id='ldCaptionText' rows='2' style='width:100%;box-sizing:border-box;font-size:21px;font-weight:700;padding:12px;border-radius:10px;line-height:1.4' placeholder='자막 문구 (줄바꿈 가능)'></textarea>"
     +"<div class='ld-presets'><button type='button' id='ldCaptionSave' class='ld-savebtn'>＋ 지금 문구 저장</button><span id='ldCaptionPresets'></span></div>"
     +"<div style='display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center'>"
     +"<label>위치 <select id='ldCaptionPos' style='font-size:15px;padding:6px;border-radius:8px'>"
@@ -306,14 +339,33 @@ function buildPanel(){
     +"<label>크기 <input id='ldCaptionSize' type='range' min='36' max='110' step='2' style='vertical-align:middle'></label>"
     +"<label>글자색 <input id='ldCaptionColor' type='color' style='vertical-align:middle'></label>"
     +"<label><input type='checkbox' id='ldCaptionBg'> 배경 바</label>"
+    +"</div>"
+    +"<div style='display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center'>"
+    +"<label>폰트 <select id='ldCaptionFont' style='font-size:16px;padding:7px;border-radius:8px;max-width:230px'></select></label>"
+    +"<label>굵기 <select id='ldCaptionWeight' style='font-size:16px;padding:7px;border-radius:8px'>"
+    +"<option value='400'>보통</option><option value='700'>굵게</option><option value='800'>아주 굵게</option><option value='900'>제일 굵게</option></select></label>"
+    +"<button type='button' class='ldFontFileBtn' data-target='caption' style='font-size:15px;font-weight:800;padding:8px 12px;border-radius:9px;cursor:pointer'>폰트 파일 불러오기</button>"
     +"</div></div><div class='ld-col'>"
     +"<label style='display:block;font-weight:900;font-size:18px;margin:4px 0 8px'>📜 스크롤 문구</label>"
-    +"<textarea id='ldTickerText' rows='3' style='width:100%;box-sizing:border-box;font-size:21px;font-weight:700;padding:12px;border-radius:10px;line-height:1.4' placeholder='예: 울산 날씨와 교통 정보를 전해드립니다'></textarea>"
-    +"<div class='ld-presets'><button type='button' id='ldTickerSave' class='ld-savebtn'>＋ 지금 문구 저장</button><span id='ldTickerPresets'></span></div>"
+    +"<textarea id='ldTickerText' rows='2' style='width:100%;box-sizing:border-box;font-size:21px;font-weight:700;padding:12px;border-radius:10px;line-height:1.4' placeholder='예: 울산 날씨와 교통 정보를 전해드립니다'></textarea>"
+    +"<div class='ld-presets'><button type='button' id='ldTickerSave' class='ld-savebtn'>＋ 지금 문구 저장</button>"
+    +"<button type='button' id='ldTickerTxtBtn' class='ld-savebtn'>📄 텍스트 파일 불러오기</button>"
+    +"<select id='ldTickerTxtMode' style='font-size:15px;padding:8px;border-radius:9px'>"
+    +"<option value='lines'>한 줄씩 문구 저장</option><option value='whole'>전체를 한 문구로</option></select>"
+    +"<input type='file' id='ldTickerTxt' accept='.txt,text/plain' style='display:none'>"
+    +"<span id='ldTickerPresets'></span></div>"
     +"<div style='display:flex;gap:8px;margin-top:8px;flex-wrap:wrap'>"
     +"<label>라벨 <input id='ldTickerLabel' size='6' style='font-size:15px;padding:6px;border-radius:8px'></label>"
     +"<label>속도 <input id='ldTickerSpeed' type='range' min='1' max='12' step='1' style='vertical-align:middle'></label>"
     +"<label>크기 <input id='ldTickerSize' type='range' min='32' max='76' step='2' style='vertical-align:middle'></label>"
+    +"</div>"
+    +"<div style='display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center'>"
+    +"<label>폰트 <select id='ldTickerFont' style='font-size:16px;padding:7px;border-radius:8px;max-width:230px'></select></label>"
+    +"<label>굵기 <select id='ldTickerWeight' style='font-size:16px;padding:7px;border-radius:8px'>"
+    +"<option value='400'>보통</option><option value='700'>굵게</option><option value='800'>아주 굵게</option><option value='900'>제일 굵게</option></select></label>"
+    +"<button type='button' class='ldFontFileBtn' data-target='ticker' style='font-size:15px;font-weight:800;padding:8px 12px;border-radius:9px;cursor:pointer'>폰트 파일 불러오기</button>"
+    +"<button type='button' id='ldSystemFonts' style='font-size:15px;font-weight:800;padding:8px 12px;border-radius:9px;cursor:pointer'>시스템 폰트 목록 불러오기</button>"
+    +"<input type='file' id='ldFontFile' accept='.ttf,.otf,.woff,.woff2' multiple style='display:none'>"
     +"</div>"
     +"<div style='margin-top:10px'><div style='font-weight:900;font-size:16px;margin-bottom:6px'>인/아웃 애니메이션 (누르면 미리보기 재생)</div>"
     +"<div style='display:flex;gap:8px;flex-wrap:wrap'>"
@@ -434,13 +486,174 @@ function buildPanel(){
     if(!Array.isArray(list)){list=[];if(kind==="caption")cfg.captionPresets=list;else cfg.tickerPresets=list;}
     if(list.indexOf(text)<0)list.unshift(text);
     cfg.captionPresets=(cfg.captionPresets||[]).slice(0,12);
-    cfg.tickerPresets=(cfg.tickerPresets||[]).slice(0,12);
+    cfg.tickerPresets=(cfg.tickerPresets||[]).slice(0,50);
     save();renderPresets(kind);
     if(typeof toast==="function")toast("문구를 저장했습니다");
   }
   el("ldCaptionSave").addEventListener("click",function(){savePreset("caption");});
   el("ldTickerSave").addEventListener("click",function(){savePreset("ticker");});
   renderPresets("caption");renderPresets("ticker");
+
+  /* ---- 폰트 지정 (내장 42종 + 내가 추가한 폰트 + 시스템 폰트) ---- */
+  var SYSTEM_PRESETS=["Malgun Gothic","맑은 고딕","Gulim","굴림","Dotum","돋움","Batang","바탕",
+    "Gungsuh","궁서","Arial","Helvetica","Times New Roman","Georgia","Verdana"];
+  function fillLdFontSelect(id,current){
+    var sel=el(id);if(!sel)return;
+    if(typeof fillFontSelect==="function")fillFontSelect(id,current||"Pretendard");
+    else sel.innerHTML="<option value='Pretendard'>Pretendard</option>";
+    var names=SYSTEM_PRESETS.concat(cfg.systemFonts||[]);
+    var seen={},uniq=[];
+    names.forEach(function(n){if(n&&!seen[n]){seen[n]=1;uniq.push(n);}});
+    var g=document.createElement("optgroup");g.label="시스템 폰트";
+    uniq.forEach(function(n){
+      var o=document.createElement("option");o.value=n;o.textContent=n;
+      o.style.fontFamily='"'+n+'","Pretendard",sans-serif';g.appendChild(o);
+    });
+    sel.appendChild(g);
+    sel.value=current||"Pretendard";
+    if(sel.value!==(current||"Pretendard")){
+      var o2=document.createElement("option");o2.value=current;o2.textContent=current;
+      sel.appendChild(o2);sel.value=current;
+    }
+    sel.style.fontFamily='"'+sel.value+'","Pretendard",sans-serif';
+  }
+  function refillLdFonts(){
+    fillLdFontSelect("ldCaptionFont",cfg.captionFont);
+    fillLdFontSelect("ldTickerFont",cfg.tickerFont);
+  }
+  refillLdFonts();
+  el("ldCaptionWeight").value=String(cfg.captionWeight||900);
+  el("ldTickerWeight").value=String(cfg.tickerWeight||800);
+  el("ldCaptionFont").addEventListener("change",function(){
+    cfg.captionFont=this.value;this.style.fontFamily='"'+this.value+'","Pretendard",sans-serif';redraw();});
+  el("ldTickerFont").addEventListener("change",function(){
+    cfg.tickerFont=this.value;this.style.fontFamily='"'+this.value+'","Pretendard",sans-serif';redraw();});
+  el("ldCaptionWeight").addEventListener("change",function(){cfg.captionWeight=+this.value;redraw();});
+  el("ldTickerWeight").addEventListener("change",function(){cfg.tickerWeight=+this.value;redraw();});
+  /* 내가 추가한 폰트가 늦게 로드되면 목록 갱신 */
+  var lastUserFontCount=-1;
+  setInterval(function(){
+    try{
+      var n=(typeof USER_FONTS!=="undefined"&&USER_FONTS)?USER_FONTS.length:0;
+      if(n!==lastUserFontCount){lastUserFontCount=n;refillLdFonts();}
+    }catch(e){}
+  },2000);
+  /* 시스템 폰트 목록 (Chrome queryLocalFonts, 권한 허용 시) */
+  el("ldSystemFonts").addEventListener("click",function(){
+    if(!window.queryLocalFonts){
+      if(typeof toast==="function")toast("이 브라우저는 시스템 폰트 목록을 지원하지 않습니다 — 기본 목록에서 고르세요");
+      return;
+    }
+    window.queryLocalFonts().then(function(fonts){
+      var seen={},names=[];
+      fonts.forEach(function(f){if(f.family&&!seen[f.family]){seen[f.family]=1;names.push(f.family);}});
+      names.sort();
+      cfg.systemFonts=names;save();refillLdFonts();
+      if(typeof toast==="function")toast("시스템 폰트 "+names.length+"종을 목록에 넣었습니다");
+    }).catch(function(){
+      if(typeof toast==="function")toast("시스템 폰트 권한이 거부됐습니다 — 기본 목록에서 고르세요");
+    });
+  });
+  /* 폰트 파일 불러오기: 기존 /api/fonts/add 경로 재사용 */
+  var fontFileTarget="ticker";
+  panel.querySelectorAll(".ldFontFileBtn").forEach(function(b){
+    b.addEventListener("click",function(){fontFileTarget=b.dataset.target;el("ldFontFile").click();});
+  });
+  el("ldFontFile").addEventListener("change",function(){
+    var files=Array.prototype.slice.call(this.files||[]);this.value="";
+    if(!files.length)return;
+    if(typeof window.addUserFontFiles!=="function"){
+      if(typeof toast==="function")toast("폰트 추가 기능을 찾을 수 없습니다");return;
+    }
+    window.__fontSelectTarget=fontFileTarget==="caption"?"ldCaptionFont":"ldTickerFont";
+    Promise.resolve(window.addUserFontFiles(files)).then(function(){
+      refillLdFonts();
+      try{
+        var list=(typeof USER_FONTS!=="undefined"&&USER_FONTS)||[];
+        if(list.length){
+          var fam=list[list.length-1].name;
+          if(fontFileTarget==="caption")cfg.captionFont=fam;else cfg.tickerFont=fam;
+          refillLdFonts();
+        }
+      }catch(e){}
+      redraw();
+    });
+  });
+  /* ---- 스크롤 문구 텍스트 파일 불러오기 (UTF-8/ANSI/UTF-16) ---- */
+  el("ldTickerTxtBtn").addEventListener("click",function(){el("ldTickerTxt").click();});
+  el("ldTickerTxt").addEventListener("change",function(){
+    var file=this.files&&this.files[0];this.value="";
+    if(!file)return;
+    var mode=el("ldTickerTxtMode").value;
+    file.arrayBuffer().then(function(buf){
+      var items=parseTickerText(decodeTextBytes(buf),mode);
+      if(!items.length){
+        if(typeof toast==="function")toast("파일에서 문구를 찾지 못했습니다");return;
+      }
+      if(!Array.isArray(cfg.tickerPresets))cfg.tickerPresets=[];
+      items.slice().reverse().forEach(function(t){
+        if(cfg.tickerPresets.indexOf(t)<0)cfg.tickerPresets.unshift(t);
+      });
+      cfg.tickerPresets=cfg.tickerPresets.slice(0,50);
+      cfg.tickerText=items[0];el("ldTickerText").value=items[0];tickerStart=Date.now();
+      renderPresets("ticker");redraw();
+      if(typeof toast==="function")toast(mode==="whole"
+        ?"텍스트 파일 전체를 한 문구로 불러왔습니다"
+        :"텍스트 파일에서 문구 "+items.length+"개를 저장했습니다");
+    }).catch(function(){
+      if(typeof toast==="function")toast("텍스트 파일을 읽지 못했습니다");
+    });
+  });
+  /* ---- 세트 프리셋: 문구+폰트+크기+애니메이션+속도 한 세트 ---- */
+  function applySetToPanel(){
+    el("ldCaptionText").value=cfg.captionText||"";
+    el("ldCaptionPos").value=cfg.captionPos||"bottom";
+    el("ldCaptionSize").value=cfg.captionSize;
+    el("ldCaptionColor").value=cfg.captionColor||"#ffffff";
+    el("ldCaptionBg").checked=cfg.captionBg!==false;
+    el("ldCaptionWeight").value=String(cfg.captionWeight||900);
+    el("ldTickerText").value=cfg.tickerText||"";
+    el("ldTickerLabel").value=cfg.tickerLabel||"";
+    el("ldTickerSpeed").value=cfg.tickerSpeed;
+    el("ldTickerSize").value=cfg.tickerSize;
+    el("ldTickerWeight").value=String(cfg.tickerWeight||800);
+    el("ldMotionAmp").value=cfg.motionAmp;
+    refillLdFonts();markTickerAnim();markMotion();tickerStart=Date.now();
+  }
+  function renderSets(){
+    var box=el("ldSetList");box.innerHTML="";
+    (cfg.setPresets||[]).forEach(function(set,i){
+      var chip=document.createElement("button");
+      chip.type="button";chip.className="ld-chip";chip.textContent="💾 "+set.name;
+      chip.title="누르면 불러오기 · 우클릭 삭제";
+      chip.addEventListener("click",function(){
+        SET_KEYS.forEach(function(k){if(set.data&&k in set.data)cfg[k]=set.data[k];});
+        applySetToPanel();redraw();
+        if(typeof toast==="function")toast("세트 '"+set.name+"' 불러왔습니다");
+      });
+      chip.addEventListener("contextmenu",function(ev){
+        ev.preventDefault();cfg.setPresets.splice(i,1);save();renderSets();
+      });
+      box.appendChild(chip);
+    });
+  }
+  el("ldSetSave").addEventListener("click",function(){
+    var name=el("ldSetName").value.trim();
+    if(!name){
+      var d=new Date();
+      name="세트 "+(d.getMonth()+1)+"/"+d.getDate()+" "
+        +String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+    }
+    if(!Array.isArray(cfg.setPresets))cfg.setPresets=[];
+    var found=null;
+    cfg.setPresets.forEach(function(set){if(set.name===name)found=set;});
+    if(found)found.data=snapshotSet(cfg);
+    else cfg.setPresets.unshift({name:name,data:snapshotSet(cfg)});
+    cfg.setPresets=cfg.setPresets.slice(0,20);
+    el("ldSetName").value="";save();renderSets();
+    if(typeof toast==="function")toast("세트 '"+name+"' 저장했습니다");
+  });
+  renderSets();
   el("ldWeatherRefresh").addEventListener("click",function(){
     if(typeof ensureWeatherLoaded==="function")ensureWeatherLoaded(true);
     setTimeout(refreshPanel,800);
