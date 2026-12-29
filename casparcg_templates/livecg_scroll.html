@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>LiveCG scroll (layer 20)</title>
+<!-- LiveCG Studio v1.8.1 — CasparCG HTML 템플릿 · 스크롤 티커(레이어 20)
+     update(rawData) 로 문구·라벨·배경/글자색·크기·속도(px/s)·반복 횟수·방향·대기(lead)/재생(playing)을 받아
+     템플릿 안에서 직접 흘린다. 반복 횟수를 채우면 문구를 숨긴다(브리지가 곧 레이어 20 STOP 을 보낸다). -->
+<style>
+  html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; background: transparent; overflow: hidden; }
+  #band { position: absolute; left: 0; top: 0; width: 1920px; height: 115px; display: none; overflow: hidden;
+          font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif; }
+  #label { position: absolute; left: 0; top: 0; height: 100%; width: 170px; background: #0b4ea2; color: #ffffff;
+           font-weight: 900; text-align: center; white-space: nowrap; overflow: hidden; }
+  #label span { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); }
+  #edge { position: absolute; top: 0; height: 100%; width: 4px; background: rgba(255,255,255,.22); }
+  #zone { position: absolute; top: 0; left: 170px; height: 100%; overflow: hidden; }
+  #ticker { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 900; display: none; }
+  #ruleTop { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: rgba(255,255,255,.18); }
+  #ruleBot { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(0,0,0,.25); }
+</style>
+</head>
+<body>
+<div id="band">
+  <div id="label"><span id="labelText">뉴스</span></div>
+  <div id="edge"></div>
+  <div id="zone"><div id="ticker"></div></div>
+  <div id="ruleTop"></div>
+  <div id="ruleBot"></div>
+</div>
+<script>
+(function () {
+  var W = 1920;
+  var D = {};
+  var band = document.getElementById('band');
+  var label = document.getElementById('label');
+  var labelText = document.getElementById('labelText');
+  var edge = document.getElementById('edge');
+  var zone = document.getElementById('zone');
+  var ticker = document.getElementById('ticker');
+  var raf = 0, S = {};
+
+  function parse(raw) {
+    if (raw == null) return {};
+    if (typeof raw === 'object') return raw;
+    var s = String(raw).trim();
+    if (!s) return {};
+    if (s.charAt(0) === '{' || s.charAt(0) === '[') {
+      try { return JSON.parse(s); } catch (e) {}
+    }
+    var out = {};
+    s.split('&').forEach(function (kv) {
+      var i = kv.indexOf('=');
+      if (i < 0) return;
+      var k = kv.slice(0, i), v = kv.slice(i + 1);
+      try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) {}
+      out[k] = v;
+    });
+    return out;
+  }
+  function num(v, d) { var n = parseFloat(v); return isFinite(n) ? n : d; }
+  function str(v, d) { return (v == null || v === '') ? d : String(v); }
+
+  function measure(text, font) {
+    var c = measure.c || (measure.c = document.createElement('canvas').getContext('2d'));
+    c.font = font;
+    return c.measureText(text).width;
+  }
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function apply() {
+    var size = clamp(num(D.size, 56), 24, 200);
+    var bandH = clamp(Math.round(size * 2.05), 92, 170);
+    var y = num(D.y, 1080 - bandH);
+    if (D.y == null) y = 1080 - bandH;
+    var bg = str(D.bg, '#0a1a33'), accent = str(D.accent, '#0b4ea2'), color = str(D.color, '#ffffff');
+    var labelStr = str(D.label, '뉴스');
+    var text = str(D.text, '');
+    var dir = (str(D.dir, 'left').toLowerCase() === 'right') ? 'right' : 'left';
+    var phase = str(D.phase, 'lead');
+    var reps = clamp(Math.round(num(D.repeats, 2)), 1, 5);
+    var speed = Math.max(20, num(D.speed_px, 190));
+    var labelFs = Math.max(10, Math.round(bandH * 0.46));
+
+    band.style.top = y + 'px';
+    band.style.height = bandH + 'px';
+    band.style.background = bg;
+    label.style.background = accent;
+    labelText.textContent = labelStr;
+    label.style.fontSize = labelFs + 'px';
+    var labW = Math.max(170, Math.round(measure(labelStr, '900 ' + labelFs + 'px "Malgun Gothic","Noto Sans KR",sans-serif') + 84));
+    labW = Math.min(labW, W - 40);
+    label.style.width = labW + 'px';
+    edge.style.left = (labW - 4) + 'px';
+    zone.style.left = labW + 'px';
+    zone.style.width = (W - labW) + 'px';
+    ticker.style.fontSize = size + 'px';
+    ticker.style.lineHeight = bandH + 'px';
+    ticker.style.color = color;
+    ticker.textContent = text;
+    var tw = 0;
+    try { tw = ticker.scrollWidth || measure(text, '900 ' + size + 'px "Malgun Gothic","Noto Sans KR",sans-serif'); } catch (e) { tw = 0; }
+    if (!tw) tw = Math.max(1, text.length * size);
+    var span = num(D.span, 0);
+    if (!(span > 0)) span = (W - labW) + tw + 200;
+
+    S = { phase: phase, dir: dir, reps: reps, speed: speed, span: span, tw: tw, labW: labW,
+          startedAt: num(D.started_at, 0) || Date.now(), size: size, bandH: bandH };
+    if (!S.startedAt) S.startedAt = Date.now();
+
+    if (raf) { try { cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
+    if (phase === 'out') { band.style.display = 'none'; ticker.style.display = 'none'; return; }
+    band.style.display = 'block';
+    if (phase === 'lead' || !text) {
+      ticker.style.display = 'none';
+      return;
+    }
+    ticker.style.display = 'block';
+    tick();
+  }
+
+  function tick() {
+    raf = 0;
+    if (S.phase !== 'playing') { ticker.style.display = 'none'; return; }
+    var now = Date.now();
+    var el = Math.max(0, now - S.startedAt);
+    var passMs = Math.max(150, S.span / S.speed * 1000);
+    var total = passMs * S.reps;
+    if (el >= total) { ticker.style.display = 'none'; return; }
+    var off = (el / 1000 * S.speed) % S.span;
+    var tx = (S.dir === 'right') ? (S.labW - S.tw + off) : (W - off);
+    ticker.style.left = Math.round(tx - S.labW) + 'px';
+    raf = requestAnimationFrame(tick);
+  }
+
+  window.update = function (rawData) { D = parse(rawData); apply(); };
+  window.play = function () { if (D.phase === 'out') return; band.style.display = 'block'; if (D.phase === 'playing') { if (raf) cancelAnimationFrame(raf); tick(); } };
+  window.stop = function () {
+    if (raf) { try { cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
+    band.style.display = 'none';
+    ticker.style.display = 'none';
+  };
+  window.next = function () {};
+  apply();
+})();
+</script>
+</body>
+</html>

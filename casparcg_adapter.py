@@ -1,4 +1,4 @@
-"""LiveCG Studio v1.8.0 — CasparCG 백그라운드 자동 연동 어댑터.
+"""LiveCG Studio v1.8.1 — CasparCG 실송출 어댑터 (백그라운드 자동 연동 + 레이어 10/20/30/40 송출).
 
 CasparCG 바이너리는 GPLv3 · 용량 문제로 앱에 번들하지 않는다(외부 경로 연결).
   * 기존 자체 DeckLink 엔진(native)이 기본값 — 기존 사용자 호환 100%.
@@ -14,8 +14,17 @@ CasparCG 바이너리는 GPLv3 · 용량 문제로 앱에 번들하지 않는다
         CG ADD/UPDATE/STOP · MIXER OPACITY (타임아웃 · 안전 재연결 · 명확한 에러)
 
 레이어 표준 매핑: 10=자막, 20=스크롤, 30=로고, 40=시계/날씨
+
+v1.8.1 실송출 경로:
+  * casparcg_templates/ 의 경량 HTML 템플릿 4종(livecg_subtitle · livecg_scroll · livecg_logo ·
+    livecg_clock_weather)을 config 의 template-path 폴더로 자동 복사(sync_templates)
+  * cg_engine 상태(output_snapshot)를 읽어 레이어별 차분을 만들고 AMCP
+    CG <ch>-<layer> ADD/UPDATE/STOP · CLEAR · MIXER OPACITY 명령을 실제로 보내는
+    CasparOutputBridge — 브라우저 캔버스 프레임(RGBA)은 PNG 로 바꿔
+    http://127.0.0.1:<port>/api/engine/caspar/asset/... URL 로 템플릿에 넘긴다
 """
 import datetime
+import io
 import json
 import os
 import re
@@ -30,6 +39,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from cg_engine import next_second_align_ms, next_second_delay_ms
+
+try:  # v1.8.1: 브라우저 캔버스 프레임(RGBA) → PNG 변환 (설치형 exe 에 pillow 포함)
+    from PIL import Image as _PILImage  # type: ignore
+except Exception:  # pragma: no cover
+    _PILImage = None
 
 # ---------------------------------------------------------------------------
 # 상수 — 방송 포맷 · 레이어 표준
@@ -69,6 +83,30 @@ AMCP_READ_TIMEOUT = 1.5
 STATUS_PROBE_TIMEOUT = 0.6
 STATUS_PROBE_CACHE_MS = 800
 
+# v1.8.1: 실송출 레이어 · 템플릿 · 자산
+LAYER_SUBTITLE = 10
+LAYER_SCROLL = 20
+LAYER_LOGO = 30
+LAYER_CLOCK_WEATHER = 40
+OUTPUT_LAYERS = (LAYER_SUBTITLE, LAYER_SCROLL, LAYER_LOGO, LAYER_CLOCK_WEATHER)
+TEMPLATE_DIRNAME = "casparcg_templates"
+TEMPLATE_NAMES = {
+    LAYER_SUBTITLE: "livecg_subtitle",
+    LAYER_SCROLL: "livecg_scroll",
+    LAYER_LOGO: "livecg_logo",
+    LAYER_CLOCK_WEATHER: "livecg_clock_weather",
+}
+ASSET_DIRNAME = "assets"
+ASSET_SUBTITLE = "subtitle.png"
+ASSET_LOGO = "logo.png"
+OUTPUT_CHANNEL = 1
+AMCP_MAX_COMMAND = 8192          # CG UPDATE 데이터(한글 스크롤 문구 포함)를 담을 수 있는 상한
+OUTPUT_PAYLOAD_LIMIT = 7000
+OUTPUT_FRAME_W = 1920
+OUTPUT_FRAME_H = 1080
+DEFAULT_ASSET_BASE = "http://127.0.0.1:8795"
+_SAFE_ASSET_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,64}\.png$")
+
 _DAILY_TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 _HOST_RE = re.compile(r"^[A-Za-z0-9._\-]{1,128}$")
 _PORT_NAME_RE = re.compile(r"^\d{1,3}$")
@@ -87,6 +125,150 @@ def layer_for(name):
     if low in LAYERS:
         return LAYERS[low]
     raise KeyError("알 수 없는 레이어 이름: %r (사용 가능: %s)" % (name, ", ".join(LAYERS)))
+
+
+# ---------------------------------------------------------------------------
+# v1.8.1: HTML 템플릿 경로 · 자동 복사 · PNG 자산 · 템플릿 데이터 인코딩
+# ---------------------------------------------------------------------------
+def templates_source_dir(src_dir=None) -> Path:
+    """앱에 포함된 casparcg_templates 폴더(설치형은 _MEIPASS, 소스 실행은 이 파일 옆)."""
+    if src_dir:
+        return Path(src_dir)
+    env = str(os.environ.get("PHOTOSHOP_CASPAR_TEMPLATES") or "").strip()
+    if env:
+        return Path(env)
+    cands = []
+    base = getattr(sys, "_MEIPASS", None)
+    if base:
+        cands.append(Path(base) / TEMPLATE_DIRNAME)
+        cands.append(Path(sys.executable).resolve().parent / TEMPLATE_DIRNAME)
+    here = Path(__file__).resolve().parent
+    cands.append(here / TEMPLATE_DIRNAME)
+    for c in cands:
+        try:
+            if c.is_dir():
+                return c
+        except OSError:
+            continue
+    return cands[0] if cands else here / TEMPLATE_DIRNAME
+
+
+def sync_templates(cfg=None, base_dir=None, src_dir=None) -> dict:
+    """casparcg_templates/*.html 을 config 폴더의 template-path 폴더로 복사한다.
+
+    CasparCG HTML producer 는 template-path 폴더에서 <name>.html 을 찾기 때문에,
+    casparcg.config XML 을 쓸 때마다 템플릿을 함께 배포한다.
+    """
+    c = normalize_config(cfg)
+    src = templates_source_dir(src_dir)
+    rel = str(c.get("template_path") or "templates/").strip() or "templates/"
+    base = Path(base_dir) if base_dir else default_data_root_dir() / CASPAR_DIRNAME
+    dest = Path(rel) if os.path.isabs(rel) else (base / rel)
+    out = {"ok": False, "source": str(src), "target": str(dest), "copied": [], "missing": [], "count": 0}
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        out["error"] = "템플릿 폴더를 만들지 못했습니다: %s" % exc
+        return out
+    expected = [TEMPLATE_NAMES[n] + ".html" for n in OUTPUT_LAYERS]
+    for name in expected:
+        sp = src / name
+        try:
+            if not sp.is_file():
+                out["missing"].append(name)
+                continue
+            data = sp.read_bytes()
+            dp = dest / name
+            old = dp.read_bytes() if dp.is_file() else None
+            if old != data:
+                tmp = dest / (name + ".tmp")
+                tmp.write_bytes(data)
+                os.replace(tmp, dp)
+                out["copied"].append(name)
+        except OSError as exc:
+            out.setdefault("errors", []).append("%s: %s" % (name, exc))
+    out["count"] = len(expected) - len(out["missing"])
+    out["ok"] = out["count"] == len(expected) and not out.get("errors")
+    return out
+
+
+def pillow_available() -> bool:
+    return _PILImage is not None
+
+
+def encode_rgba_png(frame, width=OUTPUT_FRAME_W, height=OUTPUT_FRAME_H, compress_level=1):
+    """RGBA 1920×1080 원본 프레임 → PNG 바이트. Pillow 가 없거나 모양이 다르면 None."""
+    if _PILImage is None:
+        return None
+    try:
+        raw = bytes(frame)
+        if len(raw) != int(width) * int(height) * 4:
+            return None
+        img = _PILImage.frombuffer("RGBA", (int(width), int(height)), raw, "raw", "RGBA", 0, 1)
+        bio = io.BytesIO()
+        img.save(bio, "PNG", compress_level=int(compress_level))
+        return bio.getvalue()
+    except Exception:
+        return None
+
+
+def crop_rgba_png(frame, box, width=OUTPUT_FRAME_W, height=OUTPUT_FRAME_H, compress_level=1):
+    """RGBA 프레임의 box=(x0,y0,x1,y1) 영역만 잘라 PNG 바이트로 만든다(로고 레이어 30)."""
+    if _PILImage is None:
+        return None
+    try:
+        raw = bytes(frame)
+        if len(raw) != int(width) * int(height) * 4:
+            return None
+        x0, y0, x1, y1 = [int(v) for v in box]
+        x0 = max(0, min(int(width), x0)); x1 = max(0, min(int(width), x1))
+        y0 = max(0, min(int(height), y0)); y1 = max(0, min(int(height), y1))
+        if x1 - x0 < 1 or y1 - y0 < 1:
+            return None
+        img = _PILImage.frombuffer("RGBA", (int(width), int(height)), raw, "raw", "RGBA", 0, 1)
+        crop = img.crop((x0, y0, x1, y1))
+        bio = io.BytesIO()
+        crop.save(bio, "PNG", compress_level=int(compress_level))
+        return bio.getvalue()
+    except Exception:
+        return None
+
+
+def _esc_template_value(v) -> str:
+    """템플릿 데이터(k=v&...) 한 값을 AMCP 큰따옴표 안에서도 안전하게 꺼낸다.
+
+    percent-encoding — 줄바꿈·따옴표·&·=·% 등 구분자만 %XX 로 바꿔 UTF-8 한글은 그대로 둔다
+    (한글을 전부 %XX 로 바꾸면 명령이 3배로 길어져 AMCP 한 줄 상한을 넘는다).
+    """
+    s = "" if v is None else str(v)
+    out = []
+    for ch in s:
+        o = ord(ch)
+        if ch == " " or ch in '%&+"\'#<>\\' or o < 32 or o == 127:
+            for b in ch.encode("utf-8", "replace"):
+                out.append("%%%02X" % b)
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def encode_template_data(params) -> str:
+    """dict → CasparCG HTML 템플릿 update() 가 받는 URL-encoded 문자열(k=v&k=v)."""
+    parts = []
+    for k, v in (params or {}).items():
+        if v is None:
+            continue
+        parts.append("%s=%s" % (k, _esc_template_value(v)))
+    return "&".join(parts)
+
+
+def quote_amcp_data(text, limit=OUTPUT_PAYLOAD_LIMIT) -> str:
+    """CG UPDATE 의 데이터 문자열을 AMCP 큰따옴표로 감싼다(따옴표·백스래시·줄바꿈 정리, 길이 상한)."""
+    s = str(text or "").replace("\r", " ").replace("\n", " ")
+    s = s.replace("\\", "\\\\").replace('"', '\\"')
+    if len(s) > limit:
+        s = s[:limit]
+    return '"' + s + '"'
 
 
 # ---------------------------------------------------------------------------
@@ -625,8 +807,8 @@ class AmcpClient:
         if not command:
             return {"ok": False, "code": None, "status": "", "version": "", "raw": "",
                     "lines": [], "command": "", "error": "빈 AMCP 명령입니다"}
-        if len(command) > 2048:
-            command = command[:2048]
+        if len(command) > AMCP_MAX_COMMAND:
+            command = command[:AMCP_MAX_COMMAND]
         payload = (command + "\r\n").encode("utf-8")
         last_exc = None
         for attempt in (0, 1):
@@ -682,6 +864,13 @@ class AmcpClient:
             cmd += " " + _amcp_quote(cg_name)
         return self.send(cmd)
 
+    def cg_update_data(self, channel, layer, data, cg_layer=1):
+        """v1.8.1: CG <ch>-<layer> UPDATE <cg_layer> "<template data>" — 템플릿 update() 로 넘기는 데이터."""
+        layer = layer_for(layer) if not isinstance(layer, int) else layer
+        cmd = "CG %s UPDATE %d %s" % (self._addr(channel, layer), max(1, int(cg_layer)),
+                                      quote_amcp_data(data))
+        return self.send(cmd)
+
     def cg_stop(self, channel, layer):
         layer = layer_for(layer) if not isinstance(layer, int) else layer
         return self.send("CG %s STOP" % self._addr(channel, layer))
@@ -702,6 +891,571 @@ class AmcpClient:
 # ---------------------------------------------------------------------------
 # CasparCG 어댑터 — 설정 · 프로세스 라이프사이클 · 상태
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# v1.8.1: CasparCG 실송출 브리지 — cg_engine 상태 → AMCP 레이어 10/20/30/40
+# ---------------------------------------------------------------------------
+def _clampi(v, lo, hi, d):
+    try:
+        n = int(round(float(v)))
+    except (TypeError, ValueError):
+        return d
+    if n != n:
+        return d
+    return max(lo, min(hi, n))
+
+
+def _crossfade_ms(logo_dict):
+    """로고 크로스페이드(초) → ms. 0 은 진짜 0(하드컷)이라 기본값 0.45 로 되돌리지 않는다."""
+    v = (logo_dict or {}).get("crossfade_sec", None)
+    if v is None or v == "":
+        v = 0.45
+    try:
+        return int(round(float(v) * 1000))
+    except (TypeError, ValueError):
+        return 450
+
+
+class CasparOutputBridge:
+    """엔진 상태(cg_engine.output_snapshot)를 레이어별 AMCP 명령으로 바꾸는 차분 브리지.
+
+    레이어 10 자막   : 브라우저 캔버스 프레임(PNG URL)을 풀프레임 이미지로 송출 — TAKE/비우기
+    레이어 20 스크롤 : 템플릿이 직접 흘림 — 문구·라벨·색·크기·속도·반복·방향·대기/재생
+    레이어 30 로고   : 로고 프레임에서 로고 영역만 잘라낸 PNG 를 위치·크기·페이드로 송출
+    레이어 40 시계·날씨: clock_sync 오프셋·위치·디자인·날씨 항목을 템플릿이 그린다
+
+    백그라운드 스레드 하나가 주기적으로 push_once() 를 부르고, 상태 변화는 notify() 로 즉시 깨운다.
+    같은 레이어에 같은 내용이면 아무 명령도 다시 보내지 않는다(서명 비교).
+    """
+
+    def __init__(self, adapter):
+        self.a = adapter
+        self._lock = threading.RLock()
+        self._wake = threading.Event()
+        self._stop = threading.Event()
+        self._thread = None
+        self._interval = 0.25
+        self._active = {n: False for n in OUTPUT_LAYERS}
+        self._sent_sig = {n: "" for n in OUTPUT_LAYERS}
+        self._layer_info = {n: {"updated_at": 0, "keys": ""} for n in OUTPUT_LAYERS}
+        self._cmd_log = []
+        self._cmd_count = 0
+        self._err_count = 0
+        self._last_command = ""
+        self._last_command_at = 0
+        self._last_error = ""
+        self._last_error_at = 0
+        self._subtitle = {"seq": 0, "at": 0, "bytes": 0}
+        self._logo = {"frame_seq": 0, "crop_seq": 0, "at": 0, "bytes": 0}
+        self._logo_frame = None
+        self._crop_key = None
+        self._logo_off_seq = 0
+        self._client_obj = None
+        self.on = {"broadcast": False, "logo": False}
+        self.counts = {"broadcast": 0, "logo": 0}
+        self._was_enabled = False
+        self._last_snap = None
+        # v1.8.1: 비우기 직후 아직 날라오는 이전 sync 가 방금 내린 레이어를 되살리지 않게 하는 유예 기록
+        self._clear_cg = None
+        self._clear_scroll = None
+        self._clear_logo = None
+        self._clear_grace_ms = 3000
+
+    def note_clear(self, scope="cg"):
+        """v1.8.1: /api/cg/clear · /api/logo-out/clear 직전 상태를 기억해, 그 상태를 담은 낡은 sync 를 잠시 무시한다."""
+        with self._lock:
+            snap = self._last_snap if isinstance(self._last_snap, dict) else {}
+            cg = snap.get("cg") or {}
+            scl = snap.get("scroll") or {}
+            if scope in ("cg", "all"):
+                self._clear_cg = {"at": self.a._clock(),
+                                  "pgm": cg.get("pgm_scene_id"),
+                                  "sub_seq": int(self._subtitle.get("seq") or 0)}
+                self._clear_scroll = {"at": self.a._clock(),
+                                      "key": (scl.get("scene_id"), scl.get("phase"), scl.get("started_at"))}
+            if scope in ("logo", "all"):
+                self._clear_logo = {"at": self.a._clock(),
+                                    "frame_seq": int(self._logo.get("frame_seq") or 0)}
+
+    # ----- 스레드 -----
+    def notify(self):
+        self._wake.set()
+
+    def start(self, interval=None):
+        with self._lock:
+            if interval is not None:
+                self._interval = max(0.05, float(interval))
+            if self._thread is not None and self._thread.is_alive():
+                return self._thread
+            self._stop.clear()
+            t = threading.Thread(target=self._run, name="caspar-output-bridge", daemon=True)
+            self._thread = t
+        t.start()
+        return t
+
+    def stop(self, timeout=1.0):
+        self._stop.set()
+        self._wake.set()
+        t = self._thread
+        if t is not None and t.is_alive() and t is not threading.current_thread():
+            try:
+                t.join(timeout=timeout)
+            except Exception:
+                pass
+        with self._lock:
+            if self._thread is t:
+                self._thread = None
+
+    def is_alive(self):
+        t = self._thread
+        return bool(t is not None and t.is_alive())
+
+    def _run(self):
+        while not self._stop.is_set():
+            try:
+                self._wake.wait(self._interval)
+            except Exception:
+                time.sleep(self._interval)
+            self._wake.clear()
+            if self._stop.is_set():
+                break
+            try:
+                self.push_once()
+            except Exception as exc:  # pragma: no cover - 방어
+                self._err("CasparCG 출력 브리지 오류: %s" % exc)
+
+    # ----- 로그 -----
+    def _err(self, msg):
+        self._last_error = str(msg or "")[:300]
+        self._last_error_at = self.a._clock()
+
+    def _send(self, cmd, force=False):
+        """AMCP 명령 1개를 보내고 결과를 기록한다. 연결이 끊겨 ok 가 아니면 force 가 아닌 한 1회만 시도한다."""
+        entry = {"at": self.a._clock(), "cmd": str(cmd)[:240], "ok": False, "error": ""}
+        try:
+            client = self._client()
+            res = client.send(cmd)
+            if not isinstance(res, dict):
+                res = {"ok": False, "error": "AMCP 응답 형식이 올바르지 않습니다"}
+        except Exception as exc:
+            res = {"ok": False, "error": "AMCP 명령 실패: %s" % exc}
+        entry["ok"] = bool(res.get("ok"))
+        if not entry["ok"]:
+            entry["error"] = str(res.get("error") or res.get("status") or "AMCP 오류")[:200]
+            self._err(entry["error"])
+            self._err_count += 1
+        self._cmd_count += 1
+        self._last_command = entry["cmd"]
+        self._last_command_at = entry["at"]
+        self._cmd_log.append(entry)
+        if len(self._cmd_log) > 40:
+            self._cmd_log = self._cmd_log[-40:]
+        return res
+
+    def _client(self):
+        cfg = self.a.get_config()
+        host, port = cfg["amcp_host"], cfg["amcp_port"]
+        cl = self._client_obj
+        if cl is None or getattr(cl, "host", None) != host or getattr(cl, "port", None) != port:
+            try:
+                if cl is not None:
+                    cl.close()
+            except Exception:
+                pass
+            cl = self.a.amcp()
+            self._client_obj = cl
+        return cl
+
+    # ----- 프레임 수신 -----
+    def note_subtitle(self, png_bytes):
+        with self._lock:
+            self._subtitle["seq"] = int(self._subtitle.get("seq") or 0) + 1
+            self._subtitle["at"] = self.a._clock()
+            self._subtitle["bytes"] = len(png_bytes or b"")
+            self.counts["broadcast"] = int(self.counts.get("broadcast") or 0) + 1
+
+    def note_logo_frame(self, frame):
+        with self._lock:
+            self._logo_frame = frame
+            self._logo["frame_seq"] = int(self._logo.get("frame_seq") or 0) + 1
+            self._logo["at"] = self.a._clock()
+            self.counts["logo"] = int(self.counts.get("logo") or 0) + 1
+
+    # ----- 스펙 생성 -----
+    def _asset_url(self, name):
+        return self.a.asset_url(name)
+
+    @staticmethod
+    def _logo_item(lg):
+        items = lg.get("items") or []
+        pid = lg.get("pgm_id")
+        if pid:
+            for it in items:
+                if isinstance(it, dict) and it.get("id") == pid and not it.get("blank"):
+                    return it
+        for it in items:
+            if isinstance(it, dict) and it.get("on") and not it.get("blank"):
+                return it
+        return None
+
+    def _ensure_logo_crop(self, item):
+        fr = self._logo_frame
+        if not fr or len(fr) != OUTPUT_FRAME_W * OUTPUT_FRAME_H * 4:
+            return None
+        x = _clampi(item.get("x"), 0, OUTPUT_FRAME_W - 4, 0)
+        y = _clampi(item.get("y"), 0, OUTPUT_FRAME_H - 4, 0)
+        w = _clampi(item.get("w"), 4, OUTPUT_FRAME_W - x, 4)
+        h = _clampi(item.get("h"), 4, OUTPUT_FRAME_H - y, 4)
+        box = (x, y, x + w, y + h)
+        key = (self._logo.get("frame_seq"), box)
+        if key == self._crop_key and self._logo.get("crop_seq"):
+            return (int(self._logo["crop_seq"]), x, y, w, h)
+        png = crop_rgba_png(fr, box)
+        if not png:
+            return None
+        try:
+            self.a.write_asset(ASSET_LOGO, png)
+        except Exception as exc:
+            self._err("로고 자산 쓰기 실패: %s" % exc)
+            return None
+        self._crop_key = key
+        self._logo["crop_seq"] = int(self._logo.get("crop_seq") or 0) + 1
+        self._logo["at"] = self.a._clock()
+        self._logo["bytes"] = len(png)
+        return (int(self._logo["crop_seq"]), x, y, w, h)
+
+    def _clock_weather_spec(self, lg, cs):
+        ov = lg.get("overlay") or {}
+        ck = ov.get("clockDesign") if isinstance(ov.get("clockDesign"), dict) else {}
+        wd = ov.get("weatherDesign") if isinstance(ov.get("weatherDesign"), dict) else {}
+        cr = ov.get("clockRect") if isinstance(ov.get("clockRect"), dict) else {}
+        wr = ov.get("weatherRect") if isinstance(ov.get("weatherRect"), dict) else {}
+        if not (cr.get("w") and cr.get("h")):
+            cr = {"x": OUTPUT_FRAME_W - 48 - 300, "y": 40, "w": 300, "h": 120}
+        if not (wr.get("w") and wr.get("h")):
+            wr = {"x": 48, "y": 40, "w": 420, "h": 120}
+
+        def _f(v, d):
+            try:
+                return float(v)
+            except (TypeError, ValueError):
+                return d
+
+        items = ov.get("weatherItems") if isinstance(ov.get("weatherItems"), list) else []
+        spec = {
+            "kind": "clock_weather",
+            "clock": 1 if lg.get("clock_on") else 0,
+            "weather": 1 if lg.get("weather_on") else 0,
+            "clock_offset_ms": int(_f(cs.get("offset_ms"), 0)),
+            "cx": _clampi(cr.get("x"), 0, OUTPUT_FRAME_W - 8, 0),
+            "cy": _clampi(cr.get("y"), 0, OUTPUT_FRAME_H - 8, 0),
+            "cw": _clampi(cr.get("w"), 8, OUTPUT_FRAME_W, 300),
+            "ch": _clampi(cr.get("h"), 8, OUTPUT_FRAME_H, 120),
+            "wx": _clampi(wr.get("x"), 0, OUTPUT_FRAME_W - 8, 0),
+            "wy": _clampi(wr.get("y"), 0, OUTPUT_FRAME_H - 8, 0),
+            "ww": _clampi(wr.get("w"), 8, OUTPUT_FRAME_W, 420),
+            "wh": _clampi(wr.get("h"), 8, OUTPUT_FRAME_H, 120),
+            "c_size": _clampi(ck.get("size"), 8, 120, 54),
+            "c_color": str(ck.get("color") or "#ffffff")[:16],
+            "c_bg": str(ck.get("bg") or "#081428")[:16],
+            "c_bg_alpha": _clampi(_f(ck.get("bgAlpha"), 0.9) * 100, 0, 100, 90),
+            "c_border": 1 if ck.get("border", True) else 0,
+            "c_radius": _clampi(ck.get("radius"), 0, 60, 0),
+            "c_format": str(ck.get("format") or "hms24")[:8],
+            "c_date": 1 if ck.get("showDate", True) else 0,
+            "c_weekday": 1 if ck.get("showWeekday", True) else 0,
+            "w_size": _clampi(wd.get("weatherSize"), 12, 120, 44),
+            "w_color": str(wd.get("weatherColor") or "#ffffff")[:16],
+            "w_bg": str(wd.get("weatherBg") or "#06203a")[:16],
+            "w_bg_alpha": _clampi(_f(wd.get("weatherBgAlpha"), 0.88) * 100, 0, 100, 88),
+            "w_border": 1 if wd.get("weatherBorder", True) else 0,
+            "w_radius": _clampi(wd.get("weatherRadius"), 0, 60, 0),
+            "w_layout": str(wd.get("weatherLayout") or "twoline")[:16],
+            "w_mode": str(ov.get("weatherMode") or "rotate")[:12],
+            "w_city": str(ov.get("weatherCity") or "ulsan")[:24],
+            "w_cityname": str(ov.get("weatherCityName") or "")[:24],
+            "w_rot": _clampi(ov.get("weatherRotateSec"), 1, 60, 4),
+            "w": json.dumps(items, ensure_ascii=False, separators=(",", ":")) if items else "",
+        }
+        return spec
+
+    def _desired_specs(self, snap, cfg):
+        out = {n: None for n in OUTPUT_LAYERS}
+        if not isinstance(snap, dict):
+            return out
+        cg = snap.get("cg") or {}
+        lg = snap.get("logo") or {}
+        scl = snap.get("scroll") or {}
+        broadcast_on = bool(self.on.get("broadcast"))
+        logo_out_on = bool(self.on.get("logo"))
+        # --- v1.8.1: 비우기 직후 유예 — 방금 내린 것과 같은 상태의 낡은 sync 는 무시한다 ---
+        now_ms = self.a._clock()
+        if self._clear_cg and (now_ms - self._clear_cg["at"]) > self._clear_grace_ms:
+            self._clear_cg = None
+        if self._clear_scroll and (now_ms - self._clear_scroll["at"]) > self._clear_grace_ms:
+            self._clear_scroll = None
+        if self._clear_logo and (now_ms - self._clear_logo["at"]) > self._clear_grace_ms:
+            self._clear_logo = None
+        sub_suppressed = False
+        if self._clear_cg:
+            cc = self._clear_cg
+            pid = cg.get("pgm_scene_id")
+            seq = int(self._subtitle.get("seq") or 0)
+            if pid and pid == cc.get("pgm") and seq <= int(cc.get("sub_seq") or 0):
+                sub_suppressed = True
+            elif pid:
+                self._clear_cg = None      # 새 TAKE (새 프레임·새 장면) — 자막 억제 해제
+        scroll_suppressed = False
+        if self._clear_scroll:
+            if scl.get("scene_id"):
+                key = (scl.get("scene_id"), scl.get("phase"), scl.get("started_at"))
+                if key == self._clear_scroll.get("key"):
+                    scroll_suppressed = True
+                else:
+                    self._clear_scroll = None   # 새 스크롤 TAKE/재생 — 스크롤 억제 해제
+        logo_suppressed = False
+        if self._clear_logo and lg.get("on_air"):
+            if int(self._logo.get("frame_seq") or 0) <= int(self._clear_logo.get("frame_seq") or 0):
+                logo_suppressed = True
+            else:
+                self._clear_logo = None    # 새 로고 프레임 — 다시 ON
+        # --- 레이어 10: 자막 ---
+        if broadcast_on and cg.get("running") and cg.get("pgm_scene_id") and cg.get("pgm_scene") and not sub_suppressed:
+            sc = cg["pgm_scene"] if isinstance(cg.get("pgm_scene"), dict) else {}
+            typ = str(sc.get("type") or "news")
+            if typ != "scroll" and int(self._subtitle.get("seq") or 0) > 0:
+                f = sc.get("fields") or {}
+                title = ""
+                for k in ("nTitle", "fTitle", "nMain", "fMain", "ovTickerText"):
+                    if f.get(k):
+                        title = str(f.get(k))
+                        break
+                out[LAYER_SUBTITLE] = {
+                    "kind": "subtitle",
+                    "image": self._asset_url(ASSET_SUBTITLE) + "?v=%d" % int(self._subtitle["seq"]),
+                    "scene": str(sc.get("id") or ""), "type": typ, "tpl": str(sc.get("tpl") or ""),
+                    "text": title[:160], "x": 0, "y": 0, "w": OUTPUT_FRAME_W, "h": OUTPUT_FRAME_H,
+                    "opacity": 1, "fade_ms": _clampi(cg.get("fade_ms"), 0, 5000, 0),
+                }
+        # --- 레이어 20: 스크롤 ---
+        phase = str(scl.get("phase") or "idle")
+        if (broadcast_on and not scroll_suppressed and scl.get("scene_id") and phase in ("lead", "playing")
+                and isinstance(scl.get("scene"), dict)):
+            f = scl["scene"].get("fields") or {}
+            size = _clampi(f.get("scSize"), 24, 200, 56)
+            band_h = max(92, min(170, int(round(size * 2.05))))
+            speed = 0.0
+            try:
+                speed = float(scl.get("speed_px") or 0)
+            except (TypeError, ValueError):
+                speed = 0.0
+            if speed <= 0:
+                try:
+                    speed = float(f.get("scSpeed") or 5) * 38.0
+                except (TypeError, ValueError):
+                    speed = 190.0
+            out[LAYER_SCROLL] = {
+                "kind": "scroll", "text": str(f.get("ovTickerText") or "")[:500],
+                "label": str(f.get("scLabel") or "뉴스")[:60],
+                "bg": str(f.get("scBg") or "#0a1a33")[:16],
+                "color": str(f.get("scColor") or "#ffffff")[:16],
+                "accent": str(f.get("scAccent") or "#0b4ea2")[:16],
+                "size": size, "band_h": band_h, "y": OUTPUT_FRAME_H - band_h, "w": OUTPUT_FRAME_W,
+                "speed_px": int(round(speed)),
+                "span": _clampi(scl.get("span"), 0, 20000, 0),
+                "repeats": _clampi(scl.get("repeats"), 1, 5, 2),
+                "dir": "right" if str(f.get("scDir") or "left").lower() == "right" else "left",
+                "phase": phase, "started_at": int(scl.get("started_at") or 0),
+                "scene": str(scl.get("scene_id") or ""),
+            }
+        # --- 레이어 30: 로고 ---
+        if logo_out_on and not logo_suppressed and lg.get("on_air") and lg.get("running") and lg.get("master", True):
+            item = self._logo_item(lg)
+            if item is not None:
+                crop = self._ensure_logo_crop(item)
+                if crop:
+                    seq, x, y, w, h = crop
+                    out[LAYER_LOGO] = {
+                        "kind": "logo",
+                        "image": self._asset_url(ASSET_LOGO) + "?v=%d" % seq,
+                        "x": x, "y": y, "w": w, "h": h, "opacity": 1,
+                        "fade_ms": _clampi(_crossfade_ms(lg), 0, 3000, 450),
+                        "name": str(item.get("name") or "")[:60],
+                        "item": str(item.get("id") or "")[:40],
+                    }
+        # --- 레이어 40: 시계·날씨 ---
+        if (logo_out_on and not logo_suppressed and lg.get("on_air") and lg.get("running")
+                and (lg.get("clock_on") or lg.get("weather_on"))):
+            out[LAYER_CLOCK_WEATHER] = self._clock_weather_spec(lg, snap.get("clock_sync") or {})
+        return out
+
+    # ----- 명령 반영 -----
+    def _schedule_logo_stop(self, layer, fade_ms):
+        self._logo_off_seq = int(getattr(self, "_logo_off_seq", 0) or 0) + 1
+        token = self._logo_off_seq
+
+        def _fire():
+            time.sleep(max(0.0, fade_ms / 1000.0) + 0.02)
+            with self._lock:
+                if token != self._logo_off_seq:
+                    return
+                if self._active.get(layer):
+                    return
+                self._send("CG %d-%d STOP" % (OUTPUT_CHANNEL, layer))
+
+        t = threading.Thread(target=_fire, name="caspar-logo-fade", daemon=True)
+        t.start()
+
+    def _layer_off(self, layer, snap):
+        ch = OUTPUT_CHANNEL
+        n = 0
+        if layer == LAYER_SUBTITLE:
+            self._send("CG %d-%d STOP" % (ch, layer)); n += 1
+            self._send("CLEAR %d-%d" % (ch, layer)); n += 1
+        elif layer == LAYER_LOGO:
+            fade = 450
+            if isinstance(snap, dict):
+                try:
+                    fade = _clampi(_crossfade_ms(snap.get("logo") or {}), 0, 3000, 450)
+                except (TypeError, ValueError):
+                    fade = 450
+            if fade > 0:
+                self._send("MIXER %d-%d OPACITY 0 %d" % (ch, layer, fade)); n += 1
+                self._schedule_logo_stop(layer, fade)
+            else:
+                self._send("CG %d-%d STOP" % (ch, layer)); n += 1
+        else:
+            self._send("CG %d-%d STOP" % (ch, layer)); n += 1
+        self._active[layer] = False
+        self._sent_sig[layer] = ""
+        info = self._layer_info.setdefault(layer, {})
+        info["active"] = False
+        info["updated_at"] = self.a._clock()
+        return n
+
+    def _apply_layer(self, layer, spec, snap, now_ms):
+        if spec is None:
+            if self._active.get(layer):
+                return self._layer_off(layer, snap)
+            self._sent_sig[layer] = ""
+            return 0
+        sig = json.dumps(spec, sort_keys=True, ensure_ascii=False, default=str)
+        if self._active.get(layer) and sig == self._sent_sig.get(layer):
+            return 0
+        ch = OUTPUT_CHANNEL
+        tpl = TEMPLATE_NAMES[layer]
+        n = 0
+        if not self._active.get(layer):
+            r = self._send('CG %d-%d ADD 1 "%s" 1' % (ch, layer, tpl))
+            n += 1
+            if not r.get("ok"):
+                self._sent_sig[layer] = ""
+                return n
+            self._active[layer] = True
+            if layer == LAYER_LOGO:
+                fade = int(spec.get("fade_ms") or 0)
+                if fade > 0:
+                    self._send("MIXER %d-%d OPACITY 0 0" % (ch, layer)); n += 1
+                    self._send("MIXER %d-%d OPACITY 1 %d" % (ch, layer, fade)); n += 1
+                else:
+                    self._send("MIXER %d-%d OPACITY 1 0" % (ch, layer)); n += 1
+        data = encode_template_data(spec)
+        r = self._send("CG %d-%d UPDATE 1 %s" % (ch, layer, quote_amcp_data(data)))
+        n += 1
+        if r.get("ok"):
+            self._sent_sig[layer] = sig
+        info = self._layer_info.setdefault(layer, {})
+        info.update({"active": True, "updated_at": now_ms, "keys": ",".join(sorted(spec.keys()))[:240],
+                     "payload_bytes": len(data)})
+        return n
+
+    # ----- 한 걸음 -----
+    def push_once(self, now=None):
+        with self._lock:
+            cfg = self.a.get_config()
+            enabled = cfg.get("engine_mode") == "casparcg"
+            if not enabled:
+                if self._was_enabled:
+                    for layer in OUTPUT_LAYERS:
+                        if self._active.get(layer):
+                            self._layer_off(layer, None)
+                self._was_enabled = False
+                return {"enabled": False, "connected": False, "sent": 0}
+            self._was_enabled = True
+            try:
+                connected = bool(self.a.probe(timeout=0.5).get("connected"))
+            except Exception:
+                connected = False
+            if not connected:
+                self._err("CasparCG AMCP 미연결 — 송출 명령을 보내지 못했습니다")
+                return {"enabled": True, "connected": False, "sent": 0}
+            eng = self.a.engine
+            snap = None
+            if eng is not None and hasattr(eng, "output_snapshot"):
+                try:
+                    snap = eng.output_snapshot(now)
+                except Exception as exc:
+                    self._err("엔진 상태를 읽지 못했습니다: %s" % exc)
+                    snap = None
+            specs = self._desired_specs(snap, cfg)
+            self._last_snap = snap
+            t = self.a._clock()
+            sent = 0
+            for layer in OUTPUT_LAYERS:
+                sent += self._apply_layer(layer, specs.get(layer), snap, t)
+            return {"enabled": True, "connected": True, "sent": sent}
+
+    # ----- 상태 -----
+    def status(self, connected=None):
+        with self._lock:
+            cfg = self.a.get_config()
+            if connected is None:
+                try:
+                    connected = bool(self.a.probe(timeout=0.5).get("connected"))
+                except Exception:
+                    connected = False
+            layers = {}
+            for n in OUTPUT_LAYERS:
+                info = self._layer_info.get(n) or {}
+                layers[str(n)] = {
+                    "active": bool(self._active.get(n)),
+                    "template": TEMPLATE_NAMES[n] + ".html",
+                    "updated_at": int(info.get("updated_at") or 0),
+                    "payload_bytes": int(info.get("payload_bytes") or 0),
+                    "keys": str(info.get("keys") or ""),
+                }
+            return {
+                "enabled": cfg.get("engine_mode") == "casparcg",
+                "connected": bool(connected),
+                "bridge_alive": self.is_alive(),
+                "channel": OUTPUT_CHANNEL,
+                "broadcast_on": bool(self.on.get("broadcast")),
+                "logo_on": bool(self.on.get("logo")),
+                "layers": layers,
+                "last_command": self._last_command,
+                "last_command_at": self._last_command_at,
+                "last_error": self._last_error,
+                "last_error_at": self._last_error_at,
+                "command_count": self._cmd_count,
+                "error_count": self._err_count,
+                "recent": [dict(e) for e in self._cmd_log[-20:]],
+                "subtitle_asset": {"seq": int(self._subtitle.get("seq") or 0),
+                                   "bytes": int(self._subtitle.get("bytes") or 0),
+                                   "at": int(self._subtitle.get("at") or 0),
+                                   "url": self.a.asset_url(ASSET_SUBTITLE) if self._subtitle.get("seq") else ""},
+                "logo_asset": {"frame_seq": int(self._logo.get("frame_seq") or 0),
+                               "crop_seq": int(self._logo.get("crop_seq") or 0),
+                               "bytes": int(self._logo.get("bytes") or 0),
+                               "at": int(self._logo.get("at") or 0),
+                               "url": self.a.asset_url(ASSET_LOGO) if self._logo.get("crop_seq") else ""},
+                "asset_base_url": self.a.asset_base_url or DEFAULT_ASSET_BASE,
+                "templates": dict(self.a._templates_sync or {}),
+                "template_names": {str(k): v for k, v in TEMPLATE_NAMES.items()},
+                "frames_sent": {"broadcast": int(self.counts.get("broadcast") or 0),
+                                "logo": int(self.counts.get("logo") or 0)},
+                "pillow": pillow_available(),
+            }
+
+
 class CasparCgAdapter:
     def __init__(self, data_root_fn=None, load_settings_fn=None, save_settings_fn=None,
                  engine=None, clock_ms=None, spawn=None, client_factory=None,
@@ -735,6 +1489,10 @@ class CasparCgAdapter:
         self._restart_required = False
         self._stop_evt = threading.Event()
         self._threads = []
+        # v1.8.1: 실송출 브리지 · 템플릿 복사 기록 · PNG 자산 URL 기준 주소
+        self._templates_sync = {}
+        self.asset_base_url = ""
+        self.output = CasparOutputBridge(self)
 
     # ----- 경로 -----
     def _root(self) -> Path:
@@ -803,6 +1561,11 @@ class CasparCgAdapter:
                     pass
         xml = build_casparcg_config_xml(cfg)
         target.write_text(xml, encoding="utf-8")
+        # v1.8.1: HTML 템플릿 4종을 template-path 폴더로 자동 복사
+        try:
+            self._templates_sync = sync_templates(cfg, base_dir=base)
+        except Exception as exc:  # pragma: no cover - 파일 시스템 이상
+            self._templates_sync = {"ok": False, "error": str(exc), "copied": [], "missing": [], "count": 0}
         return target, xml
 
     def save_config(self, patch=None) -> dict:
@@ -1085,6 +1848,7 @@ class CasparCgAdapter:
                 "last_error": self._last_error,
                 "last_message": self._last_message or message,
                 "state_message": message,
+                "output": self.output.status(connected=connected),
                 "updated_at": now,
             }
             return out
@@ -1397,3 +2161,117 @@ class CasparCgAdapter:
             except Exception:
                 pass
         self._threads = []
+
+    # ------------------------------------------------------------------
+    # v1.8.1: 실송출 — 자산 · 템플릿 · 출력 켜기/끄기 · 상태
+    # ------------------------------------------------------------------
+    def asset_dir(self) -> Path:
+        return self.config_dir() / ASSET_DIRNAME
+
+    def write_asset(self, name, data: bytes) -> Path:
+        if not _SAFE_ASSET_RE.match(str(name or "")):
+            raise ValueError("허용되지 않는 자산 이름입니다: %r" % (name,))
+        d = self.asset_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        fp = d / name
+        tmp = d / (name + ".tmp")
+        tmp.write_bytes(bytes(data))
+        os.replace(tmp, fp)
+        return fp
+
+    def asset_file(self, name):
+        """이름이 안전한 PNG 자산이면 그 경로를, 아니면 None."""
+        if not _SAFE_ASSET_RE.match(str(name or "")):
+            return None
+        return self.asset_dir() / name
+
+    def asset_url(self, name) -> str:
+        base = str(self.asset_base_url or os.environ.get("PHOTOSHOP_CASPAR_ASSET_BASE") or DEFAULT_ASSET_BASE).rstrip("/")
+        return "%s/api/engine/caspar/asset/%s" % (base, name)
+
+    def output_enabled(self) -> bool:
+        """v1.8.1: engine_mode == casparcg 이면 자체 DeckLink 엔진 대신 CasparCG 레이어로 송출한다."""
+        return self.get_config().get("engine_mode") == "casparcg"
+
+    def caspar_output_status(self, kind="broadcast"):
+        """CG / LOGO_OUT 상태에 덮어쓸 CasparCG 출력 상태. 자체 엔진 모드(native)이면 None."""
+        cfg = self.get_config()
+        if cfg.get("engine_mode") != "casparcg":
+            return None
+        try:
+            connected = bool(self.probe(timeout=0.5).get("connected"))
+        except Exception:
+            connected = False
+        on = bool(self.output.on.get(kind))
+        running = bool(on and connected)
+        layers = "10/20" if kind == "broadcast" else "30/40"
+        frames = int(self.output.counts.get(kind) or 0)
+        err = ""
+        if on and not connected:
+            err = "CasparCG AMCP 연결 안 됨 (%s:%s)" % (cfg.get("amcp_host"), cfg.get("amcp_port"))
+        if running:
+            message = "CasparCG 송출 중 · 레이어 %s · %s · %d프레임" % (layers, cfg.get("format"), frames)
+        elif on:
+            message = "CasparCG AMCP 연결 안 됨 — casparcg.exe 실행과 AMCP 포트를 확인하세요"
+        else:
+            message = "CasparCG 송출 꺼짐"
+        return {
+            "casparcg_active": True, "casparcg": True, "code": "casparcg_active",
+            "running": running, "alive": running,
+            "fill": "CasparCG", "key": layers, "format": cfg.get("format"), "frames": frames,
+            "error": err, "last_error": err, "message": message,
+            "caspar_channel": OUTPUT_CHANNEL,
+            "caspar_layers": [LAYER_SUBTITLE, LAYER_SCROLL] if kind == "broadcast" else [LAYER_LOGO, LAYER_CLOCK_WEATHER],
+        }
+
+    def set_output_on(self, kind, on: bool) -> dict:
+        """v1.8.1: CasparCG 모드에서 [송출 시작/중지] — 자체 FFmpeg 대신 이 스위치가 출력을 켜고 끈다."""
+        if kind not in ("broadcast", "logo"):
+            raise KeyError(kind)
+        with self._lock:
+            self.output.on[kind] = bool(on)
+        self.output.notify()
+        return self.caspar_output_status(kind) or {}
+
+    def output_on(self, kind) -> bool:
+        return bool(self.output.on.get(kind))
+
+    def note_clear(self, scope="cg"):
+        """v1.8.1: 비우기 직전 상태를 브리지에 기억시킨다(직후 날라오는 낡은 sync 의 재송출 방지)."""
+        try:
+            self.output.note_clear(scope)
+        except Exception:
+            pass
+
+    def push_subtitle_frame(self, frame, fade_ms=0):
+        """v1.8.1: 브라우저 캔버스 RGBA 프레임 → PNG 자산 → 레이어 10 템플릿이 이미지로 송출."""
+        if not self.output_enabled():
+            return False, "CasparCG 모드가 아닙니다"
+        if not isinstance(frame, (bytes, bytearray)) or len(frame) != OUTPUT_FRAME_W * OUTPUT_FRAME_H * 4:
+            return False, "프레임 크기가 다릅니다 (%s바이트)" % (len(frame) if frame is not None else 0)
+        png = encode_rgba_png(frame, OUTPUT_FRAME_W, OUTPUT_FRAME_H)
+        if not png:
+            return False, "Pillow 가 없어 캔버스 프레임을 PNG로 바꾸지 못했습니다"
+        try:
+            self.write_asset(ASSET_SUBTITLE, png)
+        except Exception as exc:
+            return False, "자막 자산 쓰기 실패: %s" % exc
+        self.output.note_subtitle(png)
+        self.output.notify()
+        return True, "CasparCG 자막 레이어(10)로 프레임을 보냈습니다"
+
+    def push_logo_frame(self, frame, fade_ms=0):
+        """v1.8.1: 로고송출 RGBA 프레임 수신 — 브리지가 로고 영역만 잘라 레이어 30/40 으로 보낸다."""
+        if not self.output_enabled():
+            return False, "CasparCG 모드가 아닙니다"
+        if not isinstance(frame, (bytes, bytearray)) or len(frame) != OUTPUT_FRAME_W * OUTPUT_FRAME_H * 4:
+            return False, "프레임 크기가 다릅니다 (%s바이트)" % (len(frame) if frame is not None else 0)
+        self.output.note_logo_frame(bytes(frame))
+        self.output.notify()
+        return True, "CasparCG 로고 레이어(30/40) 프레임을 받았습니다"
+
+    def start_output_bridge(self, interval=None):
+        return self.output.start(interval=interval)
+
+    def stop_output_bridge(self):
+        self.output.stop()

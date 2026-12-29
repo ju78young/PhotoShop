@@ -1120,7 +1120,7 @@ setInterval(()=>{
     try{frame=composeBroadcast(pg);}catch(err){state.cgLastError=String(err&&err.message||err);frame=null;}
     if(frame){
       state.cgSending=true;
-      sendCgFrame(frame,0).then(d=>{if(d)cgStatusText(d);})
+      sendCgFrame(frame,0,pg.type).then(d=>{if(d)cgStatusText(d);})
         .catch(err=>{state.cgLastError=String(err&&err.message||err);})
         .finally(()=>{state.cgSending=false;});
     }

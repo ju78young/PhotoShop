@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>LiveCG subtitle (layer 10)</title>
+<!-- LiveCG Studio v1.8.1 — CasparCG HTML 템플릿 · 자막(레이어 10)
+     브라우저가 그린 자막 그래픽(투명 PNG)을 풀프레임 이미지로 표시한다.
+     image 가 없으면 text 를 직접 그린다. update(rawData) 는 JSON 문자열 또는 k=v&... 를 받는다. -->
+<style>
+  html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; background: transparent; overflow: hidden; }
+  #root { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; opacity: 0;
+          transition: opacity 120ms linear; font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif; }
+  #fg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: none; object-fit: fill; }
+  #txt { position: absolute; left: 80px; right: 80px; bottom: 80px; padding: 18px 26px; display: none;
+         background: rgba(8, 20, 40, .88); color: #ffffff; font-weight: 900; font-size: 54px; line-height: 1.25;
+         border-left: 10px solid #0b4ea2; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="root">
+  <img id="fg" alt="">
+  <div id="txt"></div>
+</div>
+<script>
+(function () {
+  var D = {};
+  var root = document.getElementById('root');
+  var img = document.getElementById('fg');
+  var txt = document.getElementById('txt');
+
+  function parse(raw) {
+    if (raw == null) return {};
+    if (typeof raw === 'object') return raw;
+    var s = String(raw).trim();
+    if (!s) return {};
+    if (s.charAt(0) === '{' || s.charAt(0) === '[') {
+      try { return JSON.parse(s); } catch (e) {}
+    }
+    var out = {};
+    s.split('&').forEach(function (kv) {
+      var i = kv.indexOf('=');
+      if (i < 0) return;
+      var k = kv.slice(0, i), v = kv.slice(i + 1);
+      try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) {}
+      out[k] = v;
+    });
+    return out;
+  }
+
+  function num(v, d) { var n = parseFloat(v); return isFinite(n) ? n : d; }
+
+  function apply() {
+    var x = num(D.x, 0), y = num(D.y, 0), w = num(D.w, 1920), h = num(D.h, 1080);
+    var fade = Math.max(0, Math.min(5000, num(D.fade_ms, 0)));
+    root.style.left = x + 'px';
+    root.style.top = y + 'px';
+    root.style.width = w + 'px';
+    root.style.height = h + 'px';
+    root.style.transition = 'opacity ' + fade + 'ms linear';
+    var hasImg = !!(D.image && String(D.image).length);
+    if (hasImg) {
+      if (img.getAttribute('src') !== D.image) img.src = D.image;
+      img.style.display = 'block';
+      txt.style.display = 'none';
+    } else {
+      img.style.display = 'none';
+      var t = D.text != null ? String(D.text) : '';
+      txt.textContent = t;
+      txt.style.display = t ? 'block' : 'none';
+    }
+    root.style.opacity = String(Math.max(0, Math.min(1, num(D.opacity, 1))));
+  }
+
+  window.update = function (rawData) { D = parse(rawData); apply(); };
+  window.play = function () { root.classList.add('on'); apply(); };
+  window.stop = function () {
+    root.style.transition = 'opacity 120ms linear';
+    root.style.opacity = '0';
+    root.classList.remove('on');
+  };
+  window.next = function () {};
+  apply();
+})();
+</script>
+</body>
+</html>

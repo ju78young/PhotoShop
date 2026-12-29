@@ -3051,6 +3051,31 @@ class Handler(SimpleHTTPRequestHandler):
         """v1.8.0: 서버별 CasparCG 어댑터(casparcg_adapter.CasparCgAdapter)."""
         return getattr(self.server, "caspar", None)
 
+    # v1.8.1: 송출 상태 — CasparCG 모드면 자체 DeckLink 엔진 상태에 CasparCG 출력 상태를 덮어쓴다
+    def _caspar_ov(self, kind):
+        cs = self.caspar
+        if cs is None:
+            return None
+        try:
+            return cs.caspar_output_status(kind)
+        except Exception:
+            return None
+
+    def _cg_status(self):
+        st = CG.status()
+        ov = self._caspar_ov("broadcast")
+        if ov:
+            st.update(ov)
+        return st
+
+    def _logo_status(self):
+        st = logo_out_status()
+        ov = self._caspar_ov("logo")
+        if ov:
+            st.update(ov)
+        return st
+
+
     def _schedule_shutdown(self, hard_exit=False):
         def _stop():
             try:
@@ -3326,6 +3351,13 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if self.path == "/api/clock":
             epoch, source = naver_clock_epoch()
+            eng = self.engine
+            if eng is not None:
+                try:
+                    # v1.8.1: 시계 정동기 — CasparCG 레이어 40 템플릿이 쓸 clock_sync 오프셋
+                    eng.sync_clock(reference_epoch_ms=epoch, source=source)
+                except Exception:
+                    pass
             self._send_json({"ok": True, "epoch_ms": epoch, "source": source})
             return
         if self.path.startswith("/api/weather"):
@@ -3339,7 +3371,7 @@ class Handler(SimpleHTTPRequestHandler):
             self._send_json(data)
             return
         if self.path == "/api/cg/status":
-            self._send_json({"ok": True, **CG.status()})
+            self._send_json({"ok": True, **self._cg_status()})
             return
         if self.path.startswith("/api/cg/state"):
             # v1.7.0: 현재 PGM 장면·스크롤 시퀀스·자동 넘김·시계 상태 — 브라우저 새로고침/재접속 복원용
@@ -3352,7 +3384,14 @@ class Handler(SimpleHTTPRequestHandler):
                     now_arg = int((qs.get("now") or [""])[0])
                 except ValueError:
                     now_arg = None
-                self._send_json(eng.cg_state(now=now_arg))
+                st = eng.cg_state(now=now_arg)
+                ov = self._caspar_ov("broadcast")
+                if ov:
+                    if isinstance(st.get("output"), dict):
+                        st["output"].update(ov)
+                    else:
+                        st["output"] = self._cg_status()
+                self._send_json(st)
             return
         if self.path.startswith("/api/logo-out/state"):
             # v1.7.0: 로고송출 ON/OFF·현재 슬롯/세트·겹침·시계/날씨 레이어 상태 — 새로고침 복원용
@@ -3365,7 +3404,14 @@ class Handler(SimpleHTTPRequestHandler):
                     now_arg = int((qs.get("now") or [""])[0])
                 except ValueError:
                     now_arg = None
-                self._send_json(eng.logo_state(now=now_arg))
+                st = eng.logo_state(now=now_arg)
+                ov = self._caspar_ov("logo")
+                if ov:
+                    if isinstance(st.get("output"), dict):
+                        st["output"].update(ov)
+                    else:
+                        st["output"] = self._logo_status()
+                self._send_json(st)
             return
         if self.path.startswith("/api/engine/state"):
             eng = self.engine
@@ -3388,10 +3434,30 @@ class Handler(SimpleHTTPRequestHandler):
                 self._send_json(cs.status())
             return
         if self.path == "/api/logo-out/status":
-            self._send_json({"ok": True, **logo_out_status()})
+            self._send_json({"ok": True, **self._logo_status()})
             return
         if self.path == "/api/window/status":
             self._send_json({"ok": True, "owner_alive": self.owner.owner_alive()})
+            return
+        if _gp.startswith("/api/engine/caspar/asset/"):
+            # v1.8.1: CasparCG HTML 템플릿(CEF)이 읽는 송출용 PNG 자산 — 안전한 이름의 PNG 만
+            cs = self.caspar
+            name = Path(urllib.parse.unquote(_gp[len("/api/engine/caspar/asset/"):])).name
+            fp = cs.asset_file(name) if cs is not None else None
+            if fp is None or not fp.is_file():
+                self.send_error(404)
+                return
+            try:
+                data = fp.read_bytes()
+            except OSError:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
             return
         if self.path.startswith("/fonts/"):
             name = Path(urllib.parse.unquote(urllib.parse.urlparse(self.path).path)).name
@@ -3551,6 +3617,19 @@ class Handler(SimpleHTTPRequestHandler):
                 self._send_json({"ok": False, "message": "프레임이 너무 큽니다 (최대 32MB)"}, status=413)
                 return
             frame = self.rfile.read(length) if length else b""
+            cs = self.caspar
+            if cs is not None and cs.output_enabled():
+                # v1.8.1: CasparCG 모드 — 자체 FFmpeg DeckLink 대신 캔버스 프레임을 PNG 자산으로 바꿔 레이어 10 으로
+                scene_type = str((qs.get("scene_type") or [""])[0] or "").strip().lower()
+                if scene_type == "scroll":
+                    self._send_json({"ok": True, "casparcg_active": True,
+                                     "message": "스크롤 화면은 CasparCG 레이어 20 템플릿이 직접 표시합니다",
+                                     **self._cg_status()})
+                    return
+                ok, msg = cs.push_subtitle_frame(frame, max(0, min(fade, 5000)))
+                self._send_json({"ok": ok, "message": msg, **self._cg_status()},
+                                status=200 if ok else 400)
+                return
             ok, msg = CG.set_frame(frame, max(0, min(fade, 5000)),
                                     *frame_order({"client": self.headers.get("X-Frame-Client"),
                                                   "seq": self.headers.get("X-Frame-Seq")}))
@@ -3568,6 +3647,13 @@ class Handler(SimpleHTTPRequestHandler):
                 self._send_json({"ok": False, "message": "프레임이 너무 큽니다 (최대 32MB)"}, status=413)
                 return
             frame = self.rfile.read(length) if length else b""
+            cs = self.caspar
+            if cs is not None and cs.output_enabled():
+                # v1.8.1: CasparCG 모드 — 로고 프레임을 받아 레이어 30(로고)·40(시계/날씨)으로
+                ok, msg = cs.push_logo_frame(frame, max(0, min(fade, 5000)))
+                self._send_json({"ok": ok, "message": msg, **self._logo_status()},
+                                status=200 if ok else 400)
+                return
             ok, msg = LOGO_OUT.set_frame(frame, max(0, min(fade, 5000)),
                                     *frame_order({"client": self.headers.get("X-Frame-Client"),
                                                   "seq": self.headers.get("X-Frame-Seq")}))
@@ -3597,6 +3683,15 @@ class Handler(SimpleHTTPRequestHandler):
                 data = {}
             if self.path == "/api/engine/caspar/config":
                 res = cs.save_config(data)
+                # v1.8.1: CasparCG 모드로 바꿔 저장하면 자체 FFmpeg DeckLink 프로세스와의 포트 충돌을 막기 위해 멈춘다
+                try:
+                    if isinstance(res, dict) and res.get("ok") and (res.get("config") or {}).get("engine_mode") == "casparcg":
+                        if CG.status().get("running") or LOGO_OUT.status().get("running"):
+                            CG.stop()
+                            LOGO_OUT.stop()
+                            res["stopped_native_output"] = True
+                except Exception:
+                    pass
                 self._send_json(res)
             elif self.path == "/api/engine/caspar/preview-xml":
                 res = cs.preview_xml(data.get("config") if isinstance(data.get("config"), dict) else data)
@@ -3606,6 +3701,15 @@ class Handler(SimpleHTTPRequestHandler):
                 self._send_json(res)
             elif self.path == "/api/engine/caspar/start":
                 res = cs.start(data.get("config") if isinstance(data.get("config"), dict) else None)
+                try:
+                    if isinstance(res, dict) and res.get("ok") and cs.output_enabled():
+                        # v1.8.1: CasparCG 가 DeckLink 포트를 점유하므로 자체 FFmpeg 출력은 멈춘다
+                        if CG.status().get("running") or LOGO_OUT.status().get("running"):
+                            CG.stop()
+                            LOGO_OUT.stop()
+                            res["stopped_native_output"] = True
+                except Exception:
+                    pass
                 self._send_json(res)
             elif self.path == "/api/engine/caspar/stop":
                 res = cs.stop(reason="api")
@@ -3723,11 +3827,22 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/cg/"):
             if not isinstance(data, dict):
                 data = {}
+            cs = self.caspar
+            caspar_mode = bool(cs is not None and cs.output_enabled())
             if self.path == "/api/cg/devices":
                 # v1.6.8: 요청 바디의 임의 ffmpeg 경로 실행 금지 — 서버가 자동 탐색한 바이너리만 사용
                 ffmpeg = find_ffmpeg()
                 self._send_json({"ok": True, **decklink_info(ffmpeg)})
             elif self.path == "/api/cg/start":
+                if caspar_mode:
+                    # v1.8.1: CasparCG 모드 — 자체 FFmpeg DeckLink 프로세스를 띄우지 않고 CasparCG 레이어 10/20 을 켠다
+                    cs.set_output_on("broadcast", True)
+                    st = self._cg_status()
+                    ok = bool(st.get("running"))
+                    self._send_json({"ok": ok, "casparcg_active": True, "code": "casparcg_active",
+                                     "message": st.get("message") or "CasparCG 송출", **st},
+                                    status=200 if ok else 400)
+                    return
                 ffmpeg = find_ffmpeg()
                 ok, msg = CG.start(
                     ffmpeg, str(data.get("fill") or ""), str(data.get("key") or ""),
@@ -3736,9 +3851,26 @@ class Handler(SimpleHTTPRequestHandler):
                 self._send_json({"ok": ok, "message": msg, **CG.status()},
                                 status=200 if ok else 400)
             elif self.path == "/api/cg/stop":
+                if caspar_mode:
+                    cs.set_output_on("broadcast", False)
+                    st = self._cg_status()
+                    self._send_json({"ok": True, "message": "CasparCG 방송송출을 껐습니다 (레이어 10/20 정지)", **st})
+                    return
                 CG.stop()
                 self._send_json({"ok": True, "message": "방송송출을 껐습니다", **CG.status()})
             elif self.path == "/api/cg/clear":
+                if caspar_mode:
+                    # v1.8.1: 비우기/Esc — 엔진 상태도 즉시 비우고 브리지가 CG 1-10 STOP + CLEAR 1-10 을 보낸다
+                    cs.note_clear("cg")
+                    eng = self.engine
+                    if eng is not None:
+                        try:
+                            eng.request_clear("cg")
+                        except Exception:
+                            pass
+                    cs.output.notify()
+                    self._send_json({"ok": True, "message": "화면을 비웠습니다 (투명)", **self._cg_status()})
+                    return
                 ok, msg = CG.clear(int(data.get("fade") or 0), *frame_order(data))
                 self._send_json({"ok": ok, "message": "화면을 비웠습니다 (투명)", **CG.status()})
             return
@@ -3746,12 +3878,23 @@ class Handler(SimpleHTTPRequestHandler):
             # v1.6.11: 로고 전용 별도 파이프라인 — CG()와 상태·장치·프로세스가 완전히 독립
             if not isinstance(data, dict):
                 data = {}
+            cs = self.caspar
+            caspar_mode = bool(cs is not None and cs.output_enabled())
             if self.path == "/api/logo-out/devices":
                 ffmpeg = find_ffmpeg()
                 self._send_json({"ok": True, **decklink_info(ffmpeg),
                                  "logo_fill_device": LOGO_OUT.fill,
                                  "logo_key_device": LOGO_OUT.key})
             elif self.path == "/api/logo-out/start":
+                if caspar_mode:
+                    # v1.8.1: CasparCG 모드 — 자체 FFmpeg 없이 레이어 30(로고)·40(시계/날씨) 을 켠다
+                    cs.set_output_on("logo", True)
+                    st = self._logo_status()
+                    ok = bool(st.get("running"))
+                    self._send_json({"ok": ok, "casparcg_active": True, "code": "casparcg_active",
+                                     "message": st.get("message") or "CasparCG 로고송출", **st},
+                                    status=200 if ok else 400)
+                    return
                 ffmpeg = find_ffmpeg()
                 fill = str(data.get("logo_fill_device") or data.get("fill") or "")
                 key = str(data.get("logo_key_device") or data.get("key") or "")
@@ -3763,6 +3906,11 @@ class Handler(SimpleHTTPRequestHandler):
                 self._send_json({"ok": ok, "message": msg, **logo_out_status()},
                                 status=200 if ok else 400)
             elif self.path == "/api/logo-out/stop":
+                if caspar_mode:
+                    cs.set_output_on("logo", False)
+                    st = self._logo_status()
+                    self._send_json({"ok": True, "message": "CasparCG 로고송출을 껐습니다 (레이어 30/40 정지)", **st})
+                    return
                 LOGO_OUT.stop()
                 self._send_json({"ok": True, "message": "로고송출을 껐습니다", **logo_out_status()})
             elif self.path == "/api/logo-out/clear":
@@ -3770,6 +3918,19 @@ class Handler(SimpleHTTPRequestHandler):
                     fade_ms = max(0, min(int(data.get("fade") or 0), 5000))
                 except (TypeError, ValueError):
                     fade_ms = 0
+                if caspar_mode:
+                    # v1.8.1: LOGO 송출 OFF — 엔진의 on_air 를 즉시 끄고 브리지가 레이어 30/40 을 내린다
+                    cs.note_clear("logo")
+                    eng = self.engine
+                    if eng is not None:
+                        try:
+                            eng.request_clear("logo")
+                        except Exception:
+                            pass
+                    cs.output.notify()
+                    self._send_json({"ok": True, "message": "로고 화면을 비웠습니다 (투명)",
+                                     "fade": fade_ms, **self._logo_status()})
+                    return
                 ok, msg = LOGO_OUT.clear(fade_ms, *frame_order(data))
                 self._send_json({"ok": ok, "message": "로고 화면을 비웠습니다 (투명)",
                                  "fade": fade_ms, **logo_out_status()})
@@ -3829,6 +3990,10 @@ class LiveCGHTTPServer(ThreadingHTTPServer):
         except Exception:
             pass
         try:
+            cs.stop_output_bridge()
+        except Exception:
+            pass
+        try:
             cs.on_app_shutdown()
         except Exception:
             pass
@@ -3857,7 +4022,21 @@ def make_server(port: int = PORT) -> ThreadingHTTPServer:
     caspar = casparcg_adapter.CasparCgAdapter(
         data_root_fn=data_root_dir, load_settings_fn=load_app_settings,
         save_settings_fn=save_app_settings, engine=engine, app_dir=app_base_dir())
+    # v1.8.1: CasparCG HTML 템플릿(CEF)이 읽을 PNG 자산 URL — 실제 바인딩된 포트 기준
+    try:
+        caspar.asset_base_url = "http://127.0.0.1:%d" % int(server.server_address[1])
+    except Exception:
+        pass
     server.caspar = caspar
+    # v1.8.1: 엔진 상태 변화 → CasparCG 출력 브리지(레이어 10/20/30/40) 즉시 깨우기 + 주기 반영 스레드
+    try:
+        engine.set_output_notify(caspar.output.notify)
+    except Exception:
+        pass
+    try:
+        caspar.start_output_bridge()
+    except Exception:
+        pass
     try:
         caspar.start_background_threads()
     except Exception:

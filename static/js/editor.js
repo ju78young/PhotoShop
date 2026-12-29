@@ -812,7 +812,7 @@ function updateSceneField(i,field,value,opts){
   attrPersistTimer=setTimeout(()=>{
     const sc=state.scenes[i];
     if(state.cgRunning&&sc&&sceneIsPgm(sc)&&sc.type!=="scroll"&&!state.cgBusy&&performance.now()>=state.cgFadeUntil){
-      try{sendCgFrame(composeBroadcast(sc),0).then(cgStatusText).catch(()=>{});}
+      try{sendCgFrame(composeBroadcast(sc),0,sc.type).then(cgStatusText).catch(()=>{});}
       catch(err){state.cgLastError=String(err&&err.message||err);}
     }
     if(typeof renderScenes==="function")renderScenes();

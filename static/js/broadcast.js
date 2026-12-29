@@ -123,7 +123,7 @@ function quickInput(e){
     renderScenes();
     if(state.cgRunning&&sceneIsPgm(scene)&&state.scenes[i]){
       if(!state.cgBusy&&performance.now()>=state.cgFadeUntil){
-        try{sendCgFrame(composeBroadcast(state.scenes[i]),0).then(cgStatusText).catch(()=>{});}
+        try{sendCgFrame(composeBroadcast(state.scenes[i]),0,state.scenes[i].type).then(cgStatusText).catch(()=>{});}
         catch(err){state.cgLastError=String(err&&err.message||err);}
       }
     }
@@ -640,7 +640,7 @@ function attachCgPointer(cv,role){
     drawCgPvw(true);
     if(state.cgRunning&&!state.cgBusy&&performance.now()>=state.cgFadeUntil){
       const pg=pgmScene();
-      if(pg){try{sendCgFrame(composeBroadcast(pg),0).then(cgStatusText).catch(()=>{});}catch(err){state.cgLastError=String(err&&err.message||err);}}
+      if(pg){try{sendCgFrame(composeBroadcast(pg),0,pg.type).then(cgStatusText).catch(()=>{});}catch(err){state.cgLastError=String(err&&err.message||err);}}
     }
   }
   function syncElUI(scene){
@@ -920,7 +920,8 @@ function cgStatusText(d){
   const pill=$("dlPill");
   if(pill){
     pill.classList.toggle("live",!!d.running);
-    pill.innerHTML=d.running?"DeckLink <b>ON AIR</b>":"DeckLink <b>OFF</b>";
+    /* v1.8.1: CasparCG 모드(running=true · casparcg_active)면 DeckLink 대신 CasparCG 로 표시 */
+    pill.innerHTML=d.running?(d.casparcg_active?"CasparCG <b>ON AIR</b>":"DeckLink <b>ON AIR</b>"):"DeckLink <b>OFF</b>";
     pill.title=d.running
       ?("Fill="+(d.fill||"")+" / Key="+(d.key||"")+" / "+(d.format||"")+(d.frames!=null?" · "+d.frames+"프레임":""))
       :("DeckLink Fill/Key 출력 꺼짐"+(err?" · 오류: "+err:""));
@@ -941,11 +942,13 @@ function saveCgSettings(){
     key:$("cgKey").value,format:$("cgFormat").value,shaped:$("cgShaped").value,
     invert:$("cgInvert").checked,fade:$("cgFade").value});
 }
-async function sendCgFrame(canvas,fade){
+async function sendCgFrame(canvas,fade,sceneType){
   const full=mkCanvas(1920,1080),x=full.getContext("2d",{willReadFrequently:true});
   x.drawImage(canvas,0,0,1920,1080);
   const img=x.getImageData(0,0,1920,1080);
-  const r=await fetch("/api/cg/frame?fade="+fade,{method:"POST",
+  /* v1.8.1: scene_type — CasparCG 모드에서 서버가 스크롤 프레임(레이어 20 템플릿이 직접 그림)을 건너뛰게 한다 */
+  const st=sceneType?"&scene_type="+encodeURIComponent(sceneType):"";
+  const r=await fetch("/api/cg/frame?fade="+fade+st,{method:"POST",
     headers:frameHeaders(),body:img.data.buffer});
   return r.json();
 }
@@ -976,7 +979,7 @@ async function cgTake(keepPgm,opts){
         return false;
       }
       let d;
-      try{d=await sendCgFrame(c,+$("cgFade").value);}
+      try{d=await sendCgFrame(c,+$("cgFade").value,scene.type);}
       catch(err){
         state.cgLastError=String(err&&err.message||err);
         toast("TAKE 실패 — 송출로 보내지 못했습니다: "+state.cgLastError);
@@ -1158,6 +1161,27 @@ function engineCgSnapshot(){
     client_at:Date.now()
   };
 }
+function engineLogoOverlaySnapshot(){
+  /* v1.8.1: CasparCG 레이어 40(시계·날씨) 템플릿용 — 위치·디자인·날씨 항목까지 보낸다 */
+  const o={clockOffset:(state.overlay&&+state.overlay.clockOffset)||0,clockSource:(state.overlay&&state.overlay.clockSource)||""};
+  try{
+    o.clockRect=getOverlayRect("clock",1920,1080);
+    o.weatherRect=getOverlayRect("weather",1920,1080);
+    o.clockDesign=(typeof clockDesign==="function")?clockDesign():{};
+    o.weatherDesign=(typeof weatherDesign==="function")?weatherDesign():{};
+    o.weatherMode=($("ovWeatherMode")&&$("ovWeatherMode").value)||"rotate";
+    o.weatherCity=($("ovWeatherCity")&&$("ovWeatherCity").value)||"ulsan";
+    try{o.weatherCityName=(typeof currentWeatherCity==="function")?(currentWeatherCity().name||""):"";}catch(e){o.weatherCityName="";}
+    o.weatherRotateSec=(state.logoStyle&&+state.logoStyle.weatherRotateSec)||4;
+    const list=(typeof weatherVisibleCities==="function")?weatherVisibleCities():[];
+    const fr=(typeof weatherFreshnessNow==="function")?weatherFreshnessNow():null;
+    o.weatherItems=list.map(function(c){
+      const v=(typeof weatherViewFor==="function")?weatherViewFor(c,fr):null;
+      return [c.name||"", v?v.tempText:(c.temp==null?"--℃":c.temp+"℃"), v?v.label:(c.label||""), v?v.icon:(c.icon||"--")];
+    });
+  }catch(e){}
+  return o;
+}
 function engineLogoSnapshot(){
   const lo=state.logoOut||{}, pl=state.logoPlay||{};
   return {
@@ -1175,7 +1199,7 @@ function engineLogoSnapshot(){
     crossfade_sec:(state.logoCrossfadeSec!=null?+state.logoCrossfadeSec:0.45),
     clock_on:!!(typeof logoClockLayerOn==="function"&&logoClockLayerOn()),
     weather_on:!!(typeof logoWeatherLayerOn==="function"&&logoWeatherLayerOn()),
-    overlay:{clockOffset:(state.overlay&&+state.overlay.clockOffset)||0,clockSource:(state.overlay&&state.overlay.clockSource)||""},
+    overlay:engineLogoOverlaySnapshot(),
     client_at:Date.now()
   };
 }
@@ -1233,7 +1257,7 @@ function engineApplyEvents(events){
   if(needCg){try{renderScenes();drawCgPvw(true);}catch(e){}}
   if(sendCg&&state.cgRunning){
     const pg=pgmScene();
-    if(pg){try{sendCgFrame(composeBroadcast(pg),0).catch(()=>{});}catch(e){}}
+    if(pg){try{sendCgFrame(composeBroadcast(pg),0,pg.type).catch(()=>{});}catch(e){}}
   }
   if(needLogo){
     try{updateLogoRemoteUI();renderLogoList();drawLogoStage();}catch(e){}
@@ -1298,7 +1322,7 @@ async function restoreEngineState(){
       if(idx>=0||(ss&&ss.scene_id)){
         try{renderScenes();drawCgPvw(true);updateScrollSeqUI();}catch(e){}
         const pg=pgmScene();
-        if(pg&&state.cgRunning){try{sendCgFrame(composeBroadcast(pg),0).catch(()=>{});}catch(e){}}
+        if(pg&&state.cgRunning){try{sendCgFrame(composeBroadcast(pg),0,pg.type).catch(()=>{});}catch(e){}}
       }
     }
     if(lgD&&lgD.ok&&lgD.logo&&lgD.updated_at){

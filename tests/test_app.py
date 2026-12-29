@@ -1002,8 +1002,9 @@ class TestV161ProductionSplit(unittest.TestCase):
                      'bcastMyTpl', 'bcastPalette', 'bcastShapePresets', '>Templates<', 'tplConvertKind']:
             self.assertNotIn(gone, bcast)
         # 급한 수정·Attributes 는 송출 화면에서 입력 즉시 PVW/PGM·송출에 반영된다
+        # (v1.8.1: sendCgFrame 에 scene_type 인자가 붙어 `,state.scenes[i].type` 이 뒤따른다)
         for token in ["function quickInput", "function updateAttrPanel", "function updateSceneField",
-                      "sendCgFrame(composeBroadcast(state.scenes[i]),0)"]:
+                      "sendCgFrame(composeBroadcast(state.scenes[i]),0,state.scenes[i].type)"]:
             self.assertIn(token, js)
 
     def test_production_tabs_list_edit_update_flow(self):
@@ -11417,7 +11418,12 @@ class TestV1620LogoStabilityAndCrossfade(unittest.TestCase):
             self.assertEqual(er["chipState"], "error"); self.assertIn("출력 오류", er["chip"]); self.assertNotIn("ON AIR", er["chip"])
             self.assertEqual(er["tally"], "ERROR"); self.assertFalse(er["tallyOn"])
             self.assertTrue(er["btnErr"]); self.assertFalse(er["btnOn"]); self.assertIn("출력 오류", er["btn"])
-            self.assertIn("실제 송출되지 않았습니다", er["status"]); self.assertIn("송출하지 않았습니다", er["toast"])
+            # v1.8.1: 출력 오류 상태 문구는 두 경로에서 조금 다르다 — 시작 실패 직후(logo.js logoBroadcastOn)는
+            # "실제 송출되지 않았습니다", 3초 상태 폴링(logoOutStatusText)이 덮으면 "실제 DeckLink로 송출되지 않았습니다".
+            # (그 사이 refreshLogoOutStatus 가 끼어들면 환경·타이밍에 따라 1건 실패하던 문구 불일치)
+            self.assertTrue("실제 송출되지 않았습니다" in er["status"] or "실제 DeckLink로 송출되지 않았습니다" in er["status"],
+                            er["status"])
+            self.assertIn("송출하지 않았습니다", er["toast"])
             dk = r["deck"]
             self.assertTrue(dk["ret"]); self.assertEqual(dk["out"], "decklink"); self.assertTrue(dk["onAir"]); self.assertTrue(dk["running"]); self.assertFalse(dk["forceAir"])
             self.assertEqual(dk["chipState"], "on"); self.assertIn("ON AIR", dk["chip"]); self.assertEqual(dk["tally"], "ON AIR")

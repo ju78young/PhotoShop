@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>LiveCG clock / weather (layer 40)</title>
+<!-- LiveCG Studio v1.8.1 — CasparCG HTML 템플릿 · 시계·날씨(레이어 40)
+     clock_offset_ms(clock_sync 오프셋)로 현재 시각을 그리며, 도시 날씨 항목(w=[...])을
+     순환(rotate) 또는 고정(fixed)으로 보여 준다. 위치는 cx/cy/cw/ch · wx/wy/ww/wh. -->
+<style>
+  html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; background: transparent; overflow: hidden;
+               font-family: 'Malgun Gothic', 'Noto Sans KR', sans-serif; }
+  .box { position: absolute; display: none; overflow: hidden; box-sizing: border-box; }
+  #clock { left: 1572px; top: 40px; width: 300px; height: 120px; }
+  #clockInner { position: absolute; left: 0; top: 0; width: 300px; height: 120px; transform-origin: 0 0;
+                box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #ctime { font-weight: 900; line-height: 1.02; letter-spacing: 0; white-space: nowrap; }
+  #cdate { font-weight: 700; line-height: 1.1; opacity: .88; white-space: nowrap; }
+  #weather { left: 48px; top: 40px; width: 420px; height: 120px; }
+  #weatherInner { position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box;
+                  display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 18px;
+                  white-space: nowrap; overflow: hidden; }
+  #wicon { font-weight: 800; opacity: .95; }
+  #wcol { display: flex; flex-direction: row; align-items: baseline; gap: 16px; }
+  #wname { font-weight: 800; opacity: .92; }
+  #wtemp { font-weight: 900; }
+  #wlabel { font-weight: 800; opacity: .92; }
+</style>
+</head>
+<body>
+<div id="clock" class="box"><div id="clockInner"><div id="ctime"></div><div id="cdate"></div></div></div>
+<div id="weather" class="box"><div id="weatherInner"><div id="wicon">--</div><div id="wcol"><span id="wname"></span><span id="wtemp"></span></div><div id="wlabel"></div></div></div>
+<script>
+(function () {
+  var D = {};
+  var WK = ['일', '월', '화', '수', '목', '금', '토'];
+  var clockEl = document.getElementById('clock');
+  var clockInner = document.getElementById('clockInner');
+  var ctime = document.getElementById('ctime');
+  var cdate = document.getElementById('cdate');
+  var weatherEl = document.getElementById('weather');
+  var weatherInner = document.getElementById('weatherInner');
+  var wicon = document.getElementById('wicon');
+  var wname = document.getElementById('wname');
+  var wtemp = document.getElementById('wtemp');
+  var wlabel = document.getElementById('wlabel');
+  var timer = 0, lastWeatherKey = '';
+
+  function parse(raw) {
+    if (raw == null) return {};
+    if (typeof raw === 'object') return raw;
+    var s = String(raw).trim();
+    if (!s) return {};
+    if (s.charAt(0) === '{' || s.charAt(0) === '[') {
+      try { return JSON.parse(s); } catch (e) {}
+    }
+    var out = {};
+    s.split('&').forEach(function (kv) {
+      var i = kv.indexOf('=');
+      if (i < 0) return;
+      var k = kv.slice(0, i), v = kv.slice(i + 1);
+      try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) {}
+      out[k] = v;
+    });
+    return out;
+  }
+  function num(v, d) { var n = parseFloat(v); return isFinite(n) ? n : d; }
+  function str(v, d) { return (v == null || v === '') ? d : String(v); }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function rgba(hex, alpha) {
+    var h = String(hex || '#000000').replace('#', '');
+    if (h.length === 3) h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+    var n = parseInt(h, 16);
+    if (!isFinite(n)) { n = 0; }
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + clamp(alpha, 0, 1) + ')';
+  }
+
+  function apply() {
+    var off = num(D.clock_offset_ms, 0);
+    var showClock = num(D.clock, 0) === 1;
+    var showWeather = num(D.weather, 0) === 1;
+
+    // --- 시계 ---
+    clockEl.style.display = showClock ? 'block' : 'none';
+    if (showClock) {
+      var cx = num(D.cx, 1572), cy = num(D.cy, 40), cw = Math.max(8, num(D.cw, 300)), ch = Math.max(8, num(D.ch, 120));
+      clockEl.style.left = cx + 'px'; clockEl.style.top = cy + 'px';
+      clockEl.style.width = cw + 'px'; clockEl.style.height = ch + 'px';
+      clockInner.style.transform = 'scale(' + (cw / 300) + ',' + (ch / 120) + ')';
+      var alpha = clamp(num(D.c_bg_alpha, 90) / 100, 0, 1);
+      clockInner.style.background = alpha > 0 ? rgba(str(D.c_bg, '#081428'), alpha) : 'transparent';
+      var rad = clamp(num(D.c_radius, 0), 0, 60);
+      clockInner.style.borderRadius = rad + 'px';
+      clockInner.style.border = (num(D.c_border, 1) === 1) ? '2px solid rgba(143,208,255,.55)' : 'none';
+      clockInner.style.color = str(D.color, str(D.c_color, '#ffffff'));
+      var size = clamp(num(D.c_size, 54), 8, 120);
+      ctime.style.fontSize = size + 'px';
+      ctime.style.color = str(D.c_color, '#ffffff');
+      cdate.style.fontSize = Math.max(10, Math.round(size * 0.36)) + 'px';
+      cdate.style.color = str(D.c_color, '#ffffff');
+      cdate.style.display = (num(D.c_date, 1) === 1) ? 'block' : 'none';
+    }
+
+    // --- 날씨 ---
+    weatherEl.style.display = showWeather ? 'block' : 'none';
+    if (showWeather) {
+      var wx = num(D.wx, 48), wy = num(D.wy, 40), ww = Math.max(8, num(D.ww, 420)), wh = Math.max(8, num(D.wh, 120));
+      weatherEl.style.left = wx + 'px'; weatherEl.style.top = wy + 'px';
+      weatherEl.style.width = ww + 'px'; weatherEl.style.height = wh + 'px';
+      var layout = str(D.w_layout, 'twoline');
+      var ubc = (layout === 'ubc2col');
+      var walpha = clamp(num(D.w_bg_alpha, 88) / 100, 0, 1);
+      weatherInner.style.background = (!ubc && walpha > 0) ? rgba(str(D.w_bg, '#06203a'), walpha) : 'transparent';
+      var wrad = clamp(num(D.w_radius, 0), 0, 60);
+      weatherInner.style.borderRadius = wrad + 'px';
+      weatherInner.style.border = (!ubc && num(D.w_border, 1) === 1) ? '2px solid rgba(143,208,255,.55)' : 'none';
+      var wsize = clamp(num(D.w_size, 44), 12, 120);
+      var scale = clamp(wh / 120, 0.4, 2.4);
+      var fs = Math.max(12, Math.round(Math.min(wh * 0.42, wsize * scale)));
+      wicon.style.fontSize = Math.round(fs * 1.1) + 'px';
+      wname.style.fontSize = Math.round(fs * 0.52) + 'px';
+      wtemp.style.fontSize = fs + 'px';
+      wlabel.style.fontSize = Math.round(fs * 0.52) + 'px';
+      var wcolor = str(D.w_color, '#ffffff');
+      wicon.style.color = wcolor; wname.style.color = wcolor; wtemp.style.color = wcolor; wlabel.style.color = wcolor;
+    }
+    tick();
+  }
+
+  function weatherItems() {
+    var w = D.w;
+    if (!w) return [];
+    if (typeof w === 'string') { try { w = JSON.parse(w); } catch (e) { w = []; } }
+    return Array.isArray(w) ? w : [];
+  }
+
+  function drawWeather(now) {
+    var items = weatherItems();
+    if (!items.length) {
+      wicon.textContent = '--'; wname.textContent = str(D.w_cityname, str(D.w_city, '')); wtemp.textContent = '--℃'; wlabel.textContent = '';
+      return;
+    }
+    var mode = str(D.w_mode, 'rotate');
+    var idx = 0;
+    if (mode === 'fixed') {
+      var want = str(D.w_cityname, '');
+      for (var i = 0; i < items.length; i++) {
+        if (want && String(items[i][0] || '') === want) { idx = i; break; }
+      }
+    } else {
+      var rot = Math.max(1, num(D.w_rot, 4));
+      idx = Math.floor((now + num(D.clock_offset_ms, 0)) / (rot * 1000)) % items.length;
+      if (idx < 0) idx += items.length;
+    }
+    var it = items[idx] || [];
+    wicon.textContent = String(it[3] == null ? '--' : it[3]);
+    wname.textContent = String(it[0] == null ? '' : it[0]);
+    wtemp.textContent = String(it[1] == null ? '--℃' : it[1]);
+    wlabel.textContent = String(it[2] == null ? '' : it[2]);
+    var key = idx + '|' + wtemp.textContent;
+    lastWeatherKey = key;
+  }
+
+  function tick() {
+    if (!D || (!num(D.clock, 0) && !num(D.weather, 0))) return;
+    var now = Date.now();
+    var d = new Date(now + num(D.clock_offset_ms, 0));
+    if (num(D.clock, 0) === 1) {
+      var fmt = str(D.c_format, 'hms24');
+      var h = d.getHours(), mi = pad2(d.getMinutes()), se = pad2(d.getSeconds());
+      var time;
+      if (fmt === 'hm24') time = pad2(h) + ':' + mi;
+      else if (fmt === 'hms12') { var h12 = h % 12 || 12; time = (h < 12 ? '오전 ' : '오후 ') + pad2(h12) + ':' + mi + ':' + se; }
+      else if (fmt === 'hm12') { var h12b = h % 12 || 12; time = (h < 12 ? '오전 ' : '오후 ') + pad2(h12b) + ':' + mi; }
+      else time = pad2(h) + ':' + mi + ':' + se;
+      if (ctime.textContent !== time) ctime.textContent = time;
+      if (num(D.c_date, 1) === 1) {
+        var s = (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+        if (num(D.c_weekday, 1) === 1) s += ' (' + WK[d.getDay()] + ')';
+        if (cdate.textContent !== s) cdate.textContent = s;
+      }
+    }
+    if (num(D.weather, 0) === 1) drawWeather(now);
+    if (!timer) timer = setInterval(tick, 250);
+  }
+
+  window.update = function (rawData) { D = parse(rawData); apply(); };
+  window.play = function () { apply(); if (!timer) timer = setInterval(tick, 250); };
+  window.stop = function () {
+    clockEl.style.display = 'none'; weatherEl.style.display = 'none';
+    if (timer) { clearInterval(timer); timer = 0; }
+  };
+  window.next = function () {};
+  apply();
+})();
+</script>
+</body>
+</html>

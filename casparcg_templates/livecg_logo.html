@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>LiveCG logo (layer 30)</title>
+<!-- LiveCG Studio v1.8.1 — CasparCG HTML 템플릿 · 로고(레이어 30)
+     로고 프레임에서 로고 영역만 잘라낸 PNG(투명 포함)를 위치·크기·투명도로 표시한다.
+     페이드 인/아웃은 브리지가 보내는 MIXER <ch>-30 OPACITY 명령이 맡는다. -->
+<style>
+  html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; background: transparent; overflow: hidden; }
+  #logo { position: absolute; left: 0; top: 0; width: 100px; height: 100px; display: none; opacity: 1;
+          object-fit: fill; }
+</style>
+</head>
+<body>
+<img id="logo" alt="">
+<script>
+(function () {
+  var D = {};
+  var logo = document.getElementById('logo');
+
+  function parse(raw) {
+    if (raw == null) return {};
+    if (typeof raw === 'object') return raw;
+    var s = String(raw).trim();
+    if (!s) return {};
+    if (s.charAt(0) === '{' || s.charAt(0) === '[') {
+      try { return JSON.parse(s); } catch (e) {}
+    }
+    var out = {};
+    s.split('&').forEach(function (kv) {
+      var i = kv.indexOf('=');
+      if (i < 0) return;
+      var k = kv.slice(0, i), v = kv.slice(i + 1);
+      try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) {}
+      out[k] = v;
+    });
+    return out;
+  }
+  function num(v, d) { var n = parseFloat(v); return isFinite(n) ? n : d; }
+
+  function apply() {
+    logo.style.left = num(D.x, 0) + 'px';
+    logo.style.top = num(D.y, 0) + 'px';
+    logo.style.width = Math.max(1, num(D.w, 100)) + 'px';
+    logo.style.height = Math.max(1, num(D.h, 100)) + 'px';
+    logo.style.opacity = String(Math.max(0, Math.min(1, num(D.opacity, 1))));
+    if (D.image && String(D.image).length) {
+      if (logo.getAttribute('src') !== D.image) logo.src = D.image;
+      logo.style.display = 'block';
+    } else {
+      logo.style.display = 'none';
+    }
+  }
+
+  window.update = function (rawData) { D = parse(rawData); apply(); };
+  window.play = function () { apply(); };
+  window.stop = function () { logo.style.display = 'none'; };
+  window.next = function () {};
+  apply();
+})();
+</script>
+</body>
+</html>

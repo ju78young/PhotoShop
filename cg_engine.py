@@ -23,6 +23,7 @@
 
 스레드: CgEngine.start() 로 시작하는 데몬 스레드 1개("cg-engine"). stop()/서버 shutdown 에서 join 한다.
 """
+import json
 import os
 import threading
 import time
@@ -652,8 +653,35 @@ class CgEngine:
         cur["clock_on"] = _bool(lg.get("clock_on"))
         cur["weather_on"] = _bool(lg.get("weather_on"))
         ov = lg.get("overlay") if isinstance(lg.get("overlay"), dict) else {}
-        cur["overlay"] = {"clockOffset": _int_or(ov.get("clockOffset"), 0),
-                          "clockSource": str(ov.get("clockSource") or "")}
+        overlay = {"clockOffset": _int_or(ov.get("clockOffset"), 0),
+                   "clockSource": str(ov.get("clockSource") or "")}
+        # v1.8.1: CasparCG 레이어 40(시계·날씨) — 브라우저가 그리는 위치·디자인·날씨 항목을 함께 보관
+        for k in ("clockRect", "weatherRect"):
+            r = ov.get(k)
+            if isinstance(r, dict):
+                overlay[k] = {"x": _int_or(r.get("x"), 0), "y": _int_or(r.get("y"), 0),
+                              "w": _int_or(r.get("w"), 0), "h": _int_or(r.get("h"), 0)}
+        for k in ("clockDesign", "weatherDesign"):
+            d = ov.get(k)
+            if isinstance(d, dict):
+                overlay[k] = {str(kk)[:40]: (v if isinstance(v, (str, int, float, bool)) or v is None else str(v)[:200])
+                              for kk, v in list(d.items())[:40]}
+        for k in ("weatherMode", "weatherCity", "weatherCityName"):
+            if k in ov:
+                overlay[k] = str(ov.get(k) or "")[:40]
+        if "weatherRotateSec" in ov:
+            overlay["weatherRotateSec"] = int(_clamp(ov.get("weatherRotateSec"), 1, 60))
+        wi = ov.get("weatherItems")
+        if isinstance(wi, list):
+            items_w = []
+            for it in wi[:20]:
+                if isinstance(it, (list, tuple)) and len(it) >= 4:
+                    items_w.append([str(it[0])[:24], str(it[1])[:12], str(it[2])[:24], str(it[3])[:8]])
+                elif isinstance(it, dict):
+                    items_w.append([str(it.get("name") or "")[:24], str(it.get("tempText") or "--℃")[:12],
+                                    str(it.get("label") or "")[:24], str(it.get("icon") or "--")[:8]])
+            overlay["weatherItems"] = items_w
+        cur["overlay"] = overlay
         cur["updated_at"] = now
         after = (cur["on_air"], cur["pgm_id"], cur["overlap"], cur["overlap_cleared"],
                  cur["clock_on"], cur["weather_on"], cur["playlist"]["playing"],
@@ -677,8 +705,88 @@ class CgEngine:
             lg = payload.get("logo")
             if isinstance(lg, dict):
                 self._apply_logo_sync(lg, now)
-            return {"cg_rev": self._cg_rev, "logo_rev": self._logo_rev, "server_seq": self._seq,
-                    "server_active": self._is_stale(now)}
+            res = {"cg_rev": self._cg_rev, "logo_rev": self._logo_rev, "server_seq": self._seq,
+                   "server_active": self._is_stale(now)}
+        # v1.8.1: 상태가 바뀔 때만이 아니라 매 sync 뒤 출력 브리지(CasparCG)에 알린다(디바운스·차분은 브리지가 한다)
+        self._notify_output()
+        return res
+
+    # ---------- v1.8.1: CasparCG 실송출 브리지용 스냅샷 · 알림 ----------
+    def set_output_notify(self, fn):
+        """출력 브리지(예: CasparCG 어댑터)가 상태 변화를 즉시 받도록 콜백을 등록한다."""
+        self._output_notify = fn if callable(fn) else None
+
+    def _notify_output(self):
+        fn = getattr(self, "_output_notify", None)
+        if fn is None:
+            return
+        try:
+            fn()
+        except Exception:
+            pass
+
+    def output_snapshot(self, now=None):
+        """v1.8.1: CasparCG 레이어(10 자막 · 20 스크롤 · 30 로고 · 40 시계/날씨)를 만들 최소 상태.
+
+        cg_engine 이 들고 있는 진실(자막 PGM 장면·스크롤 시퀀스·로고 ON/OFF·시계/날씨 레이어·clock_sync)을
+        복사본으로 돌려준다. 반환 뒤 클라이언트가 상태를 바꿔도 이 스냅샷은 변하지 않는다.
+        """
+        now = self._clock() if now is None else int(now)
+        with self._lock:
+            cg = self._cg
+            lg = self._logo
+            scroll = scroll_state_at(cg["scroll"], now)
+            scroll_scene = None
+            sid = cg["scroll"].get("scene_id")
+            if sid:
+                if cg.get("pgm_scene") and cg["pgm_scene"].get("id") == sid:
+                    scroll_scene = cg["pgm_scene"]
+                else:
+                    for s in cg.get("scenes") or []:
+                        if s.get("id") == sid:
+                            scroll_scene = s
+                            break
+            try:
+                pgm_copy = json.loads(json.dumps(cg.get("pgm_scene"), ensure_ascii=False))
+            except Exception:
+                pgm_copy = cg.get("pgm_scene")
+            try:
+                scroll_copy = json.loads(json.dumps(scroll_scene, ensure_ascii=False)) if scroll_scene else None
+            except Exception:
+                scroll_copy = scroll_scene
+            return {
+                "now": now,
+                "cg": {
+                    "running": bool(cg["running"]),
+                    "pgm_scene_id": cg["pgm_scene_id"],
+                    "pgm_scene": pgm_copy,
+                    "fade_ms": int(cg.get("fade_ms") or 0),
+                },
+                "scroll": {
+                    "scene_id": scroll.get("scene_id"),
+                    "phase": scroll.get("phase"),
+                    "started_at": scroll.get("started_at"),
+                    "repeats": scroll.get("repeats"),
+                    "span": scroll.get("span"),
+                    "speed_px": scroll.get("speed_px"),
+                    "scene": scroll_copy,
+                },
+                "logo": {
+                    "on_air": bool(lg["on_air"]),
+                    "running": bool(lg["running"]),
+                    "force_air": bool(lg["force_air"]),
+                    "master": bool(lg.get("master", True)),
+                    "pgm_id": lg["pgm_id"],
+                    "selected_id": lg["selected_id"],
+                    "items": [dict(it) for it in (lg.get("items") or [])],
+                    "clock_on": bool(lg["clock_on"]),
+                    "weather_on": bool(lg["weather_on"]),
+                    "crossfade_sec": float(lg["crossfade_sec"]) if isinstance(lg.get("crossfade_sec"), (int, float)) else 0.45,
+                    "overlay": dict(lg.get("overlay") or {}),
+                    "playlist": dict(lg.get("playlist") or {}),
+                },
+                "clock_sync": self.clock_sync_state(now),
+            }
 
     # ---------- 파생 상태 ----------
     def _is_stale(self, now):
@@ -721,6 +829,40 @@ class CgEngine:
             self._clock_sync = {"offset_ms": ref - now, "synced_at": now,
                                 "source": str(source or "")[:32]}
             return self.clock_sync_state(now=now)
+
+    # ---------- v1.8.1: 서버가 받은 비우기(CLEAR / LOGO OFF)를 엔진 상태에 즉시 반영 ----------
+    def request_clear(self, scope="cg", now=None):
+        """v1.8.1: /api/cg/clear · /api/logo-out/clear 를 받은 서버가 엔진 상태도 바로 비운다.
+
+        브라우저 sync(120ms 디바운스)를 기다리는 사이 출력 브리지가 이전 상태를 다시 송출하지 않게,
+        그리고 CasparCG 모드에서 엔진의 진실이 실제 비우기와 바로 맞게 한다.
+        """
+        now = self._clock() if now is None else int(now)
+        with self._lock:
+            if scope in ("cg", "all"):
+                cg = self._cg
+                cg["pgm_scene_id"] = None
+                cg["pgm_scene"] = None
+                cg["pgm_index"] = -1
+                sc = cg.get("scroll") or {}
+                cg["scroll"] = {"scene_id": None, "phase": "idle", "started_at": 0, "ended_at": now,
+                                "repeats": sc.get("repeats", 2), "span": 0, "speed_px": 0}
+                self._frame_stale_cg = False
+                cg["updated_at"] = now
+                self._cg_rev += 1
+                self._push_event("cg_clear", at=now)
+            if scope in ("logo", "all"):
+                lg = self._logo
+                lg["on_air"] = False
+                lg["pgm_id"] = None
+                pl = dict(lg.get("playlist") or {})
+                pl.update({"playing": False, "idx": -1, "cur_id": None, "started_at": 0, "last_tick_at": 0})
+                lg["playlist"] = pl
+                lg["updated_at"] = now
+                self._logo_rev += 1
+                self._push_event("logo_clear", at=now)
+        self._notify_output()
+        return {"ok": True, "scope": scope, "at": now}
 
     def clock_sync_state(self, now=None):
         """clock_sync 상태: 오프셋·동기화 시각·다음 초 정각(00ms)까지 남은 ms."""
@@ -1043,4 +1185,7 @@ class CgEngine:
                                                     idx=st.get("idx"), at=now, ended=False))
                     self._logo_rev += 1
                     changed = True
-            return {"server_active": True, "changed": changed, "events": emitted}
+            result = {"server_active": True, "changed": changed, "events": emitted}
+        if emitted or changed:
+            self._notify_output()
+        return result
