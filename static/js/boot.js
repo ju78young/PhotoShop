@@ -1395,7 +1395,7 @@ document.addEventListener("keydown",e=>{
    · 내보내기: 현재 로고 세트(logoPresets)와 로고 목록(logoItems)을 JSON 파일로 내려받기
    · 불러오기: JSON 파일의 세트/슬롯을 안전하게 추가(이름 중복 시 자동 새 이름) + 첫 세트 적용
    ===================================================================== */
-const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.8.0";
+const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.8.1";
 /* ---------- 공용 우클릭 컨텍스트 메뉴 (화면 밖 클램핑 · 바깥 클릭/Esc 닫기) ---------- */
 let logoCtxCloser=null;
 setInterval(()=>{
