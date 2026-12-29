@@ -1983,6 +1983,7 @@ class TestV163TakeLockAndIds(unittest.TestCase):
               state.cgBusy = true;
               const autoBusy = autoTakeTick();
               state.cgBusy = false;
+              state.lastTakeAt = Date.now();   // v1.7.0: 실제 500ms 자동 넘김 간격이 이 모의 TAKE 사이에 끼어들지 않게
               const r1 = await p1;
               const afterFirst = { pgmId: state.cgPgmId, pgm: state.cgPgm, preview: state.cgPreview,
                                    previewId: state.cgPreviewId, busy: state.cgBusy, calls: window.__frameCalls };
@@ -9912,9 +9913,10 @@ class TestV1616LogoOffFadeOut(unittest.TestCase):
               sh.dispatchEvent(new PointerEvent('pointerup',{clientX:shb.left+20,clientY:shb.top+6-90,bubbles:true,pointerId:7}));
               await wait(200);
               const bottom1=$('bottomLogo').getBoundingClientRect().height, h1=cv.getBoundingClientRect().height;
+              const w3=cv.getBoundingClientRect().width;   // v1.7.0: 아래 패널이 커지면 높이와 함께 폭도 다시 맞춰진다
               const stored3=JSON.parse(localStorage.getItem('photoshop-layout-size')||'{}');
               return {adjusted,on1,afterPreset,masterOff,masterOn,offDone,on2,deckStop,
-                sizes:{hasSplit,bcastBtns,left0,left1,left2,w0,w1,w2,h0,h1,hBeforeDrag,bottom0,bottom1,stored1,stored2,stored3},
+                sizes:{hasSplit,bcastBtns,left0,left1,left2,w0,w1,w2,w3,h0,h1,hBeforeDrag,bottom0,bottom1,stored1,stored2,stored3},
                 calls:callLog,frameFades,clearFades,starts,stops};
             }""")
             # 2) ON — 단일 토글, 같은 위치·크기에서 라벨/색만, 좌표 불변, 페이드 인
@@ -9981,7 +9983,8 @@ class TestV1616LogoOffFadeOut(unittest.TestCase):
             self.assertIn("logobcastbottomh", sz["stored3"])
             self.assertGreater(sz["bottom1"], sz["bottom0"] + 20)       # 아래 패널 높이 ↑
             self.assertLessEqual(sz["h1"], sz["hBeforeDrag"] + 1)       # → 캔버스가 커지지 않고 16:9 유지
-            self.assertAlmostEqual(sz["w2"] / sz["h1"], 16 / 9, delta=0.05)
+            self.assertLessEqual(sz["w3"], sz["w2"] + 1)                 # → 높이가 줄면 폭도 함께 줄어든다
+            self.assertAlmostEqual(sz["w3"] / sz["h1"], 16 / 9, delta=0.05)
             self.assertEqual(errs, [])
 
     def test_v1616_toggle_race_empty_master_and_no_duplicate_bindings(self):
@@ -10194,6 +10197,7 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
         with _pw_page(viewport=(1920, 1080)) as (page, errs):
             r = page.evaluate("""async () => {
               const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const waitFor=async(fn,ms)=>{const t0=Date.now();while(Date.now()-t0<ms){const v=fn();if(v)return v;await wait(25);}return null;};
               const $=id=>document.getElementById(id);
               openPage('logo'); await wait(300);
               state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoOverlap=false; state.logoPresets=[];
@@ -10218,7 +10222,9 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
               addLogoItem(mk('#00c853'),'초록',{x:400,y:300,w:200,h:120,duration:0}); logoItemsSave(); renderLogoList(); await wait(50);
               const tb=$('btnLogoOutToggle');
               const out={};
-              tb.click(); await wait(400);
+              tb.click();
+              await waitFor(()=>state.logoOut.onAir&&state.logoOut.running&&!state.logoOut.toggling&&!state.logoOut.busy,3000);
+              await wait(30);
               out.on={onAir:state.logoOut.onAir,running:state.logoOut.running,btn:tb.textContent.trim()};
               // 1) clear 가 멈춘 상태에서 OFF → UI 는 즉시 OFF, toggling 은 멈춘 요청에 묶인 채 남는다
               tb.click(); await wait(60);
@@ -10232,7 +10238,9 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
               state.logoOut.toggling=true; state.logoOut.togglingAt=Date.now()-9000;
               state.logoOut.busy=true; state.logoOut.busyAt=Date.now()-9000;
               out.staleLocked=logoOutLocked();
-              tb.click(); await wait(400);
+              tb.click();
+              await waitFor(()=>state.logoOut.onAir&&state.logoOut.running&&!state.logoOut.toggling&&!state.logoOut.busy,3000);
+              await wait(30);
               out.afterStale={onAir:state.logoOut.onAir,running:state.logoOut.running,btn:tb.textContent.trim(),toggling:state.logoOut.toggling,busy:state.logoOut.busy};
               // 4) 아직 신선한 잠금 중에는 ON 무시(OFF 상태)
               state.logoOut.onAir=false; state.logoOut.running=false; state.logoOut.forceAir=false; state.logoOut.toggling=false; state.logoOut.busy=false;
@@ -11920,18 +11928,22 @@ class TestV1621ScrollPreviewRepaint(unittest.TestCase):
                 return {bright, hash:(function(){let h=0;for(let i=0;i<d.length;i+=4096)h=(h*31+d[i])|0;return h;})()};};
               const out={pvwType:state.scenes[state.cgPreview]&&state.scenes[state.cgPreview].type,
                 phaseTake:state.scrollSeq.phase, cgRunning:state.cgRunning};
+              // v1.7.0: 고정 대기 대신 조건이 충족될 때까지 짧게 폴링한다 (부하에 따른 타이밍 흔들림 방지)
+              const waitFor=async(fn,ms)=>{const t0=Date.now();while(Date.now()-t0<ms){const v=fn();if(v)return v;await wait(50);}return null;};
               // 대기(lead) 상태: 라벨 띠만 보이고 문구는 아직 나오지 않는다 (종전 동작 유지)
               const lead=snap(); out.leadBright=lead.bright;
               document.getElementById('btnScrollPlay').click();
-              await wait(300);
-              const a=snap(); out.phasePlay=state.scrollSeq.phase;
+              await waitFor(()=>state.scrollSeq.phase==="playing",1500);
+              const a=await waitFor(()=>{const s=snap();return s.bright>300?s:null;},2500)||snap();
+              out.phasePlay=state.scrollSeq.phase;
               out.bigPlay=document.getElementById('btnScrollPlayBig').textContent;
               out.chip=document.getElementById('scrollSeqStatus').textContent;
               out.bright300=a.bright; out.hash300=a.hash;
-              await wait(1500);
-              const b=snap(); out.bright1800=b.bright; out.hash1800=b.hash;
-              await wait(800);
-              const c=snap(); out.bright2600=c.bright; out.hash2600=c.hash;
+              const t1=Date.now();
+              const b=await waitFor(()=>{const s=snap();return (Date.now()-t1>=1500&&s.hash!==a.hash&&s.bright>a.bright+1000)?s:null;},6000)||snap();
+              out.bright1800=b.bright; out.hash1800=b.hash;
+              const c=await waitFor(()=>{const s=snap();return s.hash!==b.hash?s:null;},3000)||snap();
+              out.bright2600=c.bright; out.hash2600=c.hash;
               // 자동 아웃: 2회 반복이 끝난 시점으로 시간을 돌리면 PGM 이 비워진다
               state.scrollSeq.startedAt=Date.now()-999999; scrollSeqTick(Date.now());
               await wait(150);

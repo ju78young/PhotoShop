@@ -317,9 +317,8 @@ function redraw(){
   try{if(typeof logoOutSync==="function")logoOutSync();}catch(e){}
 }
 function buildPanel(){
-  /* 별도 스크롤 탭 숨김: 스크롤은 로고송출 탭에서 날씨 옆 배치+버튼으로 운용.
-     기존 스크롤 장면 데이터는 건드리지 않는다(탭 버튼만 숨김). */
-  document.querySelectorAll('button[data-page="scroll"]').forEach(function(t){t.style.display="none";});
+  /* v1.7.0: v1.6.22에서 숨겼던 '↔ 스크롤' 탭을 다시 표시한다 — 스크롤 띠자막 템플릿 편집은
+     그 탭에서 해야 하고, 로고송출 탭의 상시 스크롤 티커와 함께 둘 다 쓴다. */
   var group=el("logoLayerToggles");
   if(group&&!el("btnLayerLogo")){
     var lbtn=document.createElement("button");
@@ -352,10 +351,12 @@ function buildPanel(){
   if(el("liveDataPanel"))return;
   var panel=document.createElement("div");
   panel.id="liveDataPanel";
-  panel.dataset.open="1";
+  /* v1.7.0: 패널은 닫힌 채로 시작한다 — 예전엔 로고송출 화면을 열 때마다 하단 절반을 덮어
+     아래쪽 로고 세트·설정 클릭을 가로챘다. [📡 데이터 입력] 을 누를 때만 연다. */
+  panel.dataset.open="0";
   panel.style.cssText="position:fixed;left:12px;right:12px;bottom:10px;z-index:60;width:auto;max-height:50vh;overflow:auto;"
     +"background:rgba(10,22,40,.97);color:#eef4fb;border:1px solid rgba(125,190,255,.55);border-radius:14px;"
-    +"padding:12px 16px;box-shadow:0 14px 40px rgba(0,0,0,.45);font-size:16px;line-height:1.45;display:block";
+    +"padding:12px 16px;box-shadow:0 14px 40px rgba(0,0,0,.45);font-size:16px;line-height:1.45;display:none";
   panel.innerHTML=
     "<div style='font-weight:900;font-size:17px;margin-bottom:4px'>📡 실시간 데이터 송출</div>"
     +"<div id='liveDataStatus' style='opacity:.85;margin-bottom:10px'></div>"

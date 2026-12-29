@@ -1703,10 +1703,15 @@ def open_app_window(url: str) -> bool:
     if browser:
         try:
             # GPU 가속을 막지 않는다: 하드웨어 가속·래스터화·블록리스트 무시 (캔버스/AI WebGPU 자동 GPU)
+            # v1.7.0: 창을 최소화하거나 다른 창 뒤에 있어도 스크롤·시계·자동 넘김 타이머가
+            #         절전으로 늦춰지지 않게 한다 (브라우저 백그라운드 타이머 스로틀링 해제).
             subprocess.Popen(
                 [browser, f"--app={url}", "--start-maximized", "--window-size=1920,1040",
                  "--ignore-gpu-blocklist", "--enable-gpu-rasterization",
-                 "--enable-zero-copy", "--enable-unsafe-webgpu"],
+                 "--enable-zero-copy", "--enable-unsafe-webgpu",
+                 "--disable-background-timer-throttling",
+                 "--disable-renderer-backgrounding",
+                 "--disable-backgrounding-occluded-windows"],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return True
         except Exception:

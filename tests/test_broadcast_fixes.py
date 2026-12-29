@@ -35,5 +35,33 @@ class TestClientFixes(unittest.TestCase):
             self.assertIn(token, APP.replace("\r\n", "\n"))
 
 
+class TestAppWindowFlags(unittest.TestCase):
+    """v1.7.0: 앱 창(Edge/Chrome --app)이 백그라운드에서도 타이머를 늦추지 않게 하는 플래그 3종."""
+
+    def test_background_timer_throttling_disabled(self):
+        calls = []
+
+        class _FakePopen:
+            def __init__(self, cmd, **kwargs):
+                calls.append(list(cmd))
+
+        orig_find, orig_popen = server.find_app_browser, server.subprocess.Popen
+        server.find_app_browser = lambda: "chrome.exe"
+        server.subprocess.Popen = _FakePopen
+        try:
+            ok = server.open_app_window("http://127.0.0.1:8795/")
+        finally:
+            server.find_app_browser = orig_find
+            server.subprocess.Popen = orig_popen
+        self.assertTrue(ok)
+        self.assertEqual(len(calls), 1)
+        cmd = calls[0]
+        self.assertIn("--app=http://127.0.0.1:8795/", cmd)
+        for flag in ("--disable-background-timer-throttling",
+                     "--disable-renderer-backgrounding",
+                     "--disable-backgrounding-occluded-windows"):
+            self.assertIn(flag, cmd)
+
+
 if __name__ == "__main__":
     unittest.main()

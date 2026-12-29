@@ -33,8 +33,9 @@ class LiveDataOverlayTest(unittest.TestCase):
         # 인/아웃 애니메이션 선택지
         for mode in ("fade", "slide", "side", "wipe", "bounce"):
             self.assertIn(mode, js)
-        # 별도 스크롤 탭은 숨기되 장면 데이터는 건드리지 않는다
-        self.assertIn('button[data-page="scroll"]', js)
+        # v1.7.0: v1.6.22에서 숨겼던 스크롤 탭을 다시 표시한다(숨김 코드 제거) · 패널은 닫힌 채로 시작
+        self.assertNotIn('querySelectorAll(\'button[data-page="scroll"]\')', js)
+        self.assertIn('panel.dataset.open="0"', js)
         # 폰트 지정: 내장 목록 재사용 + 시스템 폰트 + 폰트 파일(기존 업로드 경로)
         self.assertIn("ldCaptionFont", js)
         self.assertIn("ldTickerFont", js)
