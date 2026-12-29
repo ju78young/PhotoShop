@@ -3,7 +3,12 @@ from pathlib import Path
 
 import server
 
-APP = (Path(__file__).resolve().parent.parent / "static" / "app.js").read_text(encoding="utf-8")
+_ROOT = Path(__file__).resolve().parent.parent
+# v1.7.0: static/app.js → static/js/{core,editor,broadcast,scroll,logo,boot}.js 로 분리 — 로드 순서대로 합쳐 검사
+APP = "\n".join(
+    (_ROOT / "static" / "js" / name).read_text(encoding="utf-8")
+    for name in ("core.js", "editor.js", "broadcast.js", "scroll.js", "logo.js", "boot.js")
+)
 SIZE = server.CG_W * server.CG_H * 4
 
 

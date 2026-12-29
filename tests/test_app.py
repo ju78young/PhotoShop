@@ -27,6 +27,24 @@ def core_js():
     return m.group(0)
 
 
+def app_js():
+    """v1.7.0: static/app.js 가 도메인별 static/js/*.js 로 나뉘어, index.html 이 불러오는 순서대로 합쳐 돌려준다.
+
+    예전 테스트들이 app.js 파일 내용에서 토큰을 검사했으므로 그 호환을 유지한다.
+    """
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    parts = []
+    for m in re.finditer(r'<script src="([^"]+\.js)(?:\?[^"]*)?"></script>', html):
+        src = m.group(1)
+        if src.endswith("live-data-overlay.js"):
+            continue
+        fp = ROOT / "static" / src.lstrip("/")
+        if fp.exists():
+            parts.append(fp.read_text(encoding="utf-8"))
+    assert parts, "script modules missing in index.html"
+    return "\n".join(parts)
+
+
 def _run_js_chromium(code):
     """node가 없는 환경에서는 Playwright headless Chromium으로 core JS를 실행한다."""
     from playwright.sync_api import sync_playwright
@@ -85,7 +103,7 @@ class TestServer(unittest.TestCase):
                 html = r.read().decode("utf-8")
             for word in ["누끼", "여권사진", "뉴스자막", "예능자막", "썸네일", "UBC", "장면", "AI 자동 누끼"]:
                 self.assertIn(word, html)
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/app.js") as r:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/js/editor.js") as r:
                 self.assertIn("drawNews", r.read().decode("utf-8"))
         finally:
             srv.shutdown()
@@ -126,7 +144,7 @@ console.log(JSON.stringify({globalCenter,globalCorner,contCorner,contCenter}));
 class TestStatic(unittest.TestCase):
     def test_tabs_and_templates(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for page in ["cut", "passport", "news", "fun", "thumb", "broadcast", "scroll", "settings"]:
             self.assertIn(f'id="page-{page}"', html)
         # v1.6.2: 방송사 이름별 템플릿 대신 실제 자막 형태 6종
@@ -270,7 +288,7 @@ class TestSecondLaunch(unittest.TestCase):
 class TestWindowGuardStatic(unittest.TestCase):
     def test_overlay_and_guard_wiring(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         self.assertIn("이미 다른 창에서 열려 있습니다", html)
         self.assertIn("이 창에서 사용하기", html)
         self.assertIn('id="windowLock"', html)
@@ -313,7 +331,7 @@ class TestWebpageExtract(unittest.TestCase):
 class TestAiAndScenesStatic(unittest.TestCase):
     def test_ai_model_and_queue(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         self.assertIn("BiRefNet lite", html)
         self.assertIn("birefnet_lite_768_fp16w.onnx", js)
         self.assertIn("birefnet_lite_512_fp16w.onnx", js)
@@ -336,7 +354,7 @@ class TestAiAndScenesStatic(unittest.TestCase):
 
     def test_scene_playlist_thumbnails_and_export(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         # 최대 장수 표기는 화면에 없어야 한다 (내부 상한만 유지)
         self.assertNotIn("최대 500장", html)
         self.assertNotIn("500장까지", html)
@@ -454,7 +472,7 @@ class TestCgBroadcast(unittest.TestCase):
 
     def test_cg_ui(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for word in ["방송송출", "덱링크", "Fill", "Key", "TAKE", "PVW", "PGM",
                      "1080i59.94"]:
             self.assertIn(word, html)
@@ -557,7 +575,7 @@ class TestUpdater(unittest.TestCase):
 
     def test_update_and_quit_ui(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for word in ["업데이트 확인", "릴리즈 페이지", "새 버전", 'id="btnUpdateRelease"', 'id="btnQuit"']:
             self.assertIn(word, html)
         for gone in ["지금 업데이트", "재시작해서 교체", 'id="updateLog"', 'id="updateProg"',
@@ -633,7 +651,7 @@ class TestUpdater(unittest.TestCase):
 class TestV130LayoutBroadcast(unittest.TestCase):
     def test_layout_no_scroll_bottom_and_monitor(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         self.assertIn("height:100dvh;overflow:hidden", html)
         self.assertIn("1920×1080", html)
         self.assertIn("QHD 2560×1440", html)
@@ -664,14 +682,14 @@ console.log(JSON.stringify({keep,erase:[d2[3],d2[7]]}));
 """)
         self.assertEqual(json.loads(out), {"keep": [255, 0, 128], "erase": [0, 255]})
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         self.assertIn("영역 긁어서 그 부분만 남기기", html)
         self.assertIn("영역 긁어서 그 부분 지우기", html)
         self.assertIn("applyRegionMask", js)
 
     def test_overlay_gif_clock_ticker(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for word in ["GIF", "네이버 시계 연동", "스크롤 문구", "방송사 시계"]:
             self.assertIn(word, html)
         for token in ["drawBroadcastOverlay", "composeBroadcast", "/api/clock",
@@ -712,7 +730,7 @@ console.log(JSON.stringify({keep,erase:[d2[3],d2[7]]}));
 class TestShortcut(unittest.TestCase):
     def test_shortcut_button_and_api(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         self.assertIn('id="btnShortcut"', html)
         self.assertIn("바로가기 만들기", html)
         self.assertIn("/api/shortcut", js)
@@ -763,7 +781,7 @@ class TestShortcut(unittest.TestCase):
 class TestSavePath(unittest.TestCase):
     def test_save_path_visible_ui(self):
         html=(ROOT/"static"/"index.html").read_text(encoding="utf-8")
-        js=(ROOT/"static"/"app.js").read_text(encoding="utf-8")
+        js=app_js()
         self.assertIn("저장 경로",html)
         self.assertIn('id="saveDir"',html)
         self.assertIn("/api/save-dir",js)
@@ -836,7 +854,7 @@ console.log(JSON.stringify({
 
     def test_caption_import_ui(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         self.assertIn("자막 불러오기 (파이널컷·프리미어)", html)
         self.assertIn(".srt,.vtt,.fcpxml,.xml", html)
         for token in ["btnCaptionImport", "parseCaptionFile", "captionStyle"]:
@@ -888,7 +906,7 @@ def _make_sample_files(td):
 class TestV160TornadoUI(unittest.TestCase):
     def test_tornado_layout_and_f7_f8_layers(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for token in ['id="btnLayerClock"', 'id="btnLayerWeather"', 'id="tornadoLayout"',
                       'id="attrBlock"', 'id="attrFont"', 'id="attrSize"', 'id="scSpeed"',
                       'id="scDir"', 'id="scBg"', 'id="ovTickerText"', 'id="cvCgPvw"',
@@ -951,7 +969,7 @@ class TestV160TornadoUI(unittest.TestCase):
 
     def test_scroll_fields_and_template_workflow(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for token in ["방송송출 목록에 추가", "누끼 → 자막으로 바로 보내기",
                       "예능자막으로 보내기", "뉴스자막으로 보내기", "+ 템플릿 변환 추가",
                       "+ 폰트 추가", "눈누 열기", "모양 프리셋", "컬러 팔레트", "스크롤 띠자막 템플릿"]:
@@ -971,7 +989,7 @@ class TestV161ProductionSplit(unittest.TestCase):
 
     def test_broadcast_keeps_quick_edit_and_attributes(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         b0 = html.index('<section class="page on" id="page-broadcast">')
         b1 = html.index('<section class="page" id="page-settings">', b0)
         bcast = html[b0:b1]
@@ -990,7 +1008,7 @@ class TestV161ProductionSplit(unittest.TestCase):
 
     def test_production_tabs_list_edit_update_flow(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for token in ["목록을 누르면 편집기로 불러옵니다", "방송송출 목록", "목록 항목 수정 저장",
                       "새 페이지로 목록 추가", "스크롤 띠자막", "모양 프리셋", "컬러 팔레트"]:
             self.assertIn(token, html)
@@ -1032,7 +1050,7 @@ class TestV160Fonts(unittest.TestCase):
                     "Gowun Dodum", "Hahmlet", "SUIT", "Spoqa Han Sans Neo", "LINE Seed KR",
                     "Nanum Myeongjo", "Nanum Square Neo", "MaruBuri"]:
             self.assertIn(fam, families)
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         self.assertGreaterEqual(js.count('category:"'), 30)
 
     def test_user_font_add_list_and_serve(self):
@@ -1363,7 +1381,7 @@ class TestV162UhdAndLayout(unittest.TestCase):
 
     def test_monitor_preset_4k_and_auto(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         self.assertIn('<option value="uhd">4K UHD 3840×2160</option>', html)
         self.assertIn('id="monitorPreset"', html)
         # 자동 맞춤: 창 폭 3200 이상 → uhd, 2300 이상 → qhd
@@ -1385,7 +1403,7 @@ class TestV162UhdAndLayout(unittest.TestCase):
         self.assertIn("header{padding:9px 22px 3px", html)
 
     def test_news_shape_templates_no_broadcaster_logo(self):
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         for tid in ["lower", "sync", "breaking", "name", "info", "tornado"]:
             self.assertIn(f'{{id:"{tid}",', js)
@@ -1405,7 +1423,7 @@ class TestV162UhdAndLayout(unittest.TestCase):
 
     def test_style_attributes_and_palette(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for tid in ["nBold", "nItalic", "nShadow", "nLine", "nStroke", "nSpacing", "nAlign",
                     "fBold", "fItalic", "fShadow", "fSpacing", "fAlign",
                     "scBold", "scItalic", "scShadow", "scLine", "scStroke", "scSpacing", "scAlign",
@@ -1425,7 +1443,7 @@ class TestV162UhdAndLayout(unittest.TestCase):
         self.assertIn("function paintStyledText", js)
 
     def test_gif_animation_helpers(self):
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for token in ["ImageDecoder", "GIF_STATES", "function gifState", "function drawBitmapOrImage",
                       "state.logoItems", "function isGifSrc", "gifHold"]:
             if token == "gifHold":
@@ -1435,7 +1453,7 @@ class TestV162UhdAndLayout(unittest.TestCase):
 
     def test_settings_page_and_custom_shortcuts(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for token in ['id="page-settings"', 'data-page="settings"', 'id="shortcutList"',
                       'id="btnShortcutReset"', 'id="setDisplay"', 'id="setDeck"', 'id="setKeys"',
                       'id="setFonts"', 'id="setGeneral"', 'id="btnOpenSettings"', "⚙ 설정"]:
@@ -1455,7 +1473,7 @@ class TestV162UhdAndLayout(unittest.TestCase):
 
     def test_list_save_load_export_all_png(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for token in ["listSaveBtn", "listLoadBtn", "listPngBtn", "listFileInput"]:
             self.assertIn(token, html)
         for token in ["function saveSceneListFile", "function loadSceneListFile",
@@ -2906,7 +2924,7 @@ class TestV163LayoutAndShortcuts(unittest.TestCase):
 class TestV164StaticAndUpdater(unittest.TestCase):
     def test_version_rebrand_and_no_tornado_branding(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
@@ -2929,7 +2947,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
 
     def test_v164_ui_elements_present(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for token in ['id="btnSafeGuide"', 'id="safeGuideChk"', 'id="safeGuideState"',
                       'id="ovClockFont"', 'id="ovClockSize"', 'id="ovClockColor"', 'id="ovClockBg"',
                       'id="ovClockBgAlpha"', 'id="ovClockRadius"', 'id="ovClockFormat"', 'id="ovClockDate"',
@@ -2950,7 +2968,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
             self.assertIn(token, js)
 
     def test_pgm_clears_every_frame_and_black_background(self):
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         # drawStudioBg: clearRect + 검정 채우기
         i = js.index("function drawStudioBg(x){")
@@ -2967,7 +2985,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
         self.assertIn("canvas.view,.stage canvas{background:#000!important", html)
 
     def test_safe_guide_design_and_toggle(self):
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         self.assertIn("W*.05,H*.05,W*.9,H*.9", js)      # Action Safe 90%
         self.assertIn("W*.10,H*.10,W*.8,H*.8", js)      # Title Safe 80%
         self.assertIn("ACTION SAFE 90%", js)
@@ -3095,7 +3113,7 @@ class TestV164StaticAndUpdater(unittest.TestCase):
             shutil.rmtree(td0, ignore_errors=True)
 
     def test_update_ui_notice_and_release_link(self):
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         for token in ["window.open", "release_url", "새 버전 v", "최신 버전입니다", "btnUpdateRelease",
                       "/api/update/check", "/api/update/status"]:
@@ -3511,7 +3529,7 @@ console.log(JSON.stringify({
 class TestV165Static(unittest.TestCase):
     def test_v165_ui_and_functions_present(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
@@ -4871,7 +4889,7 @@ class TestV166Server(unittest.TestCase):
 class TestV166Static(unittest.TestCase):
     def test_v166_tokens_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
@@ -4941,7 +4959,7 @@ class TestV166Static(unittest.TestCase):
 
     def test_v166_clock_individual_sync_and_logo_tab_static(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for token in ['id="ovClockTimeDx"', 'id="ovClockTimeDy"', 'id="ovClockDateSize"',
                       'id="ovClockDateDx"', 'id="ovClockDateDy"', 'id="btnClockResetPos"',
                       "시간 크기", "날짜 크기", "시간 X", "날짜 X", "위치 초기화",
@@ -4963,7 +4981,7 @@ class TestV166Static(unittest.TestCase):
 
     def test_v166_fcp_builtin_shapes_and_vision_ui_tokens(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         srv = (ROOT / "server.py").read_text(encoding="utf-8")
         for token in ["DEFAULT_BUILTIN_SHAPES", "FCP · 브러시 로우어서드", "FCP · 그래피티 스텐실",
                       "FCP · 모던 플래시 로우어서드", "/tpl/fcp_brush_blue.png", "/tpl/fcp_brush_orange.png",
@@ -5985,7 +6003,7 @@ console.log(JSON.stringify({invalid:weatherLayoutMode('nope'),bases,roles,texts,
 class TestV167Static(unittest.TestCase):
     def test_v167_tokens_functions_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
@@ -6545,7 +6563,7 @@ class TestV168StaticAndServer(unittest.TestCase):
 
     def test_static_tokens_and_version(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
@@ -7366,7 +7384,7 @@ class TestV169PortAndServiceWorker(unittest.TestCase):
 
     def test_static_tokens_version_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
@@ -7410,7 +7428,7 @@ class TestV1610CompactUI(unittest.TestCase):
 
     def test_static_tokens_version_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
         self.assertIn("### v1.6.10", readme)
@@ -7524,7 +7542,7 @@ class TestV1611LogoBroadcast(unittest.TestCase):
 
     def test_static_tokens_tab_order_and_logo_output_ui(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
@@ -7990,7 +8008,7 @@ class TestV1612LogoPvw(unittest.TestCase):
 
     def test_v1612_static_tokens_version_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
         self.assertIn("### v1.6.12", readme)
@@ -8255,7 +8273,7 @@ class TestV1613LogoUpright(unittest.TestCase):
 
     def test_v1613_static_tokens_version_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
         self.assertIn("### v1.6.13", readme)
@@ -8476,7 +8494,7 @@ class TestV1613LogoShortcutPower(unittest.TestCase):
 
     def test_v1613_logo_shortcut_power_static_tokens(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
         l0 = html.index('<section class="page" id="page-logo">')
@@ -8766,7 +8784,7 @@ class TestV1614LogoEditModes(unittest.TestCase):
 
     def test_v1614_static_tokens_version_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
         self.assertIn("### v1.6.14", readme)
@@ -9252,7 +9270,7 @@ class TestV1615DefaultLogoSeeds(unittest.TestCase):
 
     def test_v1615_static_tokens_version_and_layout(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
         self.assertIn("### v1.6.15", readme)
@@ -9731,7 +9749,7 @@ class TestV1616LogoOffFadeOut(unittest.TestCase):
 
     def test_v1616_static_tokens_version_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
@@ -10060,7 +10078,7 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
     def test_v1617_cache_no_store_headers_and_assets_version(self):
         self.assertEqual(server.VERSION, "1.6.24")
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn('id="verNow">v1.6.24', html)
@@ -10069,7 +10087,8 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
         self.assertIn('LOGO_PRESET_EXPORT_VERSION="1.6.24"', js)
         # v1.6.18: index.html 은 ?v= 플레이스홀더를 쓰고 서버가 VERSION 으로 치환한다
         self.assertIn('<script src="stickers.js?v=__APP_VERSION__"></script>', html)
-        self.assertIn('<script src="app.js?v=__APP_VERSION__"></script>', html)
+        for mod in ("core", "editor", "broadcast", "scroll", "logo", "boot"):
+            self.assertIn('<script src="js/%s.js?v=__APP_VERSION__"></script>' % mod, html)
         for tok in ['NO_CACHE_HEADER = "no-store, no-cache, must-revalidate, max-age=0"',
                     'super().send_header("Cache-Control", NO_CACHE_HEADER)',
                     'super().send_header("Pragma", "no-cache")', 'super().send_header("Expires", "0")',
@@ -10101,12 +10120,12 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
                     return r.headers
 
             cc = "no-store, no-cache, must-revalidate, max-age=0"
-            for path in ["/", "/index.html", "/app.js?v=1.6.24", "/app.js", "/stickers.js"]:
+            for path in ["/", "/index.html", "/js/core.js?v=1.6.24", "/js/core.js", "/stickers.js"]:
                 h = head(path)
                 self.assertEqual(h.get("Cache-Control"), cc, path)
                 self.assertEqual(h.get("Pragma"), "no-cache", path)
                 self.assertEqual(h.get("Expires"), "0", path)
-            for path in ["/", "/app.js"]:
+            for path in ["/", "/js/core.js"]:
                 h = head(path, "HEAD")
                 self.assertEqual(h.get("Cache-Control"), cc, path)
                 self.assertEqual(h.get("Pragma"), "no-cache", path)
@@ -10166,7 +10185,8 @@ class TestV1617CacheAndLogoMenu(unittest.TestCase):
               return {onPx,t0px,t0Fade,t0onAir,t0raf,t200px,t200Fade,t550px,t550Fade,done,scripts};
             }""")
             # 실행 중 스크립트는 서버 VERSION 쿼리로 불러온다
-            self.assertIn("app.js?v=1.6.24", r["scripts"])
+            self.assertIn("js/core.js?v=1.6.24", r["scripts"])
+            self.assertIn("js/boot.js?v=1.6.24", r["scripts"])
             self.assertIn("stickers.js?v=1.6.24", r["scripts"])
             # ON 완료 뒤에는 로고가 진하게 보인다
             self.assertGreater(r["onPx"][0], 240); self.assertLess(r["onPx"][1], 80)
@@ -10700,7 +10720,8 @@ class TestV1618LogoOffRobustness(unittest.TestCase):
         """index.html 의 ?v= 는 플레이스홀더이고, 서버가 VERSION 으로 치환해 내보내 항상 일치한다."""
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn('<script src="stickers.js?v=__APP_VERSION__"></script>', html)
-        self.assertIn('<script src="app.js?v=__APP_VERSION__"></script>', html)
+        for mod in ("core", "editor", "broadcast", "scroll", "logo", "boot"):
+            self.assertIn('<script src="js/%s.js?v=__APP_VERSION__"></script>' % mod, html)
         self.assertNotRegex(html, r'\?v=\d')
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         self.assertIn('__APP_VERSION__', src)
@@ -10714,18 +10735,23 @@ class TestV1618LogoOffRobustness(unittest.TestCase):
                     body = r.read().decode("utf-8")
                 self.assertNotIn("__APP_VERSION__", body)
                 out = {}
-                for name in ("stickers.js", "app.js"):
+                for name in ("stickers.js", "js/core.js", "js/editor.js", "js/broadcast.js", "js/scroll.js", "js/logo.js", "js/boot.js"):
                     m = re.search(r'<script src="' + re.escape(name) + r'\?v=([^"]+)"></script>', body)
                     self.assertIsNotNone(m, name)
                     out[name] = m.group(1)
                 return out
             for path in ("/", "/index.html"):
                 q = scripts(path)
-                self.assertEqual(q, {"stickers.js": server.VERSION, "app.js": server.VERSION}, path)
+                self.assertEqual(q, {"stickers.js": server.VERSION, "js/core.js": server.VERSION,
+                                     "js/editor.js": server.VERSION, "js/broadcast.js": server.VERSION,
+                                     "js/scroll.js": server.VERSION, "js/logo.js": server.VERSION,
+                                     "js/boot.js": server.VERSION}, path)
             # VERSION 을 바꿔도 응답 쿼리가 항상 따라간다 (수동 관리 빠짐 방지)
             server.VERSION = "9.9.9"
             q = scripts("/")
-            self.assertEqual(q, {"stickers.js": "9.9.9", "app.js": "9.9.9"})
+            self.assertEqual(q, {"stickers.js": "9.9.9", "js/core.js": "9.9.9", "js/editor.js": "9.9.9",
+                                  "js/broadcast.js": "9.9.9", "js/scroll.js": "9.9.9", "js/logo.js": "9.9.9",
+                                  "js/boot.js": "9.9.9"})
         finally:
             server.VERSION = orig
             srv.shutdown()
@@ -10734,7 +10760,7 @@ class TestV1618LogoOffRobustness(unittest.TestCase):
     def test_v1618_version_bump_and_docs(self):
         """v1.6.18 버전 표기·내보내기 JSON·README 릴리즈 노트가 함께 올라갔다."""
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
@@ -10769,7 +10795,7 @@ class TestV1619LogoManualAndLayout(unittest.TestCase):
 
     def test_v1619_static_tokens_version_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
@@ -11291,7 +11317,7 @@ class TestV1620LogoStabilityAndCrossfade(unittest.TestCase):
 
     def test_v1620_static_tokens_version_and_docs(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         src = (ROOT / "server.py").read_text(encoding="utf-8")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(server.VERSION, "1.6.24")
@@ -11894,7 +11920,7 @@ class TestV1621ScrollPreviewRepaint(unittest.TestCase):
     """
 
     def test_v1621_static_tokens(self):
-        js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+        js = app_js()
         for tok in ["const scrollSeqNow=state.scrollSeq||{};",
                     'const scrollSeqActive=!!(scrollSeqNow.sceneId&&(scrollSeqNow.phase==="lead"||scrollSeqNow.phase==="playing")',
                     "const pgmAnim=animated(pgmScene());",

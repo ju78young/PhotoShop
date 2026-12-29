@@ -15,7 +15,9 @@ class LiveDataOverlayTest(unittest.TestCase):
     def test_script_loaded_after_app(self):
         html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
         self.assertIn("live-data-overlay.js", html)
-        self.assertLess(html.index("app.js"), html.index("live-data-overlay.js"))
+        # v1.7.0: app.js 가 도메인별 js/*.js 로 나뉘어, 마지막 앱 모듈(boot.js) 뒤에 오버레이가 로드된다
+        self.assertIn("js/boot.js", html)
+        self.assertLess(html.index("js/boot.js"), html.index("live-data-overlay.js"))
 
     def test_overlay_hooks_existing_composition(self):
         js = (ROOT / "static" / "live-data-overlay.js").read_text(encoding="utf-8")
