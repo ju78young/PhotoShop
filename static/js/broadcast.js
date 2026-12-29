@@ -1015,6 +1015,7 @@ async function cgTake(keepPgm,opts){
   }finally{
     if(!taken&&scene.type==="scroll"){state.scrollSeq=seqBefore;updateScrollSeqUI();}
     state.cgBusy=false;
+    try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
   }
 }
 /* 자막송출 키: ↑↓ 선택 · 엔터 = 스탠바이만 · 스페이스바 = TAKE 송출
@@ -1068,6 +1069,7 @@ async function cgClear(){
   if(typeof scrollSeqReset==="function")scrollSeqReset();
   renderScenes();drawCgPvw();if(d)cgStatusText(d);
   toast("화면을 비웠습니다 (투명) — 자동 넘김도 꺼졌습니다");
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
 }
 /* v1.6.7: [⏹ 전체 비우기] — 이 탭(방송송출)의 자막 + F7 시계 + F8 날씨 + 스크롤을 한 번에 끄고 투명(검은) 화면
    v1.6.11: 로고송출은 별도 파이프라인이라 이 비우기가 건드리지 않는다 (🏷️ 로고송출 탭에서 따로 끈다). */
@@ -1088,5 +1090,255 @@ async function clearAllOutput(){
   toast("⏹ 전체 비우기 — 자막·시계·날씨·스크롤을 모두 끄고 화면을 비웠습니다"+(autoWasOn?" · 자동 넘김도 꺼짐":"")+" (Alt+Esc · Ctrl+Shift+X)");
   let d=null;
   try{d=await clearReq;pushed=!!d;}catch(e){}
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
   return {ok:true,pushed,clock:false,weather:false,scroll:"idle",pgm:null,autoOff:true};
+}
+
+/* =====================================================================
+   v1.7.0: 서버 송출 엔진(cg_engine.py) 상태 동기화 · 복원 · 폴링 (클라이언트)
+   - 상태가 바뀔 때마다 가벼운 타임라인 스냅샷을 POST /api/engine/sync 로 보낸다(디바운스).
+   - 새로고침·재접속 시 GET /api/cg/state · /api/logo-out/state 로 실제 송출 상태를 복원한다.
+   - 600ms 폴링(GET /api/engine/state)은 생존 신호 겸, 브라우저가 없던 동안 서버가 진행한
+     이벤트(scroll_out · auto_take · logo_advance)를 받아 화면에 반영한다.
+   ===================================================================== */
+const ENGINE_SYNC_DEBOUNCE_MS=120;
+let _engineSyncTimer=0, _enginePollTimer=0, _enginePollBusy=false;
+let _engineLastSeq=0, _engineInited=false, _engineApplying=false, _engineRestored=false, _engineActive=false;
+
+function engineTrimValue(v){
+  if(typeof v==="string"){ if(v.startsWith("data:")&&v.length>2048)return ""; return v.length>20000?v.slice(0,20000):v; }
+  return v;
+}
+function engineTrimFields(f){
+  const o={}; if(!f||typeof f!=="object")return o;
+  for(const k of Object.keys(f)){const v=f[k]; o[k]=(typeof v==="string")?engineTrimValue(v):v;}
+  return o;
+}
+function engineTrimElements(els){
+  if(!Array.isArray(els))return [];
+  return els.slice(0,80).map(e=>{
+    if(!e||typeof e!=="object")return e;
+    const d={};
+    for(const k of Object.keys(e)){ d[k]=(k==="imgSrc"||k==="src"||k==="dataUrl")?engineTrimValue(e[k]):e[k]; }
+    return d;
+  });
+}
+function engineSceneMeta(sc){
+  if(!sc)return null;
+  return {id:sc.id,type:sc.type,tpl:sc.tpl||"",layout:sc.layout||null,fields:engineTrimFields(sc.fields||{})};
+}
+function engineSceneSnapshot(sc){
+  if(!sc)return null;
+  return {id:sc.id,type:sc.type,tpl:sc.tpl||"",layout:sc.layout||null,cue:sc.cue||"",
+    fields:engineTrimFields(sc.fields||{}),elements:engineTrimElements(sc.elements||[]),
+    spans:(sc.spans&&typeof sc.spans==="object")?sc.spans:{}};
+}
+function engineCgSnapshot(){
+  const pg=pgmScene(), pgActive=(pg&&state.cgPgm>=0)?pg:null;
+  const seq=state.scrollSeq||{};
+  let span=0,speedPx=0;
+  try{
+    if(seq.sceneId){
+      const s=state.scenes.find(x=>x&&x.id===seq.sceneId);
+      if(s){const m=scrollMetricsFor(s.fields||{});span=m.B.span;speedPx=m.B.speedPx;}
+    }
+  }catch(e){}
+  return {
+    running:!!state.cgRunning,
+    pgm_scene_id:pgActive?pgActive.id:(state.cgPgmId||null),
+    pgm_scene:engineSceneSnapshot(pgActive||state.cgPgmHeld||null),
+    pgm_index:(state.cgPgm!=null?state.cgPgm:-1),
+    preview_id:state.cgPreviewId||null,
+    scenes:(state.scenes||[]).slice(0,500).map(engineSceneMeta),
+    fade_ms:+$("cgFade").value||0,
+    auto_take:{sec:+$("autoTakeSec").value||0,last_take_at:state.lastTakeAt||0},
+    scroll:{scene_id:seq.sceneId||null,phase:seq.phase||"idle",started_at:seq.startedAt||0,
+      repeats:seq.repeats||2,span:span,speed_px:speedPx},
+    clock_offset_ms:(state.overlay&&+state.overlay.clockOffset)||0,
+    client_at:Date.now()
+  };
+}
+function engineLogoSnapshot(){
+  const lo=state.logoOut||{}, pl=state.logoPlay||{};
+  return {
+    on_air:!!lo.onAir, running:!!lo.running, force_air:!!lo.forceAir,
+    output_state:lo.outputState||"off", master:state.logoMaster!==false,
+    overlap:!!state.logoOverlap, overlap_cleared:!!state.logoOverlapCleared,
+    pgm_id:state.logoPgmId||null, selected_id:state.logoSelected||null,
+    items:(state.logoItems||[]).slice(0,80).map(it=>({id:it.id,name:it.name||"",on:!!it.on,
+      duration:+it.duration||0,kind:it.kind||"image",clock:!!it.clock,live:!!it.live,
+      x:+it.x||0,y:+it.y||0,w:+it.w||0,h:+it.h||0,blank:!!it.blank})),
+    playlist:{playing:!!pl.playing,idx:(pl.idx!=null?pl.idx:-1),cur_id:pl.curId||null,
+      started_at:pl.startedAt||0,last_tick_at:pl.lastTickAt||0,loop:!!pl.loop,
+      mode:pl.mode||"all",section_ids:Array.isArray(pl.sectionIds)?pl.sectionIds:null,manual:!!pl.manual},
+    edit_mode:!!state.logoEditMode, edit_target:state.logoEditTarget||"logo",
+    crossfade_sec:(state.logoCrossfadeSec!=null?+state.logoCrossfadeSec:0.45),
+    clock_on:!!(typeof logoClockLayerOn==="function"&&logoClockLayerOn()),
+    weather_on:!!(typeof logoWeatherLayerOn==="function"&&logoWeatherLayerOn()),
+    overlay:{clockOffset:(state.overlay&&+state.overlay.clockOffset)||0,clockSource:(state.overlay&&state.overlay.clockSource)||""},
+    client_at:Date.now()
+  };
+}
+async function engineSyncNow(keepalive){
+  if(_engineApplying)return null;
+  try{
+    const payload={client_id:FRAME_CLIENT,cg:engineCgSnapshot(),logo:engineLogoSnapshot()};
+    const opts={method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)};
+    if(keepalive)opts.keepalive=true;   // 새로고침·창 닫힘 직전 마지막 상태를 서버 엔진에 남긴다
+    const r=await fetch("/api/engine/sync",opts);
+    const d=await r.json();
+    if(d&&d.ok){
+      _engineActive=true;
+      if(typeof d.server_seq==="number"&&d.server_seq>_engineLastSeq)_engineLastSeq=d.server_seq;
+    }
+    return d;
+  }catch(e){return null;}
+}
+function engineSyncSoon(delay){
+  if(_engineApplying)return;
+  clearTimeout(_engineSyncTimer);
+  _engineSyncTimer=setTimeout(()=>{engineSyncNow();},delay==null?ENGINE_SYNC_DEBOUNCE_MS:delay);
+}
+/* 서버가 브라우저 없이 진행한 이벤트를 클라이언트 화면·상태에 반영 */
+function engineApplyEvents(events){
+  let needCg=false, sendCg=false, needLogo=false;
+  for(const ev of events||[]){
+    if(!ev||typeof ev!=="object")continue;
+    if(ev.type==="scroll_out"){
+      if(state.scrollSeq&&state.scrollSeq.sceneId===ev.scene_id){
+        state.scrollSeq.phase="out";state.scrollSeq.endedAt=ev.at||Date.now();try{updateScrollSeqUI();}catch(e){}
+      }
+      if(ev.pgm&&state.cgPgmId===ev.scene_id){
+        state.cgPgm=-1;state.cgPgmId=null;state.cgPgmHeld=null;state.cgPgmLast=null;
+      }
+      needCg=true;
+    }else if(ev.type==="auto_take"){
+      const idx=sceneIndexById(ev.scene_id);
+      if(idx>=0){
+        const sc=state.scenes[idx];
+        state.cgPgm=idx;state.cgPgmId=sc.id;state.cgPgmHeld=null;state.lastTakeAt=ev.at||Date.now();
+        state.cgPreview=(idx+1)%state.scenes.length;
+        state.cgPreviewId=state.scenes[state.cgPreview]?state.scenes[state.cgPreview].id:null;
+        setCgCursor(state.cgPreview);
+        if(sc.type==="scroll"&&typeof scrollSeqBeginLead==="function")scrollSeqBeginLead(sc);
+        else if(typeof scrollSeqReset==="function"&&state.scrollSeq&&state.scrollSeq.sceneId!==sc.id)scrollSeqReset();
+        needCg=true;sendCg=true;
+      }
+    }else if(ev.type==="logo_advance"){
+      if(ev.cur_id){state.logoPgmId=ev.cur_id;state.logoPlay.curId=ev.cur_id;if(ev.idx!=null)state.logoPlay.idx=ev.idx;state.logoSelected=ev.cur_id;}
+      if(ev.ended){state.logoPlay.playing=false;state.logoPlay.startedAt=0;state.logoPlay.lastTickAt=0;}
+      needLogo=true;
+    }
+  }
+  if(needCg){try{renderScenes();drawCgPvw(true);}catch(e){}}
+  if(sendCg&&state.cgRunning){
+    const pg=pgmScene();
+    if(pg){try{sendCgFrame(composeBroadcast(pg),0).catch(()=>{});}catch(e){}}
+  }
+  if(needLogo){
+    try{updateLogoRemoteUI();renderLogoList();drawLogoStage();}catch(e){}
+    if(state.logoOut.onAir&&state.logoOut.running&&!state.logoOut.forceAir){try{logoOutPush(0);}catch(e){}}
+  }
+  try{engineSyncSoon(60);}catch(e){}
+}
+async function pollEngineState(){
+  if(_enginePollBusy)return;
+  _enginePollBusy=true;
+  try{
+    const d=await (await fetch("/api/engine/state?since="+(+_engineLastSeq||0))).json();
+    if(d&&d.ok&&typeof d.server_seq==="number"&&d.server_seq>_engineLastSeq){
+      const evs=(d.events||[]).filter(e=>e&&e.seq>_engineLastSeq);
+      _engineLastSeq=d.server_seq;
+      if(evs.length)engineApplyEvents(evs);
+    }
+  }catch(e){}
+  _enginePollBusy=false;
+}
+/* 새로고침·재접속 복원: 서버 송출 상태 → 클라이언트 state/DOM */
+async function restoreEngineState(){
+  let cgD=null,lgD=null;
+  try{cgD=await (await fetch("/api/cg/state")).json();}catch(e){}
+  try{lgD=await (await fetch("/api/logo-out/state")).json();}catch(e){}
+  const maxSeq=Math.max(+((cgD&&cgD.server_seq)||0),+((lgD&&lgD.server_seq)||0));
+  if(maxSeq>_engineLastSeq)_engineLastSeq=maxSeq;
+  if(!(cgD&&cgD.ok&&cgD.updated_at)&&!(lgD&&lgD.ok&&lgD.updated_at))return false;
+  _engineApplying=true;
+  try{
+    if(cgD&&cgD.ok&&cgD.cg&&cgD.updated_at){
+      if(cgD.output)try{cgStatusText(cgD.output);}catch(e){}
+      const cg=cgD.cg;
+      let idx=-1;
+      if(cg.pgm_scene_id){
+        idx=sceneIndexById(cg.pgm_scene_id);
+        if(idx<0&&cg.pgm_scene){
+          const sc=Object.assign({},cg.pgm_scene);
+          if(!sc.id)sc.id=cg.pgm_scene_id;
+          if(!Array.isArray(sc.elements))sc.elements=[];
+          state.scenes.push(sc);ensureSceneIds(state.scenes);sceneIdSeqInit();
+          idx=state.scenes.length-1;
+        }
+        if(idx>=0){
+          state.cgPgm=idx;state.cgPgmId=state.scenes[idx].id;state.cgPgmHeld=null;
+          state.cgPreview=(idx+1)%state.scenes.length;
+          state.cgPreviewId=state.scenes[state.cgPreview]?state.scenes[state.cgPreview].id:null;
+          state.cgCursor=state.cgPreview;state.cgCursorId=state.cgPreviewId;
+        }
+      }
+      const ss=cgD.scroll;
+      if(ss&&ss.scene_id){
+        state.scrollSeq={sceneId:ss.scene_id,phase:ss.phase||"lead",startedAt:+ss.started_at||Date.now(),repeats:+ss.repeats||2};
+        if(ss.phase==="out")state.scrollSeq.endedAt=Date.now();
+      }
+      if(cgD.auto_take){
+        const sec=+cgD.auto_take.sec||0, sel=$("autoTakeSec");
+        if(sel&&[...sel.options].some(o=>o.value===String(sec)))sel.value=String(sec);
+        state.lastTakeAt=+cgD.auto_take.last_take_at||Date.now();
+      }
+      if(cgD.clock&&isFinite(+cgD.clock.offset_ms)){state.overlay=state.overlay||{};state.overlay.clockOffset=+cgD.clock.offset_ms||0;}
+      if(idx>=0||(ss&&ss.scene_id)){
+        try{renderScenes();drawCgPvw(true);updateScrollSeqUI();}catch(e){}
+        const pg=pgmScene();
+        if(pg&&state.cgRunning){try{sendCgFrame(composeBroadcast(pg),0).catch(()=>{});}catch(e){}}
+      }
+    }
+    if(lgD&&lgD.ok&&lgD.logo&&lgD.updated_at){
+      const lg=lgD.logo;
+      if(lgD.output)try{logoOutApplyStatus(lgD.output);}catch(e){}
+      state.logoMaster=lg.master!==false;
+      state.logoOverlap=!!lg.overlap;const oc=$("logoOverlapOn");if(oc)oc.checked=state.logoOverlap;
+      state.logoOverlapCleared=!!lg.overlap_cleared;
+      const hasId=id=>id&&(state.logoItems||[]).some(it=>it&&it.id===id);
+      state.logoPgmId=hasId(lg.pgm_id)?lg.pgm_id:null;
+      if(hasId(lg.selected_id))state.logoSelected=lg.selected_id;
+      const pl=lg.playlist||{};
+      state.logoPlay=Object.assign({},state.logoPlay,{playing:!!pl.playing,idx:(pl.idx!=null?pl.idx:-1),
+        curId:pl.cur_id||null,startedAt:+pl.started_at||0,lastTickAt:+pl.last_tick_at||0,
+        loop:!!pl.loop,mode:pl.mode||"all",sectionIds:Array.isArray(pl.section_ids)?pl.section_ids:null,manual:!!pl.manual});
+      const outRunning=!!(lgD.output&&lgD.output.running);
+      state.logoOut.running=outRunning||(!!lg.force_air);
+      state.logoOut.forceAir=!!lg.force_air&&!outRunning;
+      state.logoOut.onAir=!!lg.on_air&&(outRunning||state.logoOut.forceAir);
+      state.logoOut.outputState=outRunning?"decklink":(state.logoOut.forceAir?"preview":(lg.output_state==="error"?"error":"off"));
+      state.logoOut.dirty=true;
+      const co=$("ovClockOn"),wo=$("ovWeatherOn");
+      if(co)co.checked=!!lg.clock_on;if(wo)wo.checked=!!lg.weather_on;
+      if(lg.overlay){state.overlay=state.overlay||{};state.overlay.clockOffset=+lg.overlay.clockOffset||0;state.overlay.clockSource=lg.overlay.clockSource||state.overlay.clockSource||"";}
+      try{syncLayerButtons();}catch(e){}
+      try{updateLogoRemoteUI();renderLogoList();drawLogoStage();}catch(e){}
+      if(state.logoOut.onAir&&state.logoOut.running&&!state.logoOut.forceAir){try{logoOutPush(0);}catch(e){}}
+    }
+    _engineRestored=true;
+    try{engineSyncSoon(40);}catch(e){}
+    return true;
+  }finally{_engineApplying=false;}
+}
+function initCgEngineClient(){
+  if(_engineInited)return;
+  _engineInited=true;
+  setTimeout(()=>{restoreEngineState().catch(()=>{}).finally(()=>{engineSyncSoon(80);});},60);
+  if(!_enginePollTimer)_enginePollTimer=setInterval(()=>{pollEngineState();},600);
+  /* 새로고침·창 닫힘 직전 마지막 상태를 keepalive 로 밀어 둔다 — 재접속 복원이 최신이 되게 */
+  try{
+    window.addEventListener("pagehide",()=>{try{clearTimeout(_engineSyncTimer);engineSyncNow(true);}catch(e){}});
+  }catch(e){}
 }

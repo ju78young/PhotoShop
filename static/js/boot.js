@@ -1199,6 +1199,7 @@ $("btnCgClear").addEventListener("click",async()=>{
   state.cgPgm=-1;state.cgPgmId=null;state.cgPgmHeld=null;state.cgPgmLast=null;
   if(typeof scrollSeqReset==="function")scrollSeqReset();
   renderScenes();drawCgPvw();if(d)cgStatusText(d);toast("화면을 비웠습니다 (투명)");
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
 });
 $("btnCgClearAll").addEventListener("click",()=>{clearAllOutput();});
 document.addEventListener("keydown",e=>{
@@ -1244,6 +1245,7 @@ $("autoTakeSec").addEventListener("change",()=>{
   toast(+$("autoTakeSec").value
     ?"송출 중 "+$("autoTakeSec").value+"초마다 다음 페이지로 자동 TAKE합니다"
     :"자동 넘김을 껐습니다");
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
 });
 setInterval(autoTakeTick,500);
 renderCgScenes();
@@ -2060,3 +2062,5 @@ window.addEventListener("keydown",e=>{
   if(typeof drawFun==="function"){try{drawFun();}catch(e){}}
   if(typeof drawNews==="function"){try{drawNews();}catch(e){}}
 })();
+/* v1.7.0: 서버 송출 엔진(cg_engine.py)과 상태 동기화·새로고침 복원 시작 */
+if(typeof initCgEngineClient==="function"){try{initCgEngineClient();}catch(e){}}

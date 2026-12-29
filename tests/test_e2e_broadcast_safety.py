@@ -128,6 +128,42 @@ def _frame_alpha_count(frame: bytes) -> int:
         return 0
 
 
+class _FakeStdin:
+    def __init__(self):
+        self.closed = False
+
+    def write(self, b):
+        return len(b)
+
+    def flush(self):
+        pass
+
+    def close(self):
+        self.closed = True
+
+
+class _FakeProc:
+    """DeckLink 없이도 서버 CgOutput 이 '송출 중(running)' 상태로 돌게 하는 가짜 ffmpeg 프로세스."""
+
+    def __init__(self, cmd=None, **kwargs):
+        self.stdin = _FakeStdin()
+        self.stderr = iter(())
+        self.pid = 4321
+        self._rc = None
+
+    def poll(self):
+        return self._rc
+
+    def terminate(self):
+        self._rc = 0
+
+    def wait(self, timeout=None):
+        return 0
+
+    def kill(self):
+        self._rc = -9
+
+
 class TestE2EBroadcastSafety(unittest.TestCase):
     def test_take_clear_ignores_late_frame(self):
         """TAKE → 비우기 → 늦게 도착한 이전 순번 프레임은 서버에서 버려져 화면이 투명으로 남는다."""
@@ -407,6 +443,140 @@ class TestE2EBroadcastSafety(unittest.TestCase):
             self.assertEqual(after["s"], 4)
             self.assertEqual(after["e"], 4)
             self.assertEqual(errs, [])
+
+    def test_refresh_restores_cg_pgm_and_scroll_state(self):
+        """4단계: 스크롤 장면을 TAKE·재생 중 브라우저를 새로고침해도 서버 엔진 상태로 PGM·스크롤이 그대로 복원된다."""
+        with _pw_page() as (page, errs):
+            orig_popen = server.CG._popen
+            server.CG._popen = lambda cmd, **kw: _FakeProc()
+            ok, msg = server.CG.start("ffmpeg", "F", "K")
+            self.assertTrue(ok, msg)
+            try:
+                before = page.evaluate("""async () => {
+                  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+                  openPage('broadcast'); await wait(250);
+                  document.getElementById('cgFade').value='0';
+                  const auto=document.getElementById('autoTakeSec');
+                  auto.value='5'; auto.dispatchEvent(new Event('change',{bubbles:true}));
+                  const sc={id:newSceneId(), type:'scroll', tpl:'scroll_lower',
+                    fields:Object.assign({}, scrollFieldsFromTemplate(SCROLL_TEMPLATES[0]),
+                      {ovTickerText:'새로고침해도 이어서 흐르는 스크롤 문구입니다', scRepeat:'2'})};
+                  state.scenes.unshift(sc);
+                  setCgCursor(0); setCgPreview(0); renderScenes();
+                  await refreshCgStatus();            // 실제 송출 running=true 반영
+                  const okTake=await cgTake(); await wait(80);
+                  document.getElementById('btnScrollPlay').click(); await wait(300);
+                  // 엔진 동기화(디바운스 120ms) 완료 기다림
+                  await wait(300);
+                  const es=await (await fetch('/api/cg/state')).json();
+                  return {id:sc.id, okTake, running:state.cgRunning,
+                    pgmId:state.cgPgmId, phase:state.scrollSeq.phase, startedAt:state.scrollSeq.startedAt,
+                    autoSec:auto.value, enginePgm:es.cg&&es.cg.pgm_scene_id, enginePhase:es.scroll&&es.scroll.phase,
+                    engineScrollId:es.scroll&&es.scroll.scene_id,
+                    engineRunning:es.cg&&es.cg.running};
+                }""")
+                self.assertTrue(before["running"])
+                self.assertEqual(before["pgmId"], before["id"])
+                self.assertEqual(before["phase"], "playing")
+                self.assertEqual(before["enginePgm"], before["id"])
+                self.assertEqual(before["engineScrollId"], before["id"])
+                self.assertEqual(before["enginePhase"], "playing")
+                self.assertTrue(before["engineRunning"])
+
+                page.reload(wait_until="load")
+                page.wait_for_timeout(1300)
+                after = page.evaluate("""async () => {
+                  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+                  openPage('broadcast'); await wait(250);
+                  const pg=pgmScene();
+                  let bright=0;
+                  if(pg){const fr=composeBroadcast(pg);const d=fr.getContext('2d').getImageData(0,0,1920,1080).data;
+                    for(let i=3;i<d.length;i+=4){if(d[i]>0)bright++;}}
+                  return {running:state.cgRunning, pgmId:state.cgPgmId, same:!!(pg&&pg.id===state.scenes.find(s=>s.id===state.cgPgmId)?.id),
+                    phase:state.scrollSeq.phase, startedAt:state.scrollSeq.startedAt,
+                    autoSec:document.getElementById('autoTakeSec').value, bright, pgmType:pg&&pg.type};
+                }""")
+                self.assertTrue(after["running"])
+                self.assertEqual(after["pgmId"], before["id"])
+                self.assertEqual(after["pgmType"], "scroll")
+                self.assertEqual(after["phase"], "playing")
+                self.assertEqual(after["startedAt"], before["startedAt"])   # 진행 시각이 이어진다
+                self.assertEqual(after["autoSec"], "5")
+                self.assertGreater(after["bright"], 1000)                   # PGM 스크롤 화면이 복원됨
+                self.assertEqual(errs, [])
+            finally:
+                server.CG._popen = orig_popen
+                server.CG.stop()
+
+    def test_refresh_restores_logo_on_overlap_clock(self):
+        """4단계: 로고 ON + 겹침 표시 + 시계 레이어 상태가 브라우저 새로고침 뒤에도 그대로 복원된다."""
+        with _pw_page() as (page, errs):
+            orig_popen = server.LOGO_OUT._popen
+            server.LOGO_OUT._popen = lambda cmd, **kw: _FakeProc()
+            ok, msg = server.LOGO_OUT.start("ffmpeg", "F", "K")
+            self.assertTrue(ok, msg)
+            try:
+                before = page.evaluate("""async () => {
+                  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+                  const $=id=>document.getElementById(id);
+                  openPage('logo'); await wait(350);
+                  state.logoItems=[]; state.logoSelected=null; state.logoPgmId=null; state.logoPresets=[];
+                  state.logoOverlap=false; state.logoOverlapCleared=false; state.logoPlay.playing=false;
+                  const mk=c=>makeLogoDataUrl(80,60,(x,w,h)=>{x.fillStyle=c;x.fillRect(0,0,w,h);});
+                  const a=addLogoItem(mk('#ff0000'),'복원A',{x:100,y:100,w:240,h:180,duration:0});
+                  const b=addLogoItem(mk('#00ff00'),'복원B',{x:500,y:100,w:240,h:180,duration:0});
+                  state.logoItems.forEach(it=>{it.on=true;}); logoItemsSave(); renderLogoList();
+                  const ov=$('logoOverlapOn'); ov.checked=true; ov.dispatchEvent(new Event('change',{bubbles:true}));
+                  const ck=$('ovClockOn'); ck.checked=true; ck.dispatchEvent(new Event('change',{bubbles:true}));
+                  $('logoOutFill').value='F'; $('logoOutKey').value='K'; logoOutSaveSettings();
+                  await wait(80);
+                  const onOK=await logoBroadcastOn(); await wait(150);
+                  logoTakeSlot(a.id,true); await wait(350);
+                  await wait(250);   // 엔진 동기화 완료
+                  const es=await (await fetch('/api/logo-out/state')).json();
+                  return {a:a.id, b:b.id, onOK, onAir:state.logoOut.onAir, running:state.logoOut.running,
+                    out:state.logoOut.outputState, overlap:state.logoOverlap, clockOn:$('ovClockOn').checked,
+                    pgm:state.logoPgmId, cleared:state.logoOverlapCleared,
+                    engineOnAir:es.logo&&es.logo.on_air, engineOverlap:es.logo&&es.logo.overlap,
+                    engineClock:es.logo&&es.logo.clock_on, enginePgm:es.logo&&es.logo.pgm_id,
+                    engineOutRunning:es.output&&es.output.running};
+                }""")
+                self.assertTrue(before["onOK"])
+                self.assertTrue(before["onAir"]); self.assertTrue(before["running"])
+                self.assertEqual(before["out"], "decklink")
+                self.assertTrue(before["overlap"]); self.assertTrue(before["clockOn"])
+                self.assertFalse(before["cleared"])
+                self.assertIn(before["pgm"], (before["a"], before["b"]))
+                self.assertTrue(before["engineOnAir"]); self.assertTrue(before["engineOverlap"])
+                self.assertTrue(before["engineClock"]); self.assertTrue(before["engineOutRunning"])
+                self.assertEqual(before["enginePgm"], before["pgm"])
+
+                page.reload(wait_until="load")
+                page.wait_for_timeout(1500)
+                after = page.evaluate("""async () => {
+                  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+                  openPage('logo'); await wait(250);
+                  const $=id=>document.getElementById(id);
+                  const pg=$('cvLogoPgm');let nz=0;
+                  try{const d=pg.getContext('2d').getImageData(0,0,pg.width,pg.height).data;
+                    for(let i=3;i<d.length;i+=4){if(d[i]>0)nz++;}}catch(e){}
+                  return {onAir:state.logoOut.onAir, running:state.logoOut.running, out:state.logoOut.outputState,
+                    overlap:state.logoOverlap, overlapChk:$('logoOverlapOn').checked,
+                    clockOn:$('ovClockOn').checked, pgm:state.logoPgmId, cleared:state.logoOverlapCleared,
+                    active:logoActiveList().length, pgmAlpha:nz, master:state.logoMaster};
+                }""")
+                self.assertTrue(after["onAir"]); self.assertTrue(after["running"])
+                self.assertEqual(after["out"], "decklink")
+                self.assertTrue(after["overlap"]); self.assertTrue(after["overlapChk"])
+                self.assertTrue(after["clockOn"])
+                self.assertEqual(after["pgm"], before["pgm"])
+                self.assertFalse(after["cleared"])
+                self.assertEqual(after["active"], 2)                 # 겹침 표시 상태 그대로
+                self.assertGreater(after["pgmAlpha"], 500)           # PGM 로고·시계 레이어가 복원돼 그려짐
+                self.assertEqual(errs, [])
+            finally:
+                server.LOGO_OUT._popen = orig_popen
+                server.LOGO_OUT.stop()
 
     def test_scroll_tab_visible_and_live_panel_closed(self):
         """v1.7.0 UI: ↔ 스크롤 탭이 다시 보이고(1440px에서도 클릭 가능), 실시간 데이터 패널은 닫힌 채 시작해 클릭을 가로채지 않는다."""

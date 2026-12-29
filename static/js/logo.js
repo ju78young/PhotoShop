@@ -643,6 +643,7 @@ function logoPlaylistTick(now){
        v1.6.20: 순환(반복)은 명시적 설정(loop=true)일 때만 — 기본은 마지막 항목 유지 */
     state.logoPlay.playing=false;state.logoPlay.startedAt=0;state.logoPlay.lastTickAt=0;
     state.logoPgmId=st.id||((items[st.idx]||{}).id)||state.logoPgmId;
+    try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
     return true;
   }
   /* v1.6.13: 항목이 바뀌면 startedAt을 현재 항목의 시작 시점으로 맞춘다 — 표시 시간이 지날 때마다
@@ -670,11 +671,11 @@ function logoPlaylistTick(now){
       const pos=seq.findIndex(x=>x.i===st.idx);
       if(pos>=0&&pos+1<seq.length&&seq[pos+1].it)state.logoSelected=seq[pos+1].it.id;
     }
+    try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
   }
   return changed;
 }
-function logoPgmItem(){return logoItemById(state.logoPgmId);}
-function logoIsUbc(it){return !!(it&&(it.kind==="ubc"||it.kind==="ubcweather"));}
+function logoPgmItem(){return logoItemById(state.logoPgmId);}function logoIsUbc(it){return !!(it&&(it.kind==="ubc"||it.kind==="ubcweather"));}
 function logoItemDynamic(it){return !!(it&&(it.kind==="ubc"||it.kind==="ubcweather"));}
 /* v1.6.12: 기본 단일 슬롯 절체 — PGM에 올라간 슬롯 하나만 그린다.
    플레이리스트/선택 구간 실행 중에는 그 진행 순서를 따르고, 겹침 표시(logoOverlap)를 켠 경우에만 체크한 항목을 모두 그린다. */
@@ -1301,6 +1302,7 @@ function logoOutStateFlags(){
 function logoOutInvalidate(){
   state.logoOut.dirty=true;
   state.logoOut.pushRev=(+state.logoOut.pushRev||0)+1;
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
 }
 function logoOutStatusText(d){
   if(!d)return;

@@ -43,6 +43,9 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+# v1.7.0: 송출 상태·타이머 엔진(서버 진실의 원천) — 같은 폴더의 cg_engine.py
+import cg_engine
+
 # v1.6.9: 누룽지 다이어리 PC(8791 포트 + sw.js 서비스워커)와 겹치지 않도록
 # 기본 포트를 8795로 옮겼다. GitHub Actions CI 스모크 테스트
 # (.github/workflows/build-windows.yml)는 8791의 /api/health를 확인하므로
@@ -3036,6 +3039,11 @@ class Handler(SimpleHTTPRequestHandler):
     def updater(self) -> Updater:
         return getattr(self.server, "updater", UPDATER)
 
+    @property
+    def engine(self):
+        """v1.7.0: 서버별 송출 상태·타이머 엔진(cg_engine.CgEngine)."""
+        return getattr(self.server, "engine", None)
+
     def _schedule_shutdown(self, hard_exit=False):
         def _stop():
             try:
@@ -3326,6 +3334,44 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path == "/api/cg/status":
             self._send_json({"ok": True, **CG.status()})
             return
+        if self.path.startswith("/api/cg/state"):
+            # v1.7.0: 현재 PGM 장면·스크롤 시퀀스·자동 넘김·시계 상태 — 브라우저 새로고침/재접속 복원용
+            eng = self.engine
+            if eng is None:
+                self._send_json({"ok": True, "cg": {}, "scroll": {}, "auto_take": {}, "clock": {}})
+            else:
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                try:
+                    now_arg = int((qs.get("now") or [""])[0])
+                except ValueError:
+                    now_arg = None
+                self._send_json(eng.cg_state(now=now_arg))
+            return
+        if self.path.startswith("/api/logo-out/state"):
+            # v1.7.0: 로고송출 ON/OFF·현재 슬롯/세트·겹침·시계/날씨 레이어 상태 — 새로고침 복원용
+            eng = self.engine
+            if eng is None:
+                self._send_json({"ok": True, "logo": {}, "playlist_state": None, "clock": {}})
+            else:
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                try:
+                    now_arg = int((qs.get("now") or [""])[0])
+                except ValueError:
+                    now_arg = None
+                self._send_json(eng.logo_state(now=now_arg))
+            return
+        if self.path.startswith("/api/engine/state"):
+            eng = self.engine
+            if eng is None:
+                self._send_json({"ok": True, "events": [], "server_seq": 0})
+            else:
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                try:
+                    since = int((qs.get("since") or ["0"])[0])
+                except ValueError:
+                    since = 0
+                self._send_json(eng.lite_state(since=since))
+            return
         if self.path == "/api/logo-out/status":
             self._send_json({"ok": True, **logo_out_status()})
             return
@@ -3391,6 +3437,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/shutdown", "/api/shortcut", "/api/fonts/add",
             "/api/ai/config", "/api/ai/test", "/api/ai/chat", "/api/ai/vision-template",
             "/api/save-config", "/api/app-settings",
+            "/api/engine/sync",
         ) and not self.path.startswith(("/api/cg/frame", "/api/logo-out/frame", "/api/save?", "/api/templates/convert",
                                          "/api/logo/upload")):
             self.send_error(404)
@@ -3517,6 +3564,12 @@ class Handler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(body_len).decode("utf-8")) if body_len else {}
         except (ValueError, UnicodeDecodeError):
             data = {}
+        if self.path == "/api/engine/sync":
+            # v1.7.0: 클라이언트 타임라인 스냅샷 반영(하트비트 겸용)
+            eng = self.engine
+            res = eng.sync(data if isinstance(data, dict) else {}) if eng is not None else {}
+            self._send_json({"ok": True, **(res or {})})
+            return
         if self.path == "/api/fonts/add":
             if not isinstance(data, dict):
                 data = {}
@@ -3708,10 +3761,36 @@ class Handler(SimpleHTTPRequestHandler):
         pass
 
 
+class LiveCGHTTPServer(ThreadingHTTPServer):
+    """v1.7.0: 서버별 송출 엔진(cg_engine.CgEngine)을 달고 종료 때 엔진 스레드를 정리한다."""
+    daemon_threads = True
+
+    def _stop_engine(self):
+        eng = getattr(self, "engine", None)
+        if eng is not None:
+            try:
+                eng.stop(timeout=2.0)
+            except Exception:
+                pass
+
+    def shutdown(self):
+        self._stop_engine()
+        super().shutdown()
+
+    def server_close(self):
+        self._stop_engine()
+        super().server_close()
+
+
 def make_server(port: int = PORT) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server = LiveCGHTTPServer(("127.0.0.1", port), Handler)
     server.owner = WindowOwner()
     server.updater = UPDATER
+    # v1.7.0: 송출 상태·타이머 엔진 — 서버마다 새 상태로 시작하고, shutdown/server_close 때 스레드를 멈춘다
+    # 해상도 가변: 서버의 CG_W/CG_H 상수를 그대로 넘겨 향후 4K UHD 전환 시 상수 변경만으로 열리게 한다
+    engine = cg_engine.CgEngine(cg_output=CG, logo_output=LOGO_OUT, width=CG_W, height=CG_H)
+    server.engine = engine
+    engine.start()
     return server
 
 

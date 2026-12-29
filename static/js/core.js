@@ -1394,4 +1394,5 @@ function persistScenes(){
   saveStore("photoshop-scenes",state.scenes);
   const we=state.workEditing;
   if(we&&we.kind)saveWorkList(we.kind);
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
 }

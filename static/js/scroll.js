@@ -137,6 +137,7 @@ function scrollSeqBeginLead(scene){
   const reps=Math.max(1,Math.min(5,Math.round(+((scene.fields||{}).scRepeat||2))));
   state.scrollSeq={sceneId:scene.id,phase:"lead",startedAt:Date.now(),repeats:reps};
   updateScrollSeqUI();
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
 }
 function scrollSeqPlay(){
   const pg=pgmScene(),pv=pvwScene();
@@ -155,11 +156,13 @@ function scrollSeqPlay(){
   updateScrollSeqUI();
   toast("▶ 스크롤 재생 — "+reps+"회 반복 후 자동으로 아웃됩니다 ("+where+")");
   drawCgPvw();
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
   return true;
 }
 function scrollSeqReset(){
   state.scrollSeq={sceneId:null,phase:"idle",startedAt:0,repeats:2};
   updateScrollSeqUI();
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
 }
 /* 단일 자동 아웃 지점: tick(120ms)과 drawScrollScene(정확한 프레임 시각) 모두 이 함수를 거친다. */
 function scrollSeqAutoOut(sceneId,now,opts){
@@ -176,6 +179,7 @@ function scrollSeqAutoOut(sceneId,now,opts){
     }
   }
   s.phase="out";s.endedAt=now==null?Date.now():now;
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
   const isPgm=!!(s.sceneId&&state.cgPgmId===s.sceneId);
   if(isPgm){
     state.cgPgm=-1;state.cgPgmId=null;state.cgPgmHeld=null;state.cgPgmLast=null;
