@@ -428,6 +428,30 @@ function currentElements(type){
   if(!Array.isArray(state.draftEls[type]))state.draftEls[type]=[];
   return state.draftEls[type];
 }
+/* v1.7.0: 장면 데이터 객체에서 직접 그릴 때 쓰는 필드 맵 — 장면에 없는 값은 편집 기본값으로 채운다.
+   (예전 applyScene 이 DOM 입력칸에 적용했던 것과 같은 값이 되도록 defaults 를 합친다.) */
+function sceneFieldsForRender(scene){
+  if(!scene)return null;
+  const f=scene.fields||{};
+  if(scene.type==="news"){
+    const m=Object.assign({},NEWS_DEFAULTS,f);
+    /* 기존 applyScene 은 자막 모양(nShape)도 장면 tpl 로 맞춰 그렸다 */
+    if(scene.tpl&&["lower","sync","breaking","name","info","tornado","blank","converted"].includes(scene.tpl))m.nShape=scene.tpl;
+    return m;
+  }
+  if(scene.type==="fun")return Object.assign({},FUN_DEFAULTS,f);
+  if(scene.type==="thumb")return Object.assign({},THUMB_DEFAULTS,f);
+  if(scene.type==="scroll"){
+    let base={};
+    try{base=scrollFieldsFromTemplate(scrollTemplate(scene.tpl));}catch(e){}
+    return Object.assign({},base,f);
+  }
+  return Object.assign({},f);
+}
+/* 장면 렌더 중인 템플릿(모양/예능 프로그램/썸네일 위치) — 없으면 현재 편집 상태 값을 쓴다 */
+function renderTplOr(fallback){
+  return (typeof window!=="undefined"&&window.__lcgRenderTpl!=null)?window.__lcgRenderTpl:fallback;
+}
 /* 장면 좌표(1920×1080) → 캔버스 좌표 (장면 layout 변환 포함) */
 function sceneToCanvasXY(px,py,lay,W,H){
   W=W||1920;H=H||1080;

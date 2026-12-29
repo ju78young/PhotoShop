@@ -11582,19 +11582,23 @@ class TestV1620LogoStabilityAndCrossfade(unittest.TestCase):
               await logoBroadcastOff(); await wait(60);
 
               // 4) 예외·타임아웃 시 잠금 해제 (start fetch 거부 → 오류 상태 + 잠금 해제)
-              reset(); $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
-              addLogoItem(mk('#ff0000'),'X1',{x:100,y:100,w:200,h:200,duration:0}); await wait(30);
               window.fetch=(u,o)=>{const s=String(u);
                 if(s.startsWith('/api/logo-out/start')){return Promise.reject(new Error('network down'));}
+                if(s.startsWith('/api/logo-out/status')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:false,frames:0,error:'',last_error:''})});}
                 return realFetch(u,o);};
+              // v1.7.0: 3초 주기 상태 새로고침의 늦은 이전 응답(모의 running:true)이 다음 단계 상태를 덮지 않게 최신 seq 로 한 번 비운다
+              await refreshLogoOutStatus();
+              reset(); $('logoOutFill').value='DeckLink Duo (3)'; $('logoOutKey').value='DeckLink Duo (4)'; logoOutSaveSettings();
+              addLogoItem(mk('#ff0000'),'X1',{x:100,y:100,w:200,h:200,duration:0}); await wait(30);
               const okEx=await logoBroadcastOn(); await wait(60);
               out.exc={ret:okEx,out:state.logoOut.outputState,onAir:state.logoOut.onAir,toggling:state.logoOut.toggling,busy:state.logoOut.busy,onPending:state.logoOut.onPending,busy2:state.logoOut.busy};
               // 프레임 전송 예외 → sending 해제
-              reset(); state.logoOut.running=true; state.logoOut.onAir=true; state.logoOut.outputState='decklink'; state.logoMaster=true;
               window.fetch=(u,o)=>{const s=String(u);
                 if(s.startsWith('/api/logo-out/frame')){return Promise.reject(new Error('send fail'));}
                 if(s.startsWith('/api/logo-out/status')){return Promise.resolve({ok:true,json:async()=>({ok:true,running:true,frames:1,error:'',last_error:''})});}
                 return realFetch(u,o);};
+              await refreshLogoOutStatus();   // v1.7.0: 이전 단계 모의(running:false) 상태 응답을 무효화
+              reset(); state.logoOut.running=true; state.logoOut.onAir=true; state.logoOut.outputState='decklink'; state.logoMaster=true;
               const pf=logoOutPush(0); await wait(30); await pf;
               out.pushExc={sending:state.logoOut.sending,lastError:state.logoOut.lastError};
               window.fetch=realFetch;

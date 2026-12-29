@@ -1270,7 +1270,7 @@ async function loadSceneListFile(file){
 function safeFileName(s){return String(s||"자막").replace(/[\\/:*?"<>|\r\n]+/g,"_").replace(/\s+/g," ").trim().slice(0,40)||"자막";}
 async function exportAllPngZip(){
   if(!state.scenes.length){toast("내보낼 장면이 없습니다");return;}
-  const keep=Object.assign(snapshotAll(),{editing:state.editingScene});
+  const keep={editing:state.editingScene};
   const bar=$("sceneProg"),st=$("sceneStatus");
   const files=[];
   try{
@@ -1289,7 +1289,6 @@ async function exportAllPngZip(){
     toast("🖼 전체 PNG "+files.length+"장을 한꺼번에 내보냈습니다 (ZIP)");
   }catch(err){toast("전체 PNG 내보내기 실패: "+err.message);}
   finally{
-    applyScene(keep.news);applyScene(keep.fun);applyScene(keep.thumb);applyScene(keep.scroll);
     state.editingScene=keep.editing;drawAll();renderScenes();drawCgPvw(true);
     setTimeout(()=>{if(bar)bar.style.display="none";},800);
   }
@@ -1493,7 +1492,7 @@ function drawFunText(x,linesIgnored,W,H){
   x.textAlign=st.align==="center"?"center":st.align==="right"?"right":"left";x.textBaseline="middle";
   const lh=size*1.16,totalH=lh*rawLines.length;
   const maxW=Math.max(...rawLines.map(l=>x.measureText(l.text).width));
-  if(FUN_STYLES[state.funTpl]&&FUN_STYLES[state.funTpl].bubble&&size>0){
+  if(FUN_STYLES[renderTplOr(state.funTpl)]&&FUN_STYLES[renderTplOr(state.funTpl)].bubble&&size>0){
     x.fillStyle="rgba(255,255,255,.97)";
     rr(x,-maxW/2-56,-totalH/2-40,maxW+112,totalH+80,44);x.fill();
     x.beginPath();x.moveTo(-40,totalH/2+36);x.lineTo(30,totalH/2+36);x.lineTo(-6,totalH/2+104);x.closePath();x.fill();
@@ -1973,7 +1972,7 @@ function drawThumbBody(x,W,H){
   const lines=splitPlainLinesOff(title);
   const spans=getFieldSpans("thumb","tTitle");
   const sizeBase=Math.max(20,+($("tSize")&&$("tSize").value)||150)*k;
-  const pos=state.thumb.pos||"left";
+  const pos=renderTplOr(state.thumb.pos||"left")||"left";
   const margin=Math.round(62*k);
   const maxW=W-margin*2;
   let size=sizeBase;
@@ -3544,7 +3543,7 @@ async function loadWorkListFile(kind,file){
 async function exportWorkPngZip(kind){
   const list=workListOf(kind);
   if(!list.length){toast("내보낼 제작 항목이 없습니다");return;}
-  const keep=Object.assign(snapshotAll(),{editing:state.editingScene,prod:state.prodEditing,work:state.workEditing,sel:state.selEl});
+  const keep={editing:state.editingScene,prod:state.prodEditing,work:state.workEditing,sel:state.selEl};
   const files=[];
   try{
     for(let i=0;i<list.length;i++){
@@ -3558,7 +3557,6 @@ async function exportWorkPngZip(kind){
     toast("🖼 "+kindLabelV168(kind)+" 제작 목록 전체 PNG "+files.length+"장을 ZIP으로 내보냈습니다");
   }catch(err){toast("제작 목록 PNG 내보내기 실패: "+err.message);}
   finally{
-    try{applyScene(keep.news);applyScene(keep.fun);applyScene(keep.thumb);applyScene(keep.scroll);}catch(e){}
     state.editingScene=keep.editing;state.prodEditing=keep.prod;state.workEditing=keep.work;state.selEl=keep.sel;
     drawAll();renderScenes();renderProdLists();drawCgPvw(true);
   }

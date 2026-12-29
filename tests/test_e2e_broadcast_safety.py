@@ -363,6 +363,51 @@ class TestE2EBroadcastSafety(unittest.TestCase):
             self.assertEqual(after["active"], 2)          # TAKE 하면 다시 복귀
             self.assertEqual(errs, [])
 
+    def test_compose_broadcast_keeps_editor_cursor_and_text(self):
+        """v1.7.0 3단계: 뉴스 자막 입력칸 3번째 글자에 커서를 둔 채 백그라운드 composeBroadcast/송출 갱신이 돌아도
+        입력 중인 텍스트와 selectionStart/selectionEnd·포커스가 100% 보존되고 바로 타이핑이 이어진다."""
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              """ + _RUNNING_WRAP + """
+              openPage('news'); await wait(350);
+              const el=document.getElementById('nTitle');
+              el.focus();
+              el.value='가나다라마바사';
+              el.setSelectionRange(3,3);
+              const before={value:el.value, s:el.selectionStart, e:el.selectionEnd, focused:document.activeElement===el};
+              // 방송송출 PGM 에 움직이는 스크롤 장면을 올려 50ms 배경 송출 갱신 루프가 composeBroadcast 를 계속 부르게 한다
+              const sc={id:newSceneId(), type:'scroll', tpl:'scroll_lower',
+                fields:Object.assign({}, scrollFieldsFromTemplate(SCROLL_TEMPLATES[0]),
+                  {ovTickerText:'백그라운드 스크롤 송출 문구', scRepeat:'2'})};
+              const other={id:newSceneId(), type:'news', tpl:'lower',
+                fields:Object.assign({}, NEWS_DEFAULTS, {nTitle:'다른 장면 제목', nSub:'다른 부제', nLabel:'속보'})};
+              state.scenes.unshift(sc); state.cgRunning=true;
+              setCgPgm(0); // PGM = 스크롤 장면 → 배경 루프가 composeBroadcast(pgmScene()) 를 반복 호출
+              // 직접 composeBroadcast·renderSceneFinal·sceneThumb 도 호출 (TAKE·목록 갱신·썸네일 경로)
+              const c1=composeBroadcast(sc);
+              const c2=composeBroadcast(other);
+              const c3=renderSceneFinal(other,null);
+              const w1=c1.width, w2=c2.width, w3=c3.width;
+              await wait(600);   // 배경 50ms 루프 여러 번 통과
+              const mid={value:el.value, s:el.selectionStart, e:el.selectionEnd, focused:document.activeElement===el};
+              return {before, mid, w1, w2, w3};
+            }""")
+            self.assertEqual(r["before"], {"value": "가나다라마바사", "s": 3, "e": 3, "focused": True})
+            self.assertEqual(r["mid"]["value"], "가나다라마바사")
+            self.assertEqual(r["mid"]["s"], 3)
+            self.assertEqual(r["mid"]["e"], 3)
+            self.assertTrue(r["mid"]["focused"])
+            # 커서 자리에 그대로 이어서 타이핑된다
+            page.keyboard.type("X")
+            page.wait_for_timeout(120)
+            after = page.evaluate("""() => { const el=document.getElementById('nTitle');
+              return {value:el.value, s:el.selectionStart, e:el.selectionEnd}; }""")
+            self.assertEqual(after["value"], "가나다X라마바사")
+            self.assertEqual(after["s"], 4)
+            self.assertEqual(after["e"], 4)
+            self.assertEqual(errs, [])
+
     def test_scroll_tab_visible_and_live_panel_closed(self):
         """v1.7.0 UI: ↔ 스크롤 탭이 다시 보이고(1440px에서도 클릭 가능), 실시간 데이터 패널은 닫힌 채 시작해 클릭을 가로채지 않는다."""
         with _pw_page(viewport=(1440, 900)) as (page, errs):

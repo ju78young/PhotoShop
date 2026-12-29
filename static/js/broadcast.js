@@ -45,7 +45,6 @@ function sceneThumb(scene){
   const hit=sceneThumbCache.get(key);
   if(hit!==undefined)return hit;
   if(!$("page-broadcast").classList.contains("on"))return "";
-  const keep=snapshotAll();
   let url="";
   try{
     const base=renderSceneFinal(scene,null);
@@ -54,7 +53,6 @@ function sceneThumb(scene){
     x.drawImage(base,0,0,320,180);
     url=c.toDataURL("image/jpeg",0.75);
   }catch(e){url="";}
-  restoreAll(keep);
   while(sceneThumbCache.size>600)sceneThumbCache.delete(sceneThumbCache.keys().next().value);
   sceneThumbCache.set(key,url);
   return url;
@@ -415,27 +413,38 @@ function clearListDragMarks(){
 }
 function renderSceneCanvas(scene,now){
   const def=SCENE_DEFS[scene.type];
+  const rf=sceneFieldsForRender(scene);
   let cw=def.w,ch=def.h;
-  if(scene.type==="thumb"){const rr=(typeof thumbRatio==="function")?thumbRatio((scene.fields||{}).tRatio):null;if(rr){cw=rr.w;ch=rr.h;}}
+  if(scene.type==="thumb"){const rr=(typeof thumbRatio==="function")?thumbRatio(rf&&rf.tRatio):null;if(rr){cw=rr.w;ch=rr.h;}}
   const c=mkCanvas(cw,ch);
+  /* v1.7.0: 장면 데이터 객체에서 직접 그린다 — 예전엔 applyScene(scene)으로 편집 입력칸에 값을 적었다가
+     snapshotAll/restoreAll 로 되돌려, 백그라운드 composeBroadcast/썸네일 갱신 때 사용자가 입력 중인
+     입력칸의 커서가 끝으로 튀었다. 이제 DOM 편집 입력칸을 읽지도 쓰지도 않는다. */
   const prevOverride=state._renderElsOverride;
   const prevSpans=state._renderSpansOverride;
+  const prevFields=(typeof window!=="undefined")?window.__lcgRenderFields:null;
+  const prevTpl=(typeof window!=="undefined")?window.__lcgRenderTpl:null;
   state._renderElsOverride=sceneEls(scene);   // 이 장면 자신의 디자인 요소만 그린다 (선택 상자·세이프가드 없음)
   state._renderSpansOverride=(scene&&scene.spans&&typeof scene.spans==="object")?scene.spans:{};
-  applyScene(scene);
+  if(typeof window!=="undefined"){
+    window.__lcgRenderFields=rf;
+    window.__lcgRenderTpl=(scene&&scene.tpl!=null)?String(scene.tpl):null;
+  }
   try{
     if(scene.type==="news")drawNews(c,true);
     else if(scene.type==="fun")drawFun(c,true);
     else if(scene.type==="scroll")drawScrollScene(c,now,{sceneId:scene.id,fields:scene.fields||{}});
     else drawThumb(c);
-  }finally{state._renderElsOverride=prevOverride;state._renderSpansOverride=prevSpans;}
+  }finally{
+    state._renderElsOverride=prevOverride;state._renderSpansOverride=prevSpans;
+    if(typeof window!=="undefined"){window.__lcgRenderFields=prevFields;window.__lcgRenderTpl=prevTpl;}
+  }
   return c;
 }
 function renderSceneFinal(scene,now){
   const c=mkCanvas(1920,1080),x=c.getContext("2d");
-  const keep=snapshotAll();
-  let base;
-  try{base=renderSceneCanvas(scene,now);}finally{restoreAll(keep);}
+  /* v1.7.0: renderSceneCanvas 가 DOM을 건드리지 않으므로 snapshotAll/restoreAll 을 뺐다 */
+  const base=renderSceneCanvas(scene,now);
   const L=sceneLayout(scene);
   x.save();x.translate(960+L.dx,540+L.dy);x.scale(L.scale,L.scale);
   x.drawImage(base,-960,-540,1920,1080);
@@ -445,7 +454,7 @@ function renderSceneFinal(scene,now){
 async function exportScenes(each){
   if(!state.scenes.length){toast("내보낼 장면이 없습니다");return;}
   const fmt=$("sceneFmt").value,ext=fmt==="jpeg"?"jpg":fmt;
-  const keep=Object.assign(snapshotAll(),{editing:state.editingScene});
+  const keep={editing:state.editingScene};
   const files=[];
   try{
     for(let i=0;i<state.scenes.length;i++){
@@ -468,7 +477,6 @@ async function exportScenes(each){
     $("sceneStatus").textContent="전부 내보냈습니다 ("+state.scenes.length+"장)";
     toast("장면 "+state.scenes.length+"장 내보내기 완료");
   }finally{
-    applyScene(keep.news);applyScene(keep.fun);applyScene(keep.thumb);applyScene(keep.scroll);
     state.editingScene=keep.editing;drawAll();renderScenes();drawCgPvw(true);
     setTimeout(()=>{$("sceneProg").style.display="none";},800);
   }

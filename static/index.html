@@ -4154,7 +4154,16 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
     window.livecgFetch("/api/session-token").then(r=>r.json()).then(d=>{if(d&&d.token)window.__LIVECG_TOKEN__=d.token;}).catch(()=>{});
   }
 })();
-const $=id=>document.getElementById(id);
+/* v1.7.0: 장면 데이터 직접 렌더링(window.__lcgRenderFields) 중에는 편집 입력칸 DOM을 읽지 않고
+   장면 fields 값을 가상 요소({value,checked})로 돌려준다. 편집 입력칸을 건드리지 않아 커서가 튀지 않는다. */
+const $=id=>{
+  const ov=(typeof window!=="undefined")?window.__lcgRenderFields:null;
+  if(ov&&Object.prototype.hasOwnProperty.call(ov,id)){
+    const v=ov[id];
+    return {value:(v==null?"":String(v)),checked:!!v,type:"text",_virtual:true};
+  }
+  return document.getElementById(id);
+};
 let toastTimer=null;
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2600);}
 async function download(blob,name){
