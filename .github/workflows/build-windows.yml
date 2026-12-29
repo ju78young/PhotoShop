@@ -4,6 +4,16 @@
 # 변경: PyInstaller onedir(LiveCGStudio.exe → dist\LiveCGStudio\) + Inno Setup
 #       (installer\LiveCGStudio.iss → dist\LiveCGStudio-Setup-v<ver>.exe)
 #       + onedir 포터블 ZIP, 기존 단일 파일 PhotoShop.exe / PhotoShop-windows.zip 은 호환용으로 유지.
+#
+# v1.8.1 (CasparCG 실송출) 추가:
+#   1) pip install 에 pillow 추가 — casparcg_adapter 가 브라우저 캔버스 RGBA 프레임을 PNG 로 바꾸고
+#      (subtitle.png) 로고 영역을 잘라내는(crop → logo.png) 데 Pillow 를 쓴다. cg_engine 의 서버 스크롤
+#      띠 합성에도 이미 쓰고 있었다. Pillow 는 자체 PyInstaller 훅(PIL)을 갖고 있어 함께 수집된다.
+#   2) --add-data "casparcg_templates;casparcg_templates" — CasparCG HTML 템플릿 4종
+#      (livecg_subtitle · livecg_scroll · livecg_logo · livecg_clock_weather). 실행 시
+#      %APPDATA%\PhotoShop\casparcg\templates\ 로 자동 복사(sync_templates)된다.
+#   3) --hidden-import PIL (정적 분석이 try/except 안 import 를 놓칠 때를 대비한 명시적 포함)
+#   4) onedir 레이아웃 검사에 _internal\casparcg_templates\livecg_subtitle.html · _internal\PIL 확인 추가
 name: Build Windows
 
 on:
@@ -34,7 +44,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install PyInstaller
-        run: python -m pip install --upgrade pip pyinstaller
+        run: python -m pip install --upgrade pip pyinstaller pillow
 
       - name: Read version
         id: ver
@@ -49,6 +59,8 @@ jobs:
           python -m PyInstaller --onedir --clean --noconfirm --name LiveCGStudio
           --contents-directory _internal
           --icon "static\icon.ico" --add-data "static;static"
+          --add-data "casparcg_templates;casparcg_templates"
+          --hidden-import PIL
           --distpath dist --workpath build\onedir server.py
 
       - name: Check onedir layout and smoke test
@@ -60,6 +72,11 @@ jobs:
           $exe = "dist\LiveCGStudio\LiveCGStudio.exe"
           if (-not (Test-Path $exe)) { throw "missing $exe" }
           if (-not (Test-Path "dist\LiveCGStudio\_internal\static\index.html")) { throw "missing _internal\static\index.html" }
+          if (-not (Test-Path "dist\LiveCGStudio\_internal\casparcg_templates\livecg_subtitle.html")) { throw "missing _internal\casparcg_templates\livecg_subtitle.html" }
+          if (-not (Test-Path "dist\LiveCGStudio\_internal\casparcg_templates\livecg_scroll.html")) { throw "missing _internal\casparcg_templates\livecg_scroll.html" }
+          if (-not (Test-Path "dist\LiveCGStudio\_internal\casparcg_templates\livecg_logo.html")) { throw "missing _internal\casparcg_templates\livecg_logo.html" }
+          if (-not (Test-Path "dist\LiveCGStudio\_internal\casparcg_templates\livecg_clock_weather.html")) { throw "missing _internal\casparcg_templates\livecg_clock_weather.html" }
+          if (-not (Test-Path "dist\LiveCGStudio\_internal\PIL")) { throw "missing _internal\PIL (pillow)" }
           $process = Start-Process -FilePath $exe -PassThru
           try {
             $ok = $false
@@ -99,6 +116,8 @@ jobs:
         run: >
           python -m PyInstaller --onefile --clean --noconfirm --name PhotoShop
           --icon "static\icon.ico" --add-data "static;static"
+          --add-data "casparcg_templates;casparcg_templates"
+          --hidden-import PIL
           --distpath dist --workpath build\onefile server.py
 
       - name: Smoke test legacy exe
