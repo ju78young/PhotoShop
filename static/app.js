@@ -3806,7 +3806,12 @@ function fetchJsonWithTimeout(url,opts,ms){
   const timeout=new Promise(resolve=>{timer=setTimeout(()=>{try{if(ctrl)ctrl.abort();}catch(e){}resolve({ok:false,error:"timeout"});},Math.max(1,+ms||CG_POST_TIMEOUT_MS));});
   return Promise.race([run,timeout]).then(v=>{clearTimeout(timer);return v;},err=>{clearTimeout(timer);throw err;});
 }
+/* 프레임·비우기 요청 순번 — 서버는 같은 화면(client)의 지난 순번을 버린다 */
+const FRAME_CLIENT="c"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+let frameSeq=0;
+function frameHeaders(){return {"Content-Type":"application/octet-stream","X-Frame-Client":FRAME_CLIENT,"X-Frame-Seq":String(++frameSeq)};}
 async function cgPost(path,body,timeoutMs){
+  if(/\/clear$/.test(path))body=Object.assign({},body,{client:FRAME_CLIENT,seq:++frameSeq});
   const ms=timeoutMs==null?cgPostTimeoutMs(path):timeoutMs;
   try{
     return await fetchJsonWithTimeout(path,{method:"POST",headers:{"Content-Type":"application/json"},
@@ -3894,7 +3899,7 @@ async function sendCgFrame(canvas,fade){
   x.drawImage(canvas,0,0,1920,1080);
   const img=x.getImageData(0,0,1920,1080);
   const r=await fetch("/api/cg/frame?fade="+fade,{method:"POST",
-    headers:{"Content-Type":"application/octet-stream"},body:img.data.buffer});
+    headers:frameHeaders(),body:img.data.buffer});
   return r.json();
 }
 /* v1.6.3 단일 전환 제어: 수동 TAKE·자동 TAKE·행 버튼 TAKE 모두 cgTake() 하나의
@@ -3914,7 +3919,11 @@ async function cgTake(keepPgm,opts){
   if(!scene){toast("송출할 장면이 없습니다");return false;}
   const token=++cgTakeSeq;
   state.cgBusy=true;
+  /* 스크롤은 첫 프레임을 만들기 전에 '대기'로 초기화 — 지난 '아웃' 상태면 빈 화면이 나간다 */
+  const seqBefore=state.scrollSeq;
+  let taken=false;
   try{
+    if(scene.type==="scroll")scrollSeqBeginLead(scene);
     if(state.cgRunning){
       let c;
       try{c=composeBroadcast(scene);}
@@ -3943,6 +3952,7 @@ async function cgTake(keepPgm,opts){
     let idx=sceneIndexById(scene.id);
     if(idx<0){toast("TAKE 중 장면이 목록에서 사라졌습니다");return false;}
     state.cgPgm=idx;state.cgPgmId=scene.id;state.cgPgmHeld=null;
+    taken=true;
     /* v1.6.5: 스크롤 장면 TAKE → 앞 라벨/배경 바만 나온 대기(lead) 상태로 시작 */
     if(scene.type==="scroll"&&typeof scrollSeqBeginLead==="function")scrollSeqBeginLead(scene);
     else if(typeof scrollSeqReset==="function"&&state.scrollSeq&&state.scrollSeq.sceneId&&state.scrollSeq.sceneId!==scene.id)scrollSeqReset();
@@ -3960,6 +3970,7 @@ async function cgTake(keepPgm,opts){
     try{toast("TAKE 오류 — "+state.cgLastError);}catch(e){}
     return false;
   }finally{
+    if(!taken&&scene.type==="scroll"){state.scrollSeq=seqBefore;updateScrollSeqUI();}
     state.cgBusy=false;
   }
 }
@@ -4053,6 +4064,8 @@ function autoTakeTick(){
   if(!sec||!state.cgRunning||state.scenes.length<2)return false;
   if(state.cgBusy)return false;                   // 수동 TAKE 진행 중이면 겹치지 않는다
   if(Date.now()-state.lastTakeAt<sec*1000)return false;
+  const sq=state.scrollSeq;                       // 스크롤 대기·재생 중에는 넘기지 않는다
+  if(sq&&sq.sceneId&&sq.sceneId===state.cgPgmId&&(sq.phase==="lead"||sq.phase==="playing"))return false;
   if(state.cgPreview===state.cgPgm)setCgPreview((state.cgPgm+1)%state.scenes.length);
   state.lastTakeAt=Date.now();
   cgTake(false,{auto:true});                      // 수동 TAKE와 같은 잠금 경로
@@ -4632,7 +4645,7 @@ function sceneListFileName(){
 }
 function saveSceneListFile(){
   const shapes=(typeof customShapesList==="function"?customShapesList():[]);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.23",savedAt:new Date().toISOString(),
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",backupVersion:1,version:"1.6.24",savedAt:new Date().toISOString(),
     scenes:state.scenes,customShapes:shapes,customShapesVersion:(typeof CUSTOM_SHAPES_BACKUP_VERSION==="number"?CUSTOM_SHAPES_BACKUP_VERSION:1)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),sceneListFileName());
   toast("💾 페이지 목록 "+state.scenes.length+"장을 저장했습니다 (뉴스·예능·스크롤·변환 · 프리셋 "+shapes.length+"개 · backupVersion 1)");
@@ -5781,7 +5794,7 @@ function drawScrollScene(cv,now,opts){
   let seq=null;
   if(sceneId)seq=scrollSeqOf(sceneId);
   if(sceneId&&(!seq||seq.phase==="idle")){seq=Object.assign({phase:"lead",startedAt:Date.now(),repeats:Math.max(1,Math.min(5,+f.repeat||2))},{_local:true});}
-  if(sceneId&&seq&&seq.phase==="out")return;   // 아웃: 스크롤 레이어 오프(투명)
+  if(sceneId&&seq&&seq.phase==="out"&&!staticShot)return;   // 아웃: 스크롤 레이어 오프(투명)
   const famName=f.font||"Pretendard";
   const FF=fontFamily(famName),single=!MULTIWEIGHT_FONTS.has(famName);
   const st={bold:!!f.bold,italic:!!f.italic,shadow:!!f.shadow,line:f.line,stroke:+f.stroke||0,spacing:+f.spacing||0,align:f.align||"left"};
@@ -6369,7 +6382,7 @@ function logoActiveList(now){
   const items=state.logoItems||[];
   if(!items.length)return [];
   if(state.logoMaster===false)return [];
-  if(state.logoOverlap)return items.filter(it=>it&&it.on);
+  if(state.logoOverlap)return state.logoOverlapCleared?[]:items.filter(it=>it&&it.on);
   if(state.logoPlay.playing){
     if(+state.logoPlay.startedAt<=0)state.logoPlay.startedAt=now==null?Date.now():now;
     const st=logoPlaylistState(now);
@@ -7157,7 +7170,7 @@ async function sendLogoFrame(canvas,fade){
   const img=x.getImageData(0,0,1920,1080);
   /* v1.6.18: 프레임 전송도 타임아웃 — 서버가 멈춰도 logoOutPush 가 sending 에 갇히지 않는다 */
   return fetchJsonWithTimeout("/api/logo-out/frame?fade="+(fade||0),{method:"POST",
-    headers:{"Content-Type":"application/octet-stream"},body:img.data.buffer},CG_POST_TIMEOUT_MS);
+    headers:frameHeaders(),body:img.data.buffer},CG_POST_TIMEOUT_MS);
 }
 async function logoOutPush(fade){
   fade=Math.max(0,Math.round(+fade||0));
@@ -7210,6 +7223,10 @@ function logoOutTick(){
   if(!state.logoOut.onAir||!state.logoOut.running||state.logoOut.sending||state.logoOut.toggling||state.logoOut.forceAir)return;
   if(Date.now()<(state.logoOut.fadeUntil||0))return;   /* v1.6.16: 페이드 인 도중 틱 프레임(fade 0)이 서버 페이드를 덮지 않게 */
   if(state.logoOut.dirty){logoOutPush(0);return;}
+  if(logoClockLayerOn()||logoWeatherLayerOn()){   // 시계·날씨 레이어는 초가 바뀔 때마다 보낸다
+    const sec=Math.floor(Date.now()/1000);
+    if(sec!==state.logoOut.clockSec){state.logoOut.clockSec=sec;logoOutPush(0);return;}
+  }
   const active=logoActiveList(Date.now());
   if(active.some(logoItemFastAnimated)){logoOutPush(0);return;}
   if(active.some(logoItemLiveAnimated)){
@@ -7457,6 +7474,7 @@ async function logoOutDevices(){
    아래 줄(마지막이면 순환하지 않고 그대로 유지)을 PVW 스탠바이로 자동 이동한다.
    자동 로고 세트/플레이리스트 타이머가 돌고 있으면 먼저 깔끔히 멈추고 수동 전환으로 넘어간다. */
 function logoTakeSlot(id,quiet){
+  state.logoOverlapCleared=false;
   const items=state.logoItems||[];
   const i=items.findIndex(x=>x&&x.id===id);
   if(i<0){if(!quiet)toast("먼저 로고 목록에서 송출할 슬롯(PVW)을 고르세요");return false;}
@@ -7538,6 +7556,7 @@ function logoStandbyPvw(){
 }
 function logoClearPgm(quiet){
   state.logoPgmId=null;
+  state.logoOverlapCleared=true;   // 겹침 표시에서도 화면을 비운다 (TAKE·송출 ON 때 해제)
   state.logoPlay.playing=false;state.logoPlay.idx=-1;state.logoPlay.curId=null;state.logoPlay.startedAt=0;state.logoPlay.lastTickAt=0;state.logoPlay.mode="all";state.logoPlay.sectionIds=null;state.logoPlay.manual=true;
   logoPlayCmdBump();
   logoFadeInvalidate();
@@ -7630,6 +7649,7 @@ function logoManualOnAirFromStandby(selId){
    요청 시작 시점의 대상·모드를 스냅샷으로 확정한다. 대기 중 OFF 가 오면 이전 ON 결과로 재송출하지 않는다. */
 async function logoBroadcastOn(){
   if(logoOutLocked())return false;
+  state.logoOverlapCleared=false;
   const toggleToken=logoOutMarkToggling();
   const myGen=logoOutBumpGeneration();   /* 새 ON 세대 — 이전 ON/OFF 의 늦은 프레임 결과는 무시된다 */
   state.logoOut.onPending=true;
@@ -7946,6 +7966,7 @@ function addBlankLogoPage(){
   return it;
 }
 function logoRunSectionIds(ids,quiet){
+  state.logoOverlapCleared=false;
   const items=state.logoItems||[];
   const valid=(ids||[]).map(id=>items.find(it=>it&&it.id===id)).filter(Boolean);
   if(!valid.length)return false;
@@ -8259,7 +8280,7 @@ function snapshotLogoItems(){return JSON.parse(JSON.stringify(state.logoItems||[
    · 내보내기: 현재 로고 세트(logoPresets)와 로고 목록(logoItems)을 JSON 파일로 내려받기
    · 불러오기: JSON 파일의 세트/슬롯을 안전하게 추가(이름 중복 시 자동 새 이름) + 첫 세트 적용
    ===================================================================== */
-const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.6.23";
+const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.6.24";
 function logoPresetExportPayload(){
   return {app:"PhotoShop",appName:"LiveCG Studio",kind:LOGO_PRESET_EXPORT_KIND,backupVersion:1,version:LOGO_PRESET_EXPORT_VERSION,
     exportedAt:new Date().toISOString(),
@@ -8760,6 +8781,7 @@ function openLogoPvwContextMenu(x,y){
   return showLogoContextMenu(list,x,y);
 }
 function logoPlayStart(){
+  state.logoOverlapCleared=false;
   state.logoPlay.mode="all";state.logoPlay.sectionIds=null;logoFadeInvalidate();state.logoPlay.manual=false;
   const seq=logoPlaySeq();
   if(!seq.length){toast("먼저 표시할 로고를 추가하고 체크하세요");return;}
@@ -9016,7 +9038,7 @@ function wireLogoUI(){
   if($("btnLogoToolLive"))$("btnLogoToolLive").addEventListener("click",toggleLogoLiv);
   if($("logoOverlapOn")){
     $("logoOverlapOn").checked=!!state.logoOverlap;
-    $("logoOverlapOn").addEventListener("change",()=>{state.logoOverlap=!!$("logoOverlapOn").checked;saveStore("photoshop-logo-overlap",state.logoOverlap);logoRedrawAll();renderLogoList();toast(state.logoOverlap?"겹침 표시 ON — 체크한 로고를 동시에 표시합니다":"겹침 표시 OFF — 선택 슬롯 하나만 PVW→PGM 절체");});
+    $("logoOverlapOn").addEventListener("change",()=>{state.logoOverlap=!!$("logoOverlapOn").checked;state.logoOverlapCleared=false;saveStore("photoshop-logo-overlap",state.logoOverlap);logoRedrawAll();renderLogoList();toast(state.logoOverlap?"겹침 표시 ON — 체크한 로고를 동시에 표시합니다":"겹침 표시 OFF — 선택 슬롯 하나만 PVW→PGM 절체");});
   }
   ["logoOutFill","logoOutKey","logoOutFormat","logoOutShaped","logoOutInvert"].forEach(id=>{const el=$(id);if(el)el.addEventListener("input",()=>{logoOutSaveSettings();updateLogoRemoteUI();});});
   /* 방송송출 탭 로고송출 미니 리모컨 (v1.6.11 — 제어만 여기서, 파이프라인은 별개) */
@@ -11973,7 +11995,7 @@ function workListFileName(kind){
 }
 function saveWorkListFile(kind){
   const list=workListOf(kind);
-  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.23",
+  const payload={app:"PhotoShop",appName:"LiveCG Studio",kind:"scene-list",workKind:kind,backupVersion:1,version:"1.6.24",
     savedAt:new Date().toISOString(),scenes:deepCloneV168(list)};
   download(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}),workListFileName(kind));
   toast("💾 "+kindLabelV168(kind)+" 제작 목록 "+list.length+"장을 저장했습니다 — 방송송출 탭 [📂 목록 불러오기]로도 그대로 불러올 수 있습니다");

@@ -48,7 +48,7 @@ from pathlib import Path
 # (.github/workflows/build-windows.yml)는 8791의 /api/health를 확인하므로
 # CI(GITHUB_ACTIONS=true)에서만 8791을 쓰고, 사용자의 Windows PC(exe)에서는
 # 항상 8795로 뜬다. PHOTOSHOP_PORT 환경변수로 언제든 덮어쓸 수 있다.
-VERSION = "1.6.23"
+VERSION = "1.6.24"
 DEFAULT_PORT = 8795
 CI_COMPAT_PORT = 8791
 
@@ -438,6 +438,15 @@ def scale_alpha(frame: bytes, scale: float) -> bytes:
     return bytes(ba)
 
 
+def frame_order(src):
+    """요청의 (client, seq). 값이 없거나 잘못되면 순번 검사를 하지 않는다."""
+    try:
+        get = lambda k: src.get(k)[0] if isinstance(src.get(k), list) else src.get(k)
+        return str(get("client") or "")[:64], int(get("seq") or 0)
+    except (AttributeError, TypeError, ValueError):
+        return "", 0
+
+
 class CgOutput:
     """투명 CG 프레임을 덱링크 Fill/Key 두 포트로 계속 내보낸다.
 
@@ -456,6 +465,7 @@ class CgOutput:
         self.op_lock = threading.RLock()
         self.frame = bytes(CG_W * CG_H * 4)   # 투명
         self.pending = None                    # 페이드 뒤 바꿀 프레임
+        self.last_seq = {}                     # 화면(client)별 마지막으로 반영한 요청 순번
         self.fade_total = 0.0
         self.fade_start = 0.0
         self.fade_kind = "cross"
@@ -730,10 +740,15 @@ class CgOutput:
         except Exception:
             return False
 
-    def set_frame(self, frame: bytes, fade_ms: int = 0):
+    def set_frame(self, frame: bytes, fade_ms: int = 0, client: str = "", seq: int = 0):
         if len(frame) != CG_W * CG_H * 4:
             return False, f"프레임 크기가 다릅니다 ({len(frame)}바이트)"
         with self.lock:
+            # 늦게 도착한 이전 프레임이 그 뒤의 비우기·TAKE 를 덮지 않게 순번이 지난 요청은 버린다
+            if client and seq > 0:
+                if seq < self.last_seq.get(client, 0):
+                    return True, "이전 순번의 프레임은 건너뛰었습니다"
+                self.last_seq[client] = seq
             if fade_ms and fade_ms > 0:
                 # v1.6.3: 페이드 도중 새 프레임이 들어오면 지금 보이는 중간 프레임을
                 #          새 출발점으로 삼아 최신 목표로 매끄럽게 이어 전환한다.
@@ -759,8 +774,8 @@ class CgOutput:
                 self.fade_kind = "cross"
         return True, "송출 화면을 바꿨습니다"
 
-    def clear(self, fade_ms: int = 0):
-        return self.set_frame(self._blank(), fade_ms)
+    def clear(self, fade_ms: int = 0, client: str = "", seq: int = 0):
+        return self.set_frame(self._blank(), fade_ms, client, seq)
 
     def stop(self):
         """완전 정리: stdin 닫기 → terminate → wait → (필요 시) kill → 스레드 join → 버퍼 초기화."""
@@ -3467,7 +3482,9 @@ class Handler(SimpleHTTPRequestHandler):
                 self._send_json({"ok": False, "message": "프레임이 너무 큽니다 (최대 32MB)"}, status=413)
                 return
             frame = self.rfile.read(length) if length else b""
-            ok, msg = CG.set_frame(frame, fade_ms=max(0, min(fade, 5000)))
+            ok, msg = CG.set_frame(frame, max(0, min(fade, 5000)),
+                                    *frame_order({"client": self.headers.get("X-Frame-Client"),
+                                                  "seq": self.headers.get("X-Frame-Seq")}))
             self._send_json({"ok": ok, "message": msg, **CG.status()},
                             status=200 if ok else 400)
             return
@@ -3482,7 +3499,9 @@ class Handler(SimpleHTTPRequestHandler):
                 self._send_json({"ok": False, "message": "프레임이 너무 큽니다 (최대 32MB)"}, status=413)
                 return
             frame = self.rfile.read(length) if length else b""
-            ok, msg = LOGO_OUT.set_frame(frame, fade_ms=max(0, min(fade, 5000)))
+            ok, msg = LOGO_OUT.set_frame(frame, max(0, min(fade, 5000)),
+                                    *frame_order({"client": self.headers.get("X-Frame-Client"),
+                                                  "seq": self.headers.get("X-Frame-Seq")}))
             self._send_json({"ok": ok, "message": msg, **logo_out_status()},
                             status=200 if ok else 400)
             return
@@ -3616,7 +3635,7 @@ class Handler(SimpleHTTPRequestHandler):
                 CG.stop()
                 self._send_json({"ok": True, "message": "방송송출을 껐습니다", **CG.status()})
             elif self.path == "/api/cg/clear":
-                ok, msg = CG.clear(fade_ms=int(data.get("fade") or 0))
+                ok, msg = CG.clear(int(data.get("fade") or 0), *frame_order(data))
                 self._send_json({"ok": ok, "message": "화면을 비웠습니다 (투명)", **CG.status()})
             return
         if self.path.startswith("/api/logo-out/"):
@@ -3647,7 +3666,7 @@ class Handler(SimpleHTTPRequestHandler):
                     fade_ms = max(0, min(int(data.get("fade") or 0), 5000))
                 except (TypeError, ValueError):
                     fade_ms = 0
-                ok, msg = LOGO_OUT.clear(fade_ms=fade_ms)
+                ok, msg = LOGO_OUT.clear(fade_ms, *frame_order(data))
                 self._send_json({"ok": ok, "message": "로고 화면을 비웠습니다 (투명)",
                                  "fade": fade_ms, **logo_out_status()})
             return
