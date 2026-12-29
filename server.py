@@ -45,6 +45,8 @@ from pathlib import Path
 
 # v1.7.0: 송출 상태·타이머 엔진(서버 진실의 원천) — 같은 폴더의 cg_engine.py
 import cg_engine
+# v1.8.0: CasparCG 백그라운드 자동 연동 어댑터 — 같은 폴더의 casparcg_adapter.py
+import casparcg_adapter
 
 # v1.6.9: 누룽지 다이어리 PC(8791 포트 + sw.js 서비스워커)와 겹치지 않도록
 # 기본 포트를 8795로 옮겼다. GitHub Actions CI 스모크 테스트
@@ -3044,6 +3046,11 @@ class Handler(SimpleHTTPRequestHandler):
         """v1.7.0: 서버별 송출 상태·타이머 엔진(cg_engine.CgEngine)."""
         return getattr(self.server, "engine", None)
 
+    @property
+    def caspar(self):
+        """v1.8.0: 서버별 CasparCG 어댑터(casparcg_adapter.CasparCgAdapter)."""
+        return getattr(self.server, "caspar", None)
+
     def _schedule_shutdown(self, hard_exit=False):
         def _stop():
             try:
@@ -3372,6 +3379,14 @@ class Handler(SimpleHTTPRequestHandler):
                     since = 0
                 self._send_json(eng.lite_state(since=since))
             return
+        if _gp == "/api/engine/caspar/status":
+            # v1.8.0: CasparCG 연결 상태·실행 PID·버전·설정·clock_sync 상태
+            cs = self.caspar
+            if cs is None:
+                self._send_json({"ok": False, "error": "CasparCG 어댑터가 없습니다"})
+            else:
+                self._send_json(cs.status())
+            return
         if self.path == "/api/logo-out/status":
             self._send_json({"ok": True, **logo_out_status()})
             return
@@ -3438,6 +3453,8 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/ai/config", "/api/ai/test", "/api/ai/chat", "/api/ai/vision-template",
             "/api/save-config", "/api/app-settings",
             "/api/engine/sync",
+            "/api/engine/caspar/config", "/api/engine/caspar/start", "/api/engine/caspar/stop",
+            "/api/engine/caspar/test", "/api/engine/caspar/preview-xml", "/api/engine/caspar/detect",
         ) and not self.path.startswith(("/api/cg/frame", "/api/logo-out/frame", "/api/save?", "/api/templates/convert",
                                          "/api/logo/upload")):
             self.send_error(404)
@@ -3569,6 +3586,35 @@ class Handler(SimpleHTTPRequestHandler):
             eng = self.engine
             res = eng.sync(data if isinstance(data, dict) else {}) if eng is not None else {}
             self._send_json({"ok": True, **(res or {})})
+            return
+        if self.path.startswith("/api/engine/caspar/"):
+            # v1.8.0: CasparCG 설정 저장·XML 재생성·시작/중지·AMCP 연결 테스트·XML 미리보기·경로 자동 찾기
+            cs = self.caspar
+            if cs is None:
+                self._send_json({"ok": False, "error": "CasparCG 어댑터가 없습니다"}, status=503)
+                return
+            if not isinstance(data, dict):
+                data = {}
+            if self.path == "/api/engine/caspar/config":
+                res = cs.save_config(data)
+                self._send_json(res)
+            elif self.path == "/api/engine/caspar/preview-xml":
+                res = cs.preview_xml(data.get("config") if isinstance(data.get("config"), dict) else data)
+                self._send_json(res)
+            elif self.path == "/api/engine/caspar/test":
+                res = cs.test_connection(data.get("host"), data.get("port"), data.get("timeout"))
+                self._send_json(res)
+            elif self.path == "/api/engine/caspar/start":
+                res = cs.start(data.get("config") if isinstance(data.get("config"), dict) else None)
+                self._send_json(res)
+            elif self.path == "/api/engine/caspar/stop":
+                res = cs.stop(reason="api")
+                self._send_json(res)
+            elif self.path == "/api/engine/caspar/detect":
+                res = cs.detect_exe()
+                self._send_json(res)
+            else:
+                self._send_json({"ok": False, "error": "알 수 없는 CasparCG 요청입니다"}, status=404)
             return
         if self.path == "/api/fonts/add":
             if not isinstance(data, dict):
@@ -3773,12 +3819,28 @@ class LiveCGHTTPServer(ThreadingHTTPServer):
             except Exception:
                 pass
 
+    def _close_caspar(self):
+        """v1.8.0: CasparCG — 24시간 모드(keep_alive_on_close)면 유지, 아니면 관리 프로세스를 정리."""
+        cs = getattr(self, "caspar", None)
+        if cs is None:
+            return
+        try:
+            cs.stop_background_threads()
+        except Exception:
+            pass
+        try:
+            cs.on_app_shutdown()
+        except Exception:
+            pass
+
     def shutdown(self):
         self._stop_engine()
+        self._close_caspar()
         super().shutdown()
 
     def server_close(self):
         self._stop_engine()
+        self._close_caspar()
         super().server_close()
 
 
@@ -3791,6 +3853,19 @@ def make_server(port: int = PORT) -> ThreadingHTTPServer:
     engine = cg_engine.CgEngine(cg_output=CG, logo_output=LOGO_OUT, width=CG_W, height=CG_H)
     server.engine = engine
     engine.start()
+    # v1.8.0: CasparCG 백그라운드 연동 — 기동 시 이미 실행 중이면 붙고, 꺼져 있으면 자동 실행(별도 실행 불필요)
+    caspar = casparcg_adapter.CasparCgAdapter(
+        data_root_fn=data_root_dir, load_settings_fn=load_app_settings,
+        save_settings_fn=save_app_settings, engine=engine, app_dir=app_base_dir())
+    server.caspar = caspar
+    try:
+        caspar.start_background_threads()
+    except Exception:
+        pass
+    try:
+        threading.Thread(target=caspar.on_app_start, name="caspar-autostart", daemon=True).start()
+    except Exception:
+        pass
     return server
 
 

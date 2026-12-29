@@ -43,6 +43,20 @@ def now_ms() -> int:
     return int(time.time() * 1000)
 
 
+def next_second_delay_ms(now_ms) -> int:
+    """서버 시간 기준 다음 초 정각(00ms)까지 남은 ms (1..1000).
+
+    예) 1234ms → 766ms · 1000ms → 1000ms(정확히 정각이면 다음 정각까지 1초).
+    CasparCG v1.8.0 시계 동기화(정각 00ms 정렬)와 API clock_sync 상태가 같이 쓴다.
+    """
+    return 1000 - (int(now_ms) % 1000)
+
+
+def next_second_align_ms(now_ms) -> int:
+    """다음 초 정각(00ms)의 epoch ms."""
+    return int(now_ms) + next_second_delay_ms(now_ms)
+
+
 def _clamp(v, lo, hi):
     try:
         v = float(v)
@@ -471,6 +485,8 @@ class CgEngine:
             self._last_server_scroll_scene = None
             self._server_clock_sec = None
             self._cg_frame_source = "none"
+            # v1.8.0: clock_sync — 서버 시계 기준 오프셋/동기화 시각(다음 초 정각 00ms 정렬 계산용)
+            self._clock_sync = {"offset_ms": 0, "synced_at": 0, "source": ""}
 
     # ---------- 스레드 ----------
     def start(self):
@@ -689,6 +705,42 @@ class CgEngine:
         epoch = now + off
         return {"now_ms": now, "epoch_ms": epoch, "sec": epoch // 1000, "offset_ms": off}
 
+    # ---------- clock_sync (v1.8.0 · 정각 00ms 정렬) ----------
+    def sync_clock(self, reference_epoch_ms=None, now_ms=None, source="server"):
+        """기준 시각(서버·네이버 시계 등)과 서버 로컬 시계의 오프셋을 기록한다.
+
+        offset_ms = 기준 시각 − 서버 로컬 시각. 이후 clock_sync_state() 가 이 오프셋을 반영해
+        다음 초 정각(00ms)까지 남은 시간을 돌려준다.
+        """
+        now = self._clock() if now_ms is None else int(now_ms)
+        with self._lock:
+            try:
+                ref = int(reference_epoch_ms)
+            except (TypeError, ValueError):
+                ref = now
+            self._clock_sync = {"offset_ms": ref - now, "synced_at": now,
+                                "source": str(source or "")[:32]}
+            return self.clock_sync_state(now=now)
+
+    def clock_sync_state(self, now=None):
+        """clock_sync 상태: 오프셋·동기화 시각·다음 초 정각(00ms)까지 남은 ms."""
+        now = self._clock() if now is None else int(now)
+        with self._lock:
+            cs = self._clock_sync
+            offset = int(cs.get("offset_ms") or 0)
+            aligned_now = now + offset
+            delay = next_second_delay_ms(aligned_now)
+            return {
+                "synced": bool(cs.get("synced_at")),
+                "offset_ms": offset,
+                "synced_at": int(cs.get("synced_at") or 0),
+                "source": cs.get("source") or "",
+                "server_now_ms": now,
+                "clock_now_ms": aligned_now,
+                "next_second_in_ms": delay,
+                "next_second_epoch_ms": aligned_now + delay,
+            }
+
     def cg_state(self, now=None):
         now = self._clock() if now is None else int(now)
         with self._lock:
@@ -727,6 +779,7 @@ class CgEngine:
                 "scroll": scroll,
                 "auto_take": self._auto_take_info(now),
                 "clock": self._clock_dict(now),
+                "clock_sync": self.clock_sync_state(now),
                 "frame_source": self._cg_frame_source,
                 "server_frames": self._server_frames,
                 "events": [dict(e) for e in self._events if e["type"].startswith(("scroll", "auto", "cg"))],
@@ -806,6 +859,7 @@ class CgEngine:
                 "server_active": self._is_stale(now),
                 "ticks": self._ticks,
                 "clock": clock,
+                "clock_sync": self.clock_sync_state(now),
                 "cg": {"running": cg["running"], "pgm_scene_id": cg["pgm_scene_id"],
                        "pgm_index": cg["pgm_index"], "scroll_phase": scroll["phase"],
                        "scroll_offset": scroll["offset"], "scroll_pass": scroll["pass"],
