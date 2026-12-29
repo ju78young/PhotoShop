@@ -995,6 +995,32 @@ body[data-monitor="uhd"] .layout.prod3>.bottombar h3{font-size:21px}
 .settings-card .chk{font-size:14px;margin:4px 0;gap:8px}
 .settings-card .chk input{width:18px;height:18px}
 .settings-card #cgStatus{grid-column:1/-1;margin:2px 0 0}
+/* v1.8.0: 🎬 송출 엔진 (자체 / CasparCG 백그라운드 자동 연동) */
+#setEngine{grid-column:1/-1}
+.caspar-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px;align-items:end}
+.caspar-grid .cf{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:800;color:var(--muted);margin:0!important}
+.caspar-grid .cf.wide{grid-column:span 2}
+.caspar-grid .cf input,.caspar-grid .cf select{font:inherit;font-size:14px;padding:7px 9px;width:100%;min-width:0}
+.caspar-grid .cf.chkcf{flex-direction:row;align-items:center;gap:7px;font-size:13px;color:var(--ink);min-height:38px}
+.caspar-grid .cf.chkcf input{width:18px;height:18px;flex:0 0 auto}
+.caspar-grid .cf-btn{align-self:end;min-height:36px;white-space:nowrap}
+.caspar-grid .cf-span{grid-column:1/-1;margin:0!important}
+.caspar-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.caspar-actions .act{min-height:38px;font-size:13.5px;padding:7px 13px}
+.caspar-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1.5px solid var(--line);font-size:12.5px;font-weight:900;margin-left:auto}
+.caspar-chip.off{background:#e9eef4;color:#5b6b82;border-color:#c9d4e0}
+.caspar-chip.warn{background:#fff4d6;color:#8a5a00;border-color:#e0b04a}
+.caspar-chip.ok{background:#e3f7ea;color:#0b6b3a;border-color:#4dbb7c}
+.caspar-xml{max-height:260px;overflow:auto;background:#0d1219;border:1px solid #3b4757;border-radius:8px;padding:10px 12px;font:12.5px/1.5 ui-monospace,Consolas,"Cascadia Mono",monospace;color:#cfe2fa;white-space:pre;margin:8px 0 0}
+code{background:#eef3fa;border-radius:4px;padding:1px 5px;font-size:12px}
+body.bcast-mode .settings-card .caspar-grid .cf{color:#9fb0c4}
+body.bcast-mode .settings-card .caspar-grid .cf.chkcf{color:#e8eef5}
+body.bcast-mode .settings-card .caspar-grid .cf input,body.bcast-mode .settings-card .caspar-grid .cf select{background:#10161d;color:#e8eef5;border:1px solid #3b4757}
+body.bcast-mode .settings-card .cf-btn{background:#26303c;border-color:#46556b;color:#cfe2fa}
+body.bcast-mode .settings-card .caspar-chip.off{background:#26303c;color:#9fb0c4;border-color:#46556b}
+body.bcast-mode .settings-card .caspar-chip.warn{background:#3a2f12;color:#ffd479;border-color:#8a6a1f}
+body.bcast-mode .settings-card .caspar-chip.ok{background:#123225;color:#7ff2b0;border-color:#2f8f5a}
+body.bcast-mode .settings-card code{background:#10161d;color:#8fd0ff}
 .shortcut-list{display:flex;flex-direction:column;gap:6px}
 .sc-row{display:flex;align-items:center;gap:8px}
 .sc-row .sc-name{flex:1;font-weight:800;font-size:14px}
@@ -3898,6 +3924,48 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
       <p class="hint">+ 템플릿 변환 추가 결과는 선택한 메뉴의 <b>내 템플릿</b>에 저장되고, 필요하면 변환 직후 그 메뉴로 바로 이동합니다.</p>
     </section>
     <div class="settings-grid">
+      <section class="settings-card caspar-card" id="setEngine">
+        <h4>🎬 송출 엔진 (자체 / CasparCG) <span class="settings-sub">기본은 기존 자체 DeckLink 엔진 · CasparCG는 외부 바이너리 연결(번들 없음 · GPLv3)</span></h4>
+        <div class="caspar-grid">
+          <label class="cf">송출 엔진<select id="casparEngineMode" title="자체 DeckLink 엔진(기본) 또는 CasparCG 백그라운드 연동을 고릅니다">
+            <option value="native">자체 DeckLink 엔진 (기본)</option>
+            <option value="casparcg">CasparCG 백그라운드 연동</option>
+          </select></label>
+          <label class="cf wide">casparcg.exe 경로 (비우면 자동 탐색)<input type="text" id="casparExePath" placeholder="예: C:\CasparCG\Server\casparcg.exe" autocomplete="off"></label>
+          <button type="button" class="mini cf-btn" id="btnCasparDetect" title="앱 폴더 · C:\CasparCG · Program Files · PATH에서 casparcg.exe를 자동으로 찾습니다">🔍 경로 자동 찾기</button>
+          <p class="hint cf-span" id="casparExeInfo">casparcg.exe 자동 탐색 중…</p>
+          <label class="cf chkcf"><input type="checkbox" id="casparAutoStart" checked> 자동 실행 (별도 실행 불필요)</label>
+          <label class="cf chkcf"><input type="checkbox" id="casparKeepAlive" checked> 창 닫아도 송출 유지 (24/7)</label>
+          <label class="cf">새벽 자동 재기동 시각 (선택)<input type="text" id="casparDailyRestart" placeholder="비움 = 끔 · 예: 04:00" autocomplete="off"></label>
+          <label class="cf">AMCP 호스트<input type="text" id="casparAmcpHost" placeholder="127.0.0.1" autocomplete="off"></label>
+          <label class="cf">AMCP 포트<input type="number" id="casparAmcpPort" min="1" max="65535" step="1" value="5250"></label>
+          <label class="cf">방송 포맷<select id="casparFormat" title="CasparCG video-mode (1080i59.94 / 1080p59.94 / 2160p59.94)">
+            <option value="1080i59.94">1080i59.94 (방송 표준)</option>
+            <option value="1080p59.94">1080p59.94</option>
+            <option value="2160p59.94">2160p59.94 (4K UHD)</option>
+          </select></label>
+          <label class="cf">DeckLink 구성<select id="casparDeckChannels" title="1채널 = Fill/Key 2포트, 2채널 = Fill/Key 4포트">
+            <option value="1">1채널 · Fill/Key 2포트</option>
+            <option value="2">2채널 · Fill/Key 4포트</option>
+          </select></label>
+          <label class="cf">채널 1 Fill<input type="text" id="casparCh1Fill" placeholder="1" autocomplete="off"></label>
+          <label class="cf">채널 1 Key<input type="text" id="casparCh1Key" placeholder="2" autocomplete="off"></label>
+          <label class="cf">채널 2 Fill<input type="text" id="casparCh2Fill" placeholder="3" autocomplete="off"></label>
+          <label class="cf">채널 2 Key<input type="text" id="casparCh2Key" placeholder="4" autocomplete="off"></label>
+        </div>
+        <p class="hint">레이어 표준: <b>10=자막 · 20=스크롤 · 30=로고 · 40=시계/날씨</b> · AMCP 기본 <b>127.0.0.1:5250</b> · 설정 저장 시 <code>casparcg.config</code> XML 자동 생성</p>
+        <div class="row caspar-actions">
+          <button type="button" class="act" id="btnCasparSave">💾 설정 저장</button>
+          <button type="button" class="act ghost" id="btnCasparPreviewXml">📄 XML 미리보기</button>
+          <button type="button" class="act ghost" id="btnCasparTest">🔌 연결 테스트</button>
+          <button type="button" class="act ghost" id="btnCasparStart">▶ 시작</button>
+          <button type="button" class="act ghost" id="btnCasparStop">⏹ 중지</button>
+          <span class="caspar-chip off" id="casparChip">CasparCG: 꺼짐</span>
+        </div>
+        <p class="hint" id="casparStatus">CasparCG 상태 확인 중…</p>
+        <p class="hint" id="casparClockSync">clock_sync: 확인 중…</p>
+        <pre class="caspar-xml" id="casparXmlPreview" hidden></pre>
+      </section>
       <section class="settings-card" id="setDisplay">
         <h4>🖥 모니터 해상도</h4>
         <label>작업창 크기 프리셋</label>

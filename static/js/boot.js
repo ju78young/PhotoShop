@@ -2064,3 +2064,171 @@ window.addEventListener("keydown",e=>{
 })();
 /* v1.7.0: 서버 송출 엔진(cg_engine.py)과 상태 동기화·새로고침 복원 시작 */
 if(typeof initCgEngineClient==="function"){try{initCgEngineClient();}catch(e){}}
+/* =====================================================================
+   v1.8.0 — 🎬 송출 엔진 (자체 / CasparCG 백그라운드 자동 연동) 설정 UI
+   · ⚙ 설정 탭에서 엔진 모드·casparcg.exe 경로(자동 탐색)·AMCP·포맷·DeckLink·
+     24시간 유지·새벽 자동 재기동을 서버 설정(/api/engine/caspar/*)에 저장/복원한다.
+   ===================================================================== */
+(function initV180CasparUI(){
+  const $c=id=>document.getElementById(id);
+  if(!$c("setEngine"))return;
+  let casparDirty=false;
+  function casparGetStatus(){
+    return fetch("/api/engine/caspar/status").then(r=>r.json());
+  }
+  function casparPost(path,body){
+    return fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}).then(r=>r.json());
+  }
+  function casparSyncDeckDisabled(){
+    const two=$c("casparDeckChannels")&&$c("casparDeckChannels").value==="2";
+    ["casparCh2Fill","casparCh2Key"].forEach(id=>{const el=$c(id);if(el)el.disabled=!two;});
+  }
+  function casparFormConfig(){
+    const num=(v,d)=>{const n=parseInt(String(v==null?"":v).trim(),10);return isFinite(n)?n:d;};
+    const p0={fill:($c("casparCh1Fill").value||"").trim()||"1",key:($c("casparCh1Key").value||"").trim()};
+    const p1={fill:($c("casparCh2Fill").value||"").trim()||"3",key:($c("casparCh2Key").value||"").trim()};
+    return {
+      engine_mode:$c("casparEngineMode").value||"native",
+      exe_path:($c("casparExePath").value||"").trim(),
+      auto_start:!!$c("casparAutoStart").checked,
+      amcp_host:($c("casparAmcpHost").value||"").trim()||"127.0.0.1",
+      amcp_port:num($c("casparAmcpPort").value,5250),
+      format:$c("casparFormat").value||"1080i59.94",
+      decklink_channels:num($c("casparDeckChannels").value,1)>=2?2:1,
+      decklink_ports:[p0,p1],
+      keep_alive_on_close:!!$c("casparKeepAlive").checked,
+      daily_restart_time:($c("casparDailyRestart").value||"").trim()
+    };
+  }
+  function casparApplyConfig(c){
+    if(!c)return;
+    $c("casparEngineMode").value=c.engine_mode||"native";
+    $c("casparExePath").value=c.exe_path||"";
+    $c("casparAutoStart").checked=c.auto_start!==false;
+    $c("casparKeepAlive").checked=c.keep_alive_on_close!==false;
+    $c("casparDailyRestart").value=c.daily_restart_time||"";
+    $c("casparAmcpHost").value=c.amcp_host||"127.0.0.1";
+    $c("casparAmcpPort").value=c.amcp_port||5250;
+    $c("casparFormat").value=c.format||"1080i59.94";
+    $c("casparDeckChannels").value=String(+c.decklink_channels>=2?2:1);
+    const ports=Array.isArray(c.decklink_ports)?c.decklink_ports:[];
+    $c("casparCh1Fill").value=(ports[0]&&ports[0].fill)||"1";
+    $c("casparCh1Key").value=(ports[0]&&ports[0].key)||"";
+    $c("casparCh2Fill").value=(ports[1]&&ports[1].fill)||"3";
+    $c("casparCh2Key").value=(ports[1]&&ports[1].key)||"";
+    casparSyncDeckDisabled();
+  }
+  function casparRenderStatus(st){
+    if(!st||!st.ok)return;
+    if(st.config&&!casparDirty)casparApplyConfig(st.config);
+    const chip=$c("casparChip");
+    if(chip){
+      const state=st.state||"stopped";
+      chip.className="caspar-chip "+(state==="running"||state==="adopted"?"ok":(state==="disabled"?"off":"warn"));
+      chip.textContent=state==="running"?("CasparCG 실행 중"+(st.pid?" · PID "+st.pid:""))
+        :state==="adopted"?"CasparCG 연결됨 (외부 실행)"
+        :state==="disabled"?"자체 엔진 사용 중"
+        :"CasparCG 꺼짐";
+    }
+    const info=$c("casparExeInfo");
+    if(info){
+      if(st.exe_found){
+        const src={settings:"설정 경로",app_folder:"앱 폴더",casparcg_dir:"C:\\CasparCG",program_files:"Program Files",path:"PATH",env:"환경변수",extra:"추가 경로"}[st.exe_source]||st.exe_source||"자동 탐색";
+        info.textContent="casparcg.exe: "+st.exe_path+" ("+src+")";
+      }else{
+        info.textContent=st.invalid_configured_exe
+          ?"입력한 경로에서 casparcg.exe를 찾지 못했습니다 — [경로 자동 찾기]를 눌러 보세요."
+          :"casparcg.exe를 찾지 못했습니다 — 경로를 입력하거나 [경로 자동 찾기]를 눌러 보세요.";
+      }
+    }
+    const status=$c("casparStatus");
+    if(status){
+      let t=st.state_message||st.last_message||"";
+      if(st.state==="running"&&st.restart_required)t+=" · 설정 변경됨 — [중지] 후 [시작]하면 반영됩니다";
+      if(st.last_error&&!st.running)t+=" · "+st.last_error;
+      status.textContent=t||"중지됨";
+    }
+    const cs=st.clock_sync||{};
+    const clock=$c("casparClockSync");
+    if(clock){
+      const off=+cs.offset_ms||0;
+      clock.textContent="clock_sync: "+(cs.synced?"동기화됨":"기준 시각")+" · 오프셋 "+(off>0?"+":"")+off+"ms · 다음 초 정각까지 "+(cs.next_second_in_ms!=null?cs.next_second_in_ms+"ms":"-");
+    }
+  }
+  async function casparRefresh(){
+    try{const st=await casparGetStatus();casparRenderStatus(st);}catch(e){}
+  }
+  ["casparEngineMode","casparExePath","casparAutoStart","casparKeepAlive","casparDailyRestart",
+   "casparAmcpHost","casparAmcpPort","casparFormat","casparDeckChannels",
+   "casparCh1Fill","casparCh1Key","casparCh2Fill","casparCh2Key"].forEach(id=>{
+    const el=$c(id);if(!el)return;
+    el.addEventListener("input",()=>{casparDirty=true;});
+    el.addEventListener("change",()=>{casparDirty=true;if(id==="casparDeckChannels")casparSyncDeckDisabled();});
+  });
+  $c("btnCasparSave").addEventListener("click",async()=>{
+    try{
+      const d=await casparPost("/api/engine/caspar/config",casparFormConfig());
+      if(d&&d.ok){
+        casparApplyConfig(d.config);casparDirty=false;
+        toast("CasparCG 설정을 저장하고 casparcg.config를 생성했습니다"+(d.config_path?" — "+d.config_path:""));
+      }else toast((d&&(d.message||d.error))||"CasparCG 설정을 저장하지 못했습니다");
+      if(d&&d.warnings&&d.warnings.length)toast(d.warnings[0]);
+      await casparRefresh();
+    }catch(err){toast("CasparCG 설정을 저장하지 못했습니다: "+err.message);}
+  });
+  $c("btnCasparPreviewXml").addEventListener("click",async()=>{
+    try{
+      const d=await casparPost("/api/engine/caspar/preview-xml",casparFormConfig());
+      const pre=$c("casparXmlPreview");
+      if(d&&d.ok&&pre){
+        pre.hidden=false;pre.textContent=d.xml;
+        try{pre.scrollIntoView({block:"nearest"});}catch(e){}
+        toast("casparcg.config XML 미리보기 (저장 전)");
+      }else toast((d&&(d.message||d.error))||"XML을 만들지 못했습니다");
+    }catch(err){toast("XML 미리보기 실패: "+err.message);}
+  });
+  $c("btnCasparTest").addEventListener("click",async()=>{
+    const st0=$c("casparStatus");if(st0)st0.textContent="AMCP 연결 테스트 중…";
+    try{
+      const d=await casparPost("/api/engine/caspar/test",{host:$c("casparAmcpHost").value.trim(),port:+$c("casparAmcpPort").value||5250});
+      if(st0)st0.textContent=d.message||(d.ok?"연결 성공":"연결 실패");
+      toast(d.ok?("AMCP 연결 성공 — CasparCG "+(d.version||"?")):(d.error||d.message||"AMCP 연결 실패"));
+      await casparRefresh();
+    }catch(err){if(st0)st0.textContent="AMCP 연결 테스트 실패: "+err.message;}
+  });
+  $c("btnCasparDetect").addEventListener("click",async()=>{
+    try{
+      const d=await casparPost("/api/engine/caspar/detect",{});
+      if(d&&d.found){$c("casparExePath").value=d.path||"";casparDirty=true;}
+      toast((d&&d.message)||(d&&d.found?"casparcg.exe를 찾았습니다":"casparcg.exe를 찾지 못했습니다"));
+      await casparRefresh();
+    }catch(err){toast("경로 자동 찾기 실패: "+err.message);}
+  });
+  $c("btnCasparStart").addEventListener("click",async()=>{
+    try{
+      const d=await casparPost("/api/engine/caspar/start",{});
+      if(d&&d.status){casparDirty=false;casparRenderStatus(d.status);if(!d.ok)casparDirty=false;}
+      else await casparRefresh();
+      toast((d&&(d.message||d.error))||(d&&d.ok?"CasparCG를 시작했습니다":"CasparCG를 시작하지 못했습니다"));
+    }catch(err){toast("CasparCG 시작 실패: "+err.message);}
+  });
+  $c("btnCasparStop").addEventListener("click",async()=>{
+    try{
+      const d=await casparPost("/api/engine/caspar/stop",{});
+      if(d&&d.status){casparDirty=false;casparRenderStatus(d.status);}
+      else await casparRefresh();
+      toast((d&&(d.message||d.error))||(d&&d.ok?"CasparCG를 종료했습니다":"CasparCG를 종료하지 못했습니다"));
+    }catch(err){toast("CasparCG 중지 실패: "+err.message);}
+  });
+  (async function casparInit(){
+    try{
+      const st=await casparGetStatus();
+      if(st&&st.ok&&st.config){casparApplyConfig(st.config);casparDirty=false;}
+      casparRenderStatus(st);
+    }catch(e){}
+  })();
+  setInterval(()=>{
+    const pg=$c("page-settings");
+    if(pg&&pg.classList.contains("on")&&!casparDirty)casparRefresh();
+  },3500);
+})();
