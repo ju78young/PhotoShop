@@ -57,6 +57,15 @@
 
 ## 버전
 
+### v1.8.0 — 🎬 CasparCG 백그라운드 자동 연동 (별도 실행 없이 켜고 끄는 송출 엔진 · 정각 동기화)
+- **송출 엔진 선택(⚙ 설정 → 🎬 송출 엔진)**: 기존 `자체` 엔진(DeckLink Fill/Key · ffmpeg)에 더해 `CasparCG` 엔진을 고를 수 있습니다. 설정 탭 최상단에서 엔진 모드·`casparcg.exe` 경로·AMCP 호스트/포트·방송 포맷(`1080i59.94`·`1080p59.94`·`2160p59.94` → CasparCG `1080i5994`·`1080p5994`·`2160p5994`)·DeckLink 구성(1채널 Fill/Key 2포트 또는 2채널 4포트)·`창 닫아도 송출 유지 (24/7)`·새벽 자동 재기동 시각을 정하고 `[설정 저장] [XML 미리보기] [연결 테스트] [시작] [중지]` 로 운영합니다.
+- **별도로 CasparCG를 실행할 필요 없음**: CasparCG 모드가 켜져 있으면 LiveCG Studio 기동 시 `casparcg.exe` 경로를 자동 탐색(앱 폴더 `casparcg/casparcg.exe` → `C:\CasparCG\Server\` → `C:\Program Files\CasparCG\` → `PATH`/환경변수, `[🔍 경로 자동 찾기]` 버튼)하고, 먼저 AMCP `127.0.0.1:5250` 에 `VERSION` 을 물어 이미 떠 있는지 확인합니다. 꺼져 있을 때만 `casparcg.config`(XML)를 자동 생성해 콘솔 창 없이 백그라운드로 실행합니다(`자동 실행 (별도 실행 불필요)` 기본 ON). 밖에서 직접 띄운 CasparCG는 중복 실행하지 않고 연결만 하며, 이 앱이 시작하지 않은 인스턴스는 `[중지]` 로 죽이지 않습니다.
+- **24시간 방송 운용**: `창 닫아도 송출 유지 (24/7)`(`keep_alive_on_close`, 기본 ON)로 앱을 닫아도 CasparCG 송출이 이어지고, 명시적 `[중지]` 때만 종료합니다. `새벽 자동 재기동 시각`(`daily_restart_time`, 기본 꺼짐)을 켜면 하루 한 번 정해진 시각에 다시 띄웁니다.
+- **AMCP 제어·레이어 매핑·정각 동기화**: AMCP TCP 클라이언트(`VERSION`·`PLAY`·`STOP`·`CLEAR`·`CG ADD/UPDATE/STOP`·`MIXER OPACITY`, 타임아웃·1회 재연결)로 자막·스크롤·로고·시계/날씨를 레이어 `10=자막 · 20=스크롤 · 30=로고 · 40=시계/날씨` 에 올립니다. `cg_engine.py` 에 `next_second_delay_ms()`·`next_second_align_ms()`·`CgEngine.sync_clock()` 을 추가해 `cg_state`·`lite_state` 응답에 `clock_sync`(오프셋·동기화 시각·다음 초 정각까지 남은 ms)를 넣었습니다.
+- **서버 API**: `GET /api/engine/caspar/status`, `POST /api/engine/caspar/config` · `start` · `stop` · `test` · `preview-xml` · `detect` (세션 토큰 보호). `server.py` 의 PyInstaller 포함 경로로 `casparcg_adapter.py` 가 자동 포함됩니다.
+- **테스트·문서**: 신규 `tests/test_casparcg.py` 47건(가짜 AMCP TCP 서버 · XML 유효성 · exe 자동 탐색 · 모의 프로세스 라이프사이클 · HTTP API · `clock_sync` · 헤드리스 Chromium E2E). 전체 `325 passed / 1 skipped(환경 node 없음) / 0 failed`. 설계·사양·문제 해결은 `docs/v1.8.0-casparcg.md`.
+- **미검증**: Windows 실기기 · 실제 `casparcg.exe` · DeckLink 실제 Fill/Key 송출 · 24시간 실운용은 미검증입니다(단위·API·모의 프로세스·가짜 AMCP·헤드리스 Chromium까지 검증). CasparCG는 GPLv3 외부 바이너리로 따로 설치해 연결합니다.
+
 ### v1.7.0 — 🏗️ 구조 대개편 4단계 (안전망 E2E · 도메인 모듈 분리 · 렌더 입력칸 분리 · 송출 엔진 서버 이전)
 - **1단계 — 안전망·타이머 지연 방지·클릭 가림 수정**: 앱 창(Edge/Chrome `--app`) 실행 플래그에 백그라운드 스로틀링 해제 3종(`--disable-background-timer-throttling`·`--disable-renderer-backgrounding`·`--disable-backgrounding-occluded-windows`)을 추가했습니다. `↔ 스크롤` 탭이 `live-data-overlay.js` 때문에 숨겨지던 것을 다시 표시하고, 실시간 데이터 패널(`#liveDataPanel`)은 닫힌 채 시작해 `[📡 데이터 입력]` 을 누를 때만 열도록 해 로고송출 화면 클릭 가림을 없앴습니다. 신규 `tests/test_e2e_broadcast_safety.py`: TAKE→비우기→늦은 프레임 무시 · 끝난 스크롤 재TAKE · 자동 넘김 스크롤 대기 · 로고 시계 초 갱신 · 겹침 Esc/TAKE 복귀 · 스크롤 탭/패널 기본값 · 커서 보존 · 새로고침 복원.
 - **2단계 — 중복 함수 정리·`static/js/` 도메인 모듈 분리**: 텍스트 스캔에서 같은 이름이 두 번 나온 함수 30개 중 진짜 최상위 중복 선언 26개(JS 호이스팅상 뒤 선언이 이기므로 앞의 옛 정의는 죽은 코드)를 제거했습니다. `static/app.js`(12,919줄)를 `static/js/` 6개 모듈(총 12,450줄 — `core.js`·`editor.js`·`broadcast.js`·`scroll.js`·`logo.js`·`boot.js`)로 나누고, 실행문은 `boot.js` 에 모아 원래 순서대로 실행해 전역 함수 이름·호출부 호환을 그대로 유지했습니다.
