@@ -298,9 +298,9 @@ class TestCasparTemplatesInChromium(unittest.TestCase):
               const a={leadBand:band.style.display, leadTicker:tk.style.display, label:document.getElementById('labelText').textContent};
               window.update("kind=scroll&text=%EC%86%8D%EB%B3%B4+%EB%AC%B8%EA%B5%AC&label=%EB%89%B4%EC%8A%A4&bg=%230a1a33&color=%23ffffff&accent=%230b4ea2&size=56&speed_px=380&repeats=2&dir=left&phase=playing&started_at="+(Date.now()+20));
               await wait(120);
-              a.playTicker=tk.style.display; a.left1=tk.style.left; a.text=tk.textContent;
+              a.playTicker=tk.style.display; a.left1=tk.style.transform; a.leftStyle=tk.style.left; a.text=tk.textContent;
               await wait(250);
-              a.left2=tk.style.left;
+              a.left2=tk.style.transform;
               window.stop(); a.stopBand=band.style.display;
               return a;
             }""")
@@ -310,6 +310,8 @@ class TestCasparTemplatesInChromium(unittest.TestCase):
             self.assertEqual(r["playTicker"], "block")
             self.assertEqual(r["text"], "속보 문구")
             self.assertNotEqual(r["left1"], r["left2"], "스크롤 문구가 움직여야 한다")
+            self.assertIn("translate3d", r["left1"] or "", "v1.8.4: GPU 합성 transform 으로 이동")
+            self.assertEqual(r["leftStyle"], "", "v1.8.4: left 레이아웃 속성은 매 프레임 바꾸지 않는다")
             self.assertEqual(r["stopBand"], "none")
 
             # 로고 — 위치·크기·투명도·이미지

@@ -1088,6 +1088,142 @@ window.addEventListener("keydown",e=>{
   if(!e.repeat)toggleLayer(k);
 },true);
 loadOverlay();
+/* =====================================================================
+   v1.8.4: 스크롤 부드러움 — 미리보기 rAF 루프 + 자체 엔진 송출 프레임 페이싱
+   · 활성 스크롤(대기/재생) 또는 GIF·영상이 보이는 화면에서만 requestAnimationFrame 으로 미리보기를 갱신한다.
+     스크롤은 rAF 주기(약 60fps)마다, GIF·영상만 있을 때는 약 30fps 상한으로 그린다.
+   · 정지 화면이거나 창이 숨겨지면(document.hidden) 루프를 멈춘다 — 50ms 틱이 필요할 때 다시 깨운다.
+   · 자체 엔진 송출은 sending 단일 비행을 유지하고, 스크롤 재생 중일 때는 이전 프레임이 끝나는 즉시
+     16~50ms 적응 간격(실제 소요 시간 기반, 33ms 초과 과부하 시 후퇴)으로 다음 프레임을 보낸다.
+   ===================================================================== */
+state.scrollPreviewRaf=0;
+state.scrollPreviewLastDraw=0;
+function sceneMovingMedia(sc){
+  return !!(sc&&sc.fields&&(isGifSrc(sc.fields.nLogoImg)||(typeof isVideoSrc==="function"&&isVideoSrc(sc.fields.nLogoImg))));
+}
+function scrollSeqSceneActive(id){
+  if(!id)return false;
+  const sq=scrollSeqOf(id);
+  return !!(sq&&(sq.phase==="lead"||sq.phase==="playing"));
+}
+/* 0=정지(루프 없음) · 1=스크롤(매 rAF 프레임) · 2=GIF/영상만(약 30fps 상한) */
+function previewSmoothMode(){
+  if(document.hidden)return 0;
+  if(isPageOn("broadcast")){
+    const pg=pgmScene(),pv=pvwScene();
+    const pgScr=!!(pg&&pg.type==="scroll"&&scrollSeqSceneActive(pg.id));
+    const pvScr=!!(pv&&pv.type==="scroll"&&scrollSeqSceneActive(pv.id));
+    if(pgScr||pvScr)return 1;
+    if(sceneMovingMedia(pg)||sceneMovingMedia(pv))return 2;
+    return 0;
+  }
+  if(isPageOn("logo")){
+    if(typeof logoScrollActiveScene==="function"&&logoScrollActiveScene())return 1;
+    if(typeof logoItemFastAnimated==="function"){
+      const sel=(typeof logoSelected==="function")?logoSelected():null;
+      let act=[];
+      try{act=logoActiveList(Date.now())||[];}catch(e){}
+      if((sel&&logoItemFastAnimated(sel))||act.some(logoItemFastAnimated))return 2;
+    }
+  }
+  return 0;
+}
+function scrollPreviewRafLoop(ts){
+  state.scrollPreviewRaf=0;
+  const mode=previewSmoothMode();
+  if(!mode){state.scrollPreviewLastDraw=0;return;}   // 정지 화면 — 루프를 되걸지 않는다(CPU 낭비 없음)
+  const last=+state.scrollPreviewLastDraw||0;
+  if(mode===1||ts-last>=29.5){
+    state.scrollPreviewLastDraw=ts;
+    if(isPageOn("broadcast")){
+      /* PGM 에서 스크롤·GIF·영상이 움직이고 PVW 가 정지 화면이면 PGM 캔버스만 다시 그린다(합성 1회 절약) */
+      const pg=pgmScene(),pv=pvwScene();
+      const pgAnim=!!(pg&&sceneRafAnim(pg)),pvAnim=!!(pv&&sceneRafAnim(pv));
+      if(pgAnim&&!pvAnim){try{drawCgPgmWith(true);}catch(err){state.cgLastError=String(err&&err.message||err);}}
+      else{try{drawCgPvw(true,true);}catch(err){state.cgLastError=String(err&&err.message||err);}}
+      try{cgFrameKick();}catch(e){}
+    }else if(isPageOn("logo")){
+      try{drawLogoStage();}catch(err){}
+    }
+  }
+  state.scrollPreviewRaf=requestAnimationFrame(scrollPreviewRafLoop);
+}
+function scrollPreviewEnsure(){
+  if(state.scrollPreviewRaf)return;
+  if(!previewSmoothMode())return;
+  state.scrollPreviewRaf=requestAnimationFrame(scrollPreviewRafLoop);
+}
+/* ---------- v1.8.4: 자체 엔진 송출 프레임 페이싱 ---------- */
+const CG_FRAME_MIN_MS=16, CG_FRAME_IDLE_MS=50, CG_FRAME_OVERLOAD_MS=33;
+state.cgFrameInterval=CG_FRAME_MIN_MS;
+state.cgFrameFastPrev=false;
+let cgFramePumpTimer=0;
+/* 50ms 틱의 기존 '움직이는 장면' 판정(v1.6.3 그대로 — 스크롤 타입이면 다시 그린다) */
+function cgSceneAnimated(sc){
+  return !!(sc&&(sc.type==="scroll"||sceneMovingMedia(sc)));
+}
+/* rAF 미리보기 루프용 — 스크롤은 실제로 시퀀스가 대기/재생 중일 때만 움직인다 */
+function sceneRafAnim(sc){
+  if(!sc)return false;
+  if(sc.type==="scroll")return scrollSeqSceneActive(sc.id);
+  return sceneMovingMedia(sc);
+}
+function cgFrameScrollPlaying(pg){
+  if(!pg||pg.type!=="scroll")return false;
+  const sq=scrollSeqOf(pg.id);
+  return !!(sq&&sq.phase==="playing");
+}
+function cgFrameSceneNow(){
+  if(!state.cgRunning)return null;
+  const pg=pgmScene();if(!pg)return null;
+  /* CasparCG 모드 — 스크롤은 레이어 20 템플릿이 직접 흐르므로 스크롤 프레임은 보내지 않는다 */
+  if(state.engineMode==="casparcg"&&pg.type==="scroll")return null;
+  if(pg.type==="scroll")return cgFrameScrollPlaying(pg)?pg:null;
+  return cgSceneAnimated(pg)?pg:null;
+}
+function cgFramePaceAfter(dur,fast){
+  if(!fast){state.cgFrameInterval=CG_FRAME_IDLE_MS;return;}
+  if(dur>CG_FRAME_OVERLOAD_MS)state.cgFrameInterval=Math.min(CG_FRAME_IDLE_MS,Math.max(state.cgFrameInterval*1.2,dur+4));
+  else if(dur>CG_FRAME_MIN_MS)state.cgFrameInterval=Math.min(state.cgFrameInterval,dur);
+  else state.cgFrameInterval=Math.max(CG_FRAME_MIN_MS,state.cgFrameInterval-2);
+}
+function cgFrameKick(){
+  if(cgFramePumpTimer||state.cgSending)return;
+  cgFramePump();
+}
+function cgFramePump(){
+  if(cgFramePumpTimer){clearTimeout(cgFramePumpTimer);cgFramePumpTimer=0;}
+  if(state.cgSending||state.cgBusy)return;
+  if(performance.now()<state.cgFadeUntil)return;
+  const pg=cgFrameSceneNow();if(!pg)return;
+  const fast=pg.type==="scroll";
+  if(fast&&!state.cgFrameFastPrev)state.cgFrameInterval=CG_FRAME_MIN_MS;
+  state.cgFrameFastPrev=fast;
+  if(!fast)state.cgFrameInterval=CG_FRAME_IDLE_MS;
+  let frame=null,usedSeq=0;
+  const t0=performance.now();
+  /* v1.8.4: 방금 미리보기 루프(drawCgPgm)가 합성해 둔 PGM 프레임이 있으면 다시 합성하지 않고 그대로 보낸다 */
+  if(state.cgPgmLast&&state.cgPgmLastId===pg.id&&(+state.cgPgmLastSeq||0)>(+state.cgFrameLastSeq||0)&&
+     (performance.now()-(+state.cgPgmLastAt||0))<80){
+    frame=state.cgPgmLast;usedSeq=+state.cgPgmLastSeq||0;
+  }else{
+    /* 스크롤 장면은 스크래치 캔버스에 바로 그린다 — sendCgFrame 이 그 자리에서 동기로 복사한다 */
+    try{frame=composeBroadcastOpts(pg,undefined,pg.type==="scroll"?{scratch:true}:null);}catch(err){state.cgLastError=String(err&&err.message||err);frame=null;}
+  }
+  if(!frame)return;
+  state.cgSending=true;
+  sendCgFrame(frame,0,pg.type).then(d=>{if(d)cgStatusText(d);})
+    .catch(err=>{state.cgLastError=String(err&&err.message||err);})
+    .finally(()=>{
+      state.cgSending=false;
+      if(usedSeq)state.cgFrameLastSeq=Math.max(+state.cgFrameLastSeq||0,usedSeq);
+      const dur=performance.now()-t0;
+      cgFramePaceAfter(dur,fast);
+      if(cgFrameSceneNow()&&!document.hidden){
+        cgFramePumpTimer=setTimeout(cgFramePump,Math.max(0,state.cgFrameInterval-dur));
+      }
+    });
+}
 /* v1.6.3: 보이지 않는 탭·화면(및 숨김 창)은 GIF 루프를 그리지 않는다.
    송출 중 PGM 애니메이션 프레임은 화면과 상관없이 계속 갱신하되
    TAKE·페이드 진행 중에는 건드리지 않는다. */
@@ -1098,43 +1234,30 @@ setInterval(()=>{
     const src=$("nLogoImg")?$("nLogoImg").value:"";
     if(src&&isGifSrc(src))drawNews();
   }
-  const s=overlaySettings();
-  const pg=state.cgRunning?pgmScene():null;
-  const sceneGif=sc=>!!(sc&&sc.fields&&isGifSrc(sc.fields.nLogoImg));
-  const wOn=!!(s.weatherOn||($("ovWeatherOn")&&$("ovWeatherOn").checked));
-  const animated=sc=>!!sc&&(sc.type==="scroll"||sceneGif(sc)||(typeof isVideoSrc==="function"&&sc.fields&&isVideoSrc(sc.fields.nLogoImg)));
-  /* v1.6.14: 시계·날씨는 방송송출 PGM에서 빠졌다 — 자막·스크롤 GIF/영상만 프레임 갱신 */
-  const anyAnimated=animated(pg);
-  /* v1.6.21: 스크롤 '재생 N/N회차' 표시는 켜지는데 PVW/PGM 미리보기가 멈춰 있던 문제.
-     종전엔 송출(state.cgRunning)이 켜져 있거나 PVW 장면이 움직이는 장면일 때만 미리보기를 다시 그려서,
-     송출 꺼짐 상태에서 PGM에 스크롤을 TAKE하고 ▶스크롤 재생을 누르면(PVW는 다음 장면)
-     오프셋 0(오른쪽 바깥)에서 멈춘 프레임만 보였다. 스크롤 시퀀스가 대기·재생 중이거나
-     PGM에 움직이는 장면(스크롤·GIF·영상)이 있으면 송출 상태와 무관하게 미리보기를 갱신한다. */
-  const scrollSeqNow=state.scrollSeq||{};
-  const scrollSeqActive=!!(scrollSeqNow.sceneId&&(scrollSeqNow.phase==="lead"||scrollSeqNow.phase==="playing")&&
-    state.scenes.some(sc=>sc&&sc.id===scrollSeqNow.sceneId));
-  const pgmAnim=animated(pgmScene());
-  // 1) 보이는 방송송출 화면의 PVW/PGM 미리보기만 그린다
-  if(!hidden&&isPageOn("broadcast")){
+  /* v1.8.4: 활성 스크롤·GIF/영상이면 rAF 미리보기 루프를 깨운다(정지 화면이면 깨우지 않는다) */
+  scrollPreviewEnsure();
+  const rafOn=!!state.scrollPreviewRaf;
+  // 1) 방송송출 PVW/PGM 미리보기 — rAF 루프가 도는 동안은 그쪽이 그리고, 정지 화면은 기존처럼 50ms 틱이 보완
+  if(!hidden&&isPageOn("broadcast")&&!rafOn){
+    const pg=state.cgRunning?pgmScene():null;
     const pv=pvwScene();
+    const animated=sc=>cgSceneAnimated(sc);
+    const anyAnimated=animated(pg);
+    /* v1.6.21: 스크롤 시퀀스가 대기·재생 중이거나 PGM/PVW 에 움직이는 장면(스크롤·GIF·영상)이 있으면
+       송출 상태와 무관하게 미리보기를 갱신한다. */
+    const scrollSeqNow=state.scrollSeq||{};
+    const scrollSeqActive=!!(scrollSeqNow.sceneId&&(scrollSeqNow.phase==="lead"||scrollSeqNow.phase==="playing")&&
+      state.scenes.some(sc=>sc&&sc.id===scrollSeqNow.sceneId));
+    const pgmAnim=animated(pgmScene());
     if(anyAnimated||animated(pv)||scrollSeqActive||pgmAnim)drawCgPvw(true);
   }
-  /* v1.8.2: 로고송출 탭에서도 활성 스크롤 띠가 부드럽게 흐르도록 PGM/PVW 미리보기를 다시 그린다 (약 12fps) */
-  if(!hidden&&isPageOn("logo")&&typeof logoScrollActiveScene==="function"&&logoScrollActiveScene()&&performance.now()>=(+state.logoScrollNextDraw||0)){
+  /* v1.8.2: 로고송출 탭 활성 스크롤 미리보기 — rAF 루프가 없을 때만 12fps 보완 */
+  if(!hidden&&isPageOn("logo")&&!rafOn&&typeof logoScrollActiveScene==="function"&&logoScrollActiveScene()&&performance.now()>=(+state.logoScrollNextDraw||0)){
     state.logoScrollNextDraw=performance.now()+80;
     try{drawLogoStage();}catch(err){}
   }
-  // 2) 송출 중이면 PGM 애니메이션 프레임을 송출로 갱신 (TAKE·페이드 중에는 대기)
-  if(anyAnimated&&pg&&!state.cgSending&&!state.cgBusy&&performance.now()>=state.cgFadeUntil){
-    let frame=null;
-    try{frame=composeBroadcast(pg);}catch(err){state.cgLastError=String(err&&err.message||err);frame=null;}
-    if(frame){
-      state.cgSending=true;
-      sendCgFrame(frame,0,pg.type).then(d=>{if(d)cgStatusText(d);})
-        .catch(err=>{state.cgLastError=String(err&&err.message||err);})
-        .finally(()=>{state.cgSending=false;});
-    }
-  }
+  // 2) v1.8.4: 자체 엔진 송출 프레임 페이싱 — 송출 중 움직이는 PGM 장면을 적응 간격으로 보낸다
+  if(!cgFramePumpTimer&&!state.cgSending)cgFramePump();
   // 3) v1.6.11: 로고송출은 완전 별도 파이프라인 — 실행 중이면 로고 전용 프레임을 /api/logo-out/frame 으로 보낸다
   if(state.logoOut.running&&!state.logoOut.sending&&typeof logoOutTick==="function"){
     try{logoOutTick();}catch(err){state.logoOut.lastError=String(err&&err.message||err);}
@@ -1397,7 +1520,7 @@ document.addEventListener("keydown",e=>{
    · 내보내기: 현재 로고 세트(logoPresets)와 로고 목록(logoItems)을 JSON 파일로 내려받기
    · 불러오기: JSON 파일의 세트/슬롯을 안전하게 추가(이름 중복 시 자동 새 이름) + 첫 세트 적용
    ===================================================================== */
-const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.8.3";
+const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.8.4";
 /* ---------- 공용 우클릭 컨텍스트 메뉴 (화면 밖 클램핑 · 바깥 클릭/Esc 닫기) ---------- */
 let logoCtxCloser=null;
 setInterval(()=>{

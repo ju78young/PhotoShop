@@ -1473,6 +1473,7 @@ async function logoOutPush(fade){
   const rev=+state.logoOut.pushRev||0;
   state.logoOut.pushSeq=(+state.logoOut.pushSeq||0)+1;
   state.logoOut.sending=true;
+  const t0=performance.now();
   let needMore=false;
   try{
     const d=await sendLogoFrame(composeLogoOutput(),fade||0);
@@ -1494,8 +1495,29 @@ async function logoOutPush(fade){
       const pf=state.logoOut.pendingPush;state.logoOut.pendingPush=null;
       if(pf!=null){setTimeout(()=>{try{if(state.logoOut.onAir&&gen===(+state.logoOut.generation||0))logoOutPush(pf);}catch(e){}},0);}
       else if(needMore&&Date.now()>=(+state.logoOut.fadeUntil||0)&&!state.logoOut.toggling){setTimeout(()=>{try{logoOutTick();}catch(e){}},0);}
+      /* v1.8.4: 활성 스크롤이 로고 출력에 합성되는 동안은 이전 프레임이 끝나는 즉시
+         적응 간격(16~50ms, 소요 시간 기반)으로 다음 프레임을 보낸다 — 50ms(20fps) 제한 해제 */
+      else if(!document.hidden&&Date.now()>=(+state.logoOut.fadeUntil||0)&&!state.logoOut.toggling&&logoOutScrollPaceActive()){
+        const dur=performance.now()-t0;
+        logoOutScrollPaceAfter(dur);
+        const wait=Math.max(0,(+state.logoOut.scrollInterval||LOGO_SCROLL_FRAME_MIN_MS)-dur);
+        state.logoOut.scrollNextAt=performance.now()+wait;
+        setTimeout(()=>{try{logoOutTick();}catch(e){}},wait);
+      }
     }else if(gen!==(+state.logoOut.generation||0)){state.logoOut.pendingPush=null;}
   }
+}
+/* ---------- v1.8.4: 로고 출력 스크롤 프레임 페이싱 ---------- */
+const LOGO_SCROLL_FRAME_MIN_MS=16, LOGO_SCROLL_FRAME_IDLE_MS=50, LOGO_SCROLL_FRAME_OVERLOAD_MS=33;
+function logoOutScrollPaceActive(){
+  const sc=logoScrollActiveScene();
+  return !!(sc&&logoOutScrollShouldDraw(sc));
+}
+function logoOutScrollPaceAfter(dur){
+  const cur=+state.logoOut.scrollInterval||LOGO_SCROLL_FRAME_MIN_MS;
+  if(dur>LOGO_SCROLL_FRAME_OVERLOAD_MS)state.logoOut.scrollInterval=Math.min(LOGO_SCROLL_FRAME_IDLE_MS,Math.max(cur*1.2,dur+4));
+  else if(dur>LOGO_SCROLL_FRAME_MIN_MS)state.logoOut.scrollInterval=Math.min(cur,dur);
+  else state.logoOut.scrollInterval=Math.max(LOGO_SCROLL_FRAME_MIN_MS,cur-2);
 }
 function logoItemFastAnimated(it){return !!(it&&it.src&&(isGifSrc(it.src)||(typeof isVideoSrc==="function"&&isVideoSrc(it.src))));}
 function logoItemLiveAnimated(it){return !!(it&&((it.kind==="ubc"&&it.clock)||it.kind==="ubcweather"));}
@@ -1513,9 +1535,14 @@ function logoOutTick(){
   if(!state.logoOut.onAir||!state.logoOut.running||state.logoOut.sending||state.logoOut.toggling||state.logoOut.forceAir)return;
   if(Date.now()<(state.logoOut.fadeUntil||0))return;   /* v1.6.16: 페이드 인 도중 틱 프레임(fade 0)이 서버 페이드를 덮지 않게 */
   if(state.logoOut.dirty){logoOutPush(0);return;}
-  /* v1.8.2: 활성 스크롤이 로고 출력에 합성되는 동안은 매 틱(50ms) 새 프레임을 보내 흐르게 한다 */
+  /* v1.8.2: 활성 스크롤이 로고 출력에 합성되는 동안은 매 틱 새 프레임을 보내 흐르게 한다
+     v1.8.4: 50ms 틱 위에서 logoOutPush 완료 후 적응 간격(16~50ms) 타이머가 다음 프레임을 보낸다 */
   const scrScene=logoScrollActiveScene();
-  if(scrScene&&logoOutScrollShouldDraw(scrScene)){logoOutPush(0);return;}
+  if(scrScene&&logoOutScrollShouldDraw(scrScene)){
+    if(performance.now()>=(+state.logoOut.scrollNextAt||0))logoOutPush(0);
+    return;
+  }
+  state.logoOut.scrollNextAt=0;
   if(logoClockLayerOn()||logoWeatherLayerOn()){   // 시계·날씨 레이어는 초가 바뀔 때마다 보낸다
     const sec=Math.floor(Date.now()/1000);
     if(sec!==state.logoOut.clockSec){state.logoOut.clockSec=sec;logoOutPush(0);return;}

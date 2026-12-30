@@ -413,12 +413,14 @@ function addBlankScene(type){
 function clearListDragMarks(){
   document.querySelectorAll(".drag-insert-before,.drag-insert-after,.dragging").forEach(el=>el.classList.remove("drag-insert-before","drag-insert-after","dragging"));
 }
-function renderSceneCanvas(scene,now){
+function renderSceneCanvas(scene,now,out){
   const def=SCENE_DEFS[scene.type];
   const rf=sceneFieldsForRender(scene);
   let cw=def.w,ch=def.h;
   if(scene.type==="thumb"){const rr=(typeof thumbRatio==="function")?thumbRatio(rf&&rf.tRatio):null;if(rr){cw=rr.w;ch=rr.h;}}
-  const c=mkCanvas(cw,ch);
+  const c=out||mkCanvas(cw,ch);
+  /* v1.8.4: out 캔버스를 주면 새로 만들지 않고 그 위에 다시 그린다(스크롤 미리보기 rAF 핫패스) */
+  if(out){const xo=c.getContext("2d");xo.setTransform(1,0,0,1,0,0);xo.globalAlpha=1;xo.clearRect(0,0,cw,ch);}
   /* v1.7.0: 장면 데이터 객체에서 직접 그린다 — 예전엔 applyScene(scene)으로 편집 입력칸에 값을 적었다가
      snapshotAll/restoreAll 로 되돌려, 백그라운드 composeBroadcast/썸네일 갱신 때 사용자가 입력 중인
      입력칸의 커서가 끝으로 튀었다. 이제 DOM 편집 입력칸을 읽지도 쓰지도 않는다. */
@@ -443,14 +445,23 @@ function renderSceneCanvas(scene,now){
   }
   return c;
 }
-function renderSceneFinal(scene,now){
-  const c=mkCanvas(1920,1080),x=c.getContext("2d");
+function renderSceneFinal(scene,now,out){
+  const c=out||mkCanvas(1920,1080),x=c.getContext("2d");
   /* v1.7.0: renderSceneCanvas 가 DOM을 건드리지 않으므로 snapshotAll/restoreAll 을 뺐다 */
-  const base=renderSceneCanvas(scene,now);
+  const base=renderSceneCanvas(scene,now,out?scrollScratchCanvas("base"):undefined);
   const L=sceneLayout(scene);
+  if(out){x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.clearRect(0,0,1920,1080);}
   x.save();x.translate(960+L.dx,540+L.dy);x.scale(L.scale,L.scale);
   x.drawImage(base,-960,-540,1920,1080);
   x.restore();
+  return c;
+}
+/* v1.8.4: 미리보기 rAF·송출 페이서용 1920×1080 스크래치 캔버스 — 스크롤 장면 프레임을 만들 때마다
+   캔버스 3장(각 8MB)을 새로 할당하지 않는다. 결과 캔버스는 호출한 그 자리에서 바로 화면·전송으로 복사해 쓴다. */
+const _scrollScratch={base:null,out:null,out2:null};
+function scrollScratchCanvas(which){
+  let c=_scrollScratch[which];
+  if(!c){c=document.createElement("canvas");c.width=1920;c.height=1080;_scrollScratch[which]=c;}
   return c;
 }
 async function exportScenes(each){
@@ -493,14 +504,25 @@ function renderCgScenes(){
   }
 }
 /* PGM을 안전하게 합성한다. 예외가 나면 null을 돌려주고 마지막 정상 화면을 유지한다. */
-function composeBroadcastSafe(scene,now){
-  try{return composeBroadcast(scene,now);}
+function composeBroadcastSafe(scene,now,opts){
+  try{return opts?composeBroadcastOpts(scene,now,opts):composeBroadcast(scene,now);}
   catch(err){state.cgLastError=String(err&&err.message||err);return null;}
 }
-function composeBroadcast(scene,now){
-  const c=mkCanvas(1920,1080),x=c.getContext("2d");
+function composeBroadcast(scene,now){return composeBroadcastOpts(scene,now,null);}
+function composeBroadcastOpts(scene,now,opts){
+  /* v1.8.4: opts.scratch && 스크롤 장면 — 스크래치 캔버스에 바로 그려 캔버스 할당 비용을 없앤다
+     ("pvw" 면 PVW 전용 out2, 그 외 true 면 PGM 용 out — PVW·PGM 이 같은 장면이어도 서로 덮지 않는다) */
+  const scratch=!!(opts&&opts.scratch)&&scene&&scene.type==="scroll";
+  const c=scratch?scrollScratchCanvas(opts.scratch==="pvw"?"out2":"out"):mkCanvas(1920,1080),x=c.getContext("2d");
   const t=now==null?Date.now():now;   // 라이브 스크롤·시계는 지금 시각으로 그린다
-  if(scene)x.drawImage(renderSceneFinal(scene,t),0,0);
+  if(scratch){
+    x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.clearRect(0,0,1920,1080);
+    const base=renderSceneCanvas(scene,t,scrollScratchCanvas("base"));
+    const L=sceneLayout(scene);
+    x.save();x.translate(960+L.dx,540+L.dy);x.scale(L.scale,L.scale);
+    x.drawImage(base,-960,-540,1920,1080);
+    x.restore();
+  }else if(scene){x.drawImage(renderSceneFinal(scene,t),0,0);}
   drawBroadcastOverlay(x,1920,1080,t);
   return c;
 }
@@ -562,7 +584,8 @@ function updateCenterSel(){
   el.textContent="선택: "+getSelName(scene);
   const an=$("attrSelName");if(an)an.textContent=getSelName(scene);
 }
-function drawCgPgm(){
+function drawCgPgm(){return drawCgPgmWith(false);}
+function drawCgPgmWith(fast){
   const cv=$("cvCgPgm");if(!cv)return;
   const scene=pgmScene();
   const x=cv.getContext("2d");
@@ -570,7 +593,7 @@ function drawCgPgm(){
   // v1.6.4: PGM 도 매 프레임 clearRect + 검정 배경으로 완전히 새로 그린다 (잔상·중복 표시 0)
   drawStudioBg(x);
   if(!scene){
-    state.cgPgmLast=null;
+    state.cgPgmLast=null;state.cgPgmLastId=null;
     x.fillStyle="#6d7f95";x.font="700 44px "+fontFamily("Pretendard");x.textAlign="center";x.textBaseline="middle";
     x.fillText("PGM 없음 — TAKE를 누르면 여기로 나갑니다",960,540);
     try{drawBroadcastOverlay(x,1920,1080);}catch(err){state.cgLastError=String(err&&err.message||err);}
@@ -580,9 +603,12 @@ function drawCgPgm(){
     return;
   }
   // v1.6.3: 합성 중 예외가 나도 PGM 화면을 비우지 않는다 — 마지막 정상 프레임 유지
-  const frame=composeBroadcastSafe(scene);
+  const frame=composeBroadcastSafe(scene,undefined,fast?{scratch:true}:undefined);
   if(frame){
     state.cgPgmLast=frame;
+    /* v1.8.4: 방금 합성한 PGM 프레임을 자체 엔진 송출 페이서(cgFramePump)가 다시 합성 없이 바로 쓴다 */
+    state.cgPgmLastAt=performance.now();state.cgPgmLastId=scene.id;
+    state.cgPgmLastSeq=(+state.cgPgmLastSeq||0)+1;
     x.drawImage(frame,0,0);
   }else if(state.cgPgmLast){
     x.drawImage(state.cgPgmLast,0,0);
@@ -594,7 +620,7 @@ function drawCgPgm(){
   try{drawElementSelection(x,sceneEls(scene),sceneLayout(scene),1920,1080);}catch(err){}
   drawSafeAreaGuide(x,1920,1080);
 }
-function drawCgPvw(light){
+function drawCgPvw(light,fast){
   const scene=pvwScene(),cv=$("cvCgPvw");if(!cv)return;
   const x=cv.getContext("2d");
   if(cv.width!==1920)cv.width=1920;if(cv.height!==1080)cv.height=1080;
@@ -604,14 +630,14 @@ function drawCgPvw(light){
     x.fillStyle="#6d7f95";x.font="700 44px "+fontFamily("Pretendard");x.textAlign="center";x.textBaseline="middle";
     x.fillText("뉴스자막·예능자막 탭에서 템플릿을 고르고 [방송송출 목록에 추가]하세요",960,540);
   }else{
-    const frame=composeBroadcastSafe(scene);
-    if(frame){state.cgPvwLast=frame;x.drawImage(frame,0,0);}
+    /* v1.8.4: rAF 미리보기 루프(fast)에서 스크롤 장면은 스크래치 캔버스에 바로 합성한다 */
+    const frame=composeBroadcastSafe(scene,undefined,fast?{scratch:"pvw"}:undefined);    if(frame){state.cgPvwLast=frame;x.drawImage(frame,0,0);}
     else if(state.cgPvwLast)x.drawImage(state.cgPvwLast,0,0);
   }
   try{drawPvwSelection(x,scene);}catch(err){state.cgLastError=String(err&&err.message||err);}
   try{drawElementSelection(x,scene?sceneEls(scene):[],sceneLayout(scene),1920,1080);}catch(err){}
   drawSafeAreaGuide(x,1920,1080);
-  drawCgPgm();
+  if(fast)drawCgPgmWith(true);else drawCgPgm();
   if(!light)drawAll();
   renderCgScenes();
   updateCenterSel();

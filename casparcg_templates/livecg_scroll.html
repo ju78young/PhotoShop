@@ -3,9 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>LiveCG scroll (layer 20)</title>
-<!-- LiveCG Studio v1.8.1 — CasparCG HTML 템플릿 · 스크롤 티커(레이어 20)
+<!-- LiveCG Studio v1.8.4 — CasparCG HTML 템플릿 · 스크롤 티커(레이어 20)
      update(rawData) 로 문구·라벨·배경/글자색·크기·속도(px/s)·반복 횟수·방향·대기(lead)/재생(playing)을 받아
-     템플릿 안에서 직접 흘린다. 반복 횟수를 채우면 문구를 숨긴다(브리지가 곧 레이어 20 STOP 을 보낸다). -->
+     템플릿 안에서 직접 흘린다. 반복 횟수를 채우면 문구를 숨긴다(브리지가 곧 레이어 20 STOP 을 보낸다).
+     v1.8.4: 매 프레임 left(정수 px·레이아웃 리플로우) 대신 GPU 합성 transform: translate3d(소수 px,0,0) 로 이동하고,
+     rAF 타임스탬프(performance.now 와 같은 단조 고해상도 시계)로 위치를 계산한다.
+     외부 started_at(epoch ms)은 update 때 한 번만 단조 시계 기준선으로 바꿔 두고, 같은 started_at 이 다시 와도
+     기준선을 유지해 흐름이 끊기지 않는다. -->
 <style>
   html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; background: transparent; overflow: hidden; }
   #band { position: absolute; left: 0; top: 0; width: 1920px; height: 115px; display: none; overflow: hidden;
@@ -15,7 +19,8 @@
   #label span { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); }
   #edge { position: absolute; top: 0; height: 100%; width: 4px; background: rgba(255,255,255,.22); }
   #zone { position: absolute; top: 0; left: 170px; height: 100%; overflow: hidden; }
-  #ticker { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 900; display: none; }
+  #ticker { position: absolute; left: 0; top: 0; white-space: nowrap; font-weight: 900; display: none;
+            will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
   #ruleTop { position: absolute; left: 0; right: 0; top: 0; height: 4px; background: rgba(255,255,255,.18); }
   #ruleBot { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(0,0,0,.25); }
 </style>
@@ -39,6 +44,11 @@
   var zone = document.getElementById('zone');
   var ticker = document.getElementById('ticker');
   var raf = 0, S = {};
+  /* v1.8.4: rAF 타임스탬프와 같은 단조 시계(performance.now) 기준의 재생 기준선 */
+  var basePerf = 0, baseStartedAt = -1;
+  function perfNow() {
+    return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  }
 
   function parse(raw) {
     if (raw == null) return {};
@@ -105,9 +115,15 @@
     var span = num(D.span, 0);
     if (!(span > 0)) span = (W - labW) + tw + 200;
 
+    var startedAt = num(D.started_at, 0);
+    if (!(startedAt > 0)) startedAt = Date.now();
     S = { phase: phase, dir: dir, reps: reps, speed: speed, span: span, tw: tw, labW: labW,
-          startedAt: num(D.started_at, 0) || Date.now(), size: size, bandH: bandH };
-    if (!S.startedAt) S.startedAt = Date.now();
+          startedAt: startedAt, size: size, bandH: bandH };
+    /* 같은 started_at 이면 기준선 유지(다른 필드만 바뀐 UPDATE 에서 튀지 않게), 새 재생이면 다시 계산 */
+    if (startedAt !== baseStartedAt) {
+      baseStartedAt = startedAt;
+      basePerf = perfNow() - Math.max(0, Date.now() - startedAt);
+    }
 
     if (raf) { try { cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
     if (phase === 'out') { band.style.display = 'none'; ticker.style.display = 'none'; return; }
@@ -120,22 +136,25 @@
     tick();
   }
 
-  function tick() {
+  function tick(ts) {
     raf = 0;
     if (S.phase !== 'playing') { ticker.style.display = 'none'; return; }
-    var now = Date.now();
-    var el = Math.max(0, now - S.startedAt);
+    /* v1.8.4: 프레임마다 고해상도 단조 시계(rAF 타임스탬프, 없으면 performance.now)로 오프셋 계산 */
+    var now = (typeof ts === 'number' && isFinite(ts)) ? ts : perfNow();
+    var el = Math.max(0, now - basePerf);
     var passMs = Math.max(150, S.span / S.speed * 1000);
     var total = passMs * S.reps;
     if (el >= total) { ticker.style.display = 'none'; return; }
     var off = (el / 1000 * S.speed) % S.span;
     var tx = (S.dir === 'right') ? (S.labW - S.tw + off) : (W - off);
-    ticker.style.left = Math.round(tx - S.labW) + 'px';
+    /* v1.8.4: left 는 0 고정 — 위치는 합성 전용 transform(서브픽셀 유지)으로만 바꾼다 */
+    ticker.style.transform = 'translate3d(' + (tx - S.labW).toFixed(2) + 'px,0,0)';
     raf = requestAnimationFrame(tick);
   }
 
   window.update = function (rawData) { D = parse(rawData); apply(); };
   window.play = function () { if (D.phase === 'out') return; band.style.display = 'block'; if (D.phase === 'playing') { if (raf) cancelAnimationFrame(raf); tick(); } };
+  window.__scrollDebug = function () { return { basePerf: basePerf, baseStartedAt: baseStartedAt, phase: S.phase, raf: raf }; };
   window.stop = function () {
     if (raf) { try { cancelAnimationFrame(raf); } catch (e) {} raf = 0; }
     band.style.display = 'none';

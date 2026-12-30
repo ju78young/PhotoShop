@@ -57,6 +57,16 @@
 
 ## 버전
 
+### v1.8.4 — 🎞️ 스크롤 부드러움 개선 (미리보기 rAF · 자체 엔진 프레임 페이싱 · CasparCG 템플릿 GPU 이동)
+- **무엇이 바뀌었나**: 스크롤 띠가 미리보기(📡 방송송출 PVW/PGM · 🏷️ 로고송출 · ↔ 스크롤 제작 탭)와 실제 송출(CasparCG 템플릿 · 자체 엔진 DeckLink 프레임)에서 `50ms` 틱(최대 20fps, 로고송출 탭 12fps)으로 '툭툭' 건너뛰던 것을 **둘 다** 부드럽게 고쳤다.
+- **미리보기**: 스크롤이 대기/재생 중이거나 GIF·영상이 보이는 동안만 `requestAnimationFrame` 루프(`scrollPreviewRafLoop`)로 약 60fps 로 그린다. 스크롤·GIF·영상이 없는 정적 화면이거나 창이 숨겨지면 루프를 멈춘다(정적 화면 다시 그리기 0회). 로고송출 탭의 `+80ms`(12fps) 제한도 활성 스크롤에서는 해제된다. ↔ 스크롤 제작 탭 미리보기도 33ms(약 30fps) → rAF 주기.
+- **자체 엔진 송출**: `sending` 단일 비행을 유지한 채, 스크롤 재생 중에는 이전 프레임이 끝나는 즉시 **16~50ms 적응 간격**(실제 소요 시간 기반, 33ms 초과 과부하 시 후퇴)으로 다음 프레임을 보낸다. 대기(`lead`)·정지 스크롤은 프레임을 반복 전송하지 않고, CasparCG 모드에서는 스크롤 프레임을 보내지 않는다(레이어 20 템플릿이 직접 흐름). 로고 출력도 스크롤 합성 중 같은 적응 간격으로 보낸다. v1.8.3 의 `seq`/`sync_seq` 경합 가드·`cg_engine.py`·`casparcg_adapter.py` 는 그대로다.
+- **합성 비용**: 스크롤 장면 합성이 매 프레임 1920×1080 캔버스 3장을 새로 만들던 것을 스크래치 캔버스 재사용으로 바꿔 합성 1회 약 20ms → 약 1ms(헤드리스 측정)로 줄였다. 방금 합성한 PGM 프레임을 다시 합성하지 않고 그대로 전송한다.
+- **CasparCG HTML 템플릿(`livecg_scroll.html`)**: 매 프레임 `left` 정수 px(`Math.round`) 대신 `transform: translate3d(소수 px,0,0)`(`will-change: transform`, `left: 0` 고정)로 서브픽셀 이동하고, rAF 타임스탬프(단조 고해상도 시계)로 위치를 계산한다. 외부 `started_at` 은 `update()` 때 한 번만 기준선으로 바꿔 같은 `started_at` 재전송에도 흐름이 튀지 않는다.
+- **측정(헤드리스 Chromium · 소프트웨어 캔버스)**: 템플릿 1초 61프레임 모두 서브픽셀·정확히 380px 이동 · 방송송출 미리보기 약 58~61fps · 자체 엔진 송출 프레임 약 40~57fps(최대 간격 29~34ms) · 로고송출 미리보기 약 55~64fps · 로고 출력 약 32~52fps · 정지 후 전부 0. 수정 전은 각각 20fps · 20fps · 12fps · 20fps.
+- **테스트**: 신규 `tests/test_smooth_scroll.py` 6건(템플릿 서브픽셀·rAF / 방송송출·로고송출 미리보기 fps·정지 / 자체 엔진 프레임 페이싱·단일 비행·순번 단조 / 정적 화면 rAF 없음 / CasparCG 모드 스크롤 프레임 미전송). `test_casparcg_output.py` 템플릿 이동 단언을 `left` → `translate3d` 로 갱신(33건 유지). 사양 `docs/v1.8.4-smooth-scroll.md`.
+- **버전 표기**: `server.VERSION` · 화면 버전 표시 · 내보내기 JSON `version` · `LOGO_PRESET_EXPORT_VERSION` · `installer/LiveCGStudio.iss` 기본 버전을 `1.8.4` 로 올렸다. **미검증**: Windows 실기기 · 실제 `casparcg.exe` HTML producer · DeckLink 59.94fps 실송출 · GPU 가속 캔버스 실측.
+
 ### v1.8.3 — 🧹 비운 자막 부활 경합 · Esc 비우기 지연 수정 (송출 엔진 sync 순번 · 비우기 즉시 반영)
 - **무엇이 고쳐졌나**: CasparCG 모드에서 `Esc`/`[화면 비우기]` 로 자막을 비운 뒤 스크롤을 TAKE→재생하면 간헐적으로 레이어 10 에 `CG 1-10 ADD \"livecg_subtitle\" 1` 이 다시 나가 **비운 자막이 되살아나던** 타이밍 경합. 그리고 `Esc` 비우기 후 300ms 안에 PGM 이 비워지지 않는 간헐 지연.
 - **원인**: ① `/api/engine/sync` 스냅샷에 순번이 없어, HTTP 요청이 뒤바뀌어 도착하면 **비우기 전에 만든 낡은 스냅샷**(자막 PGM + 스크롤 대기)이 비우기·스크롤 TAKE 뒤에 엔진에 반영됐다(브리지의 비우기 유예는 스크롤 TAKE 스냅샷이 도착하는 순간 해제됨). ② `cgClear()` 가 `/api/cg/clear` **응답을 기다린 뒤에야** 로컬 PGM 상태를 비워, 서버가 늦으면 비우기가 그만큼 늦게 보이고 그 사이 TAKE 한 새 상태를 낡은 비우기 결과가 덮어썼다.

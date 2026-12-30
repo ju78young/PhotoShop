@@ -997,11 +997,13 @@ function initTornadoUI(){
   attachProdCanvasDrag($("cvScroll"),"scroll",()=>drawScrollPreview());
   attachProdCanvasDrag($("cvThumb"),"thumb",()=>drawThumb());
   (function scrollProdAnim(){
-    let last=0;
+    /* v1.8.4: ↔ 스크롤 제작 탭 미리보기도 rAF 주기(약 60fps)로 그린다 — 종전 33ms(약 30fps) 제한 해제.
+       탭이 보일 때만 그리고, 창이 숨겨지면 rAF 가 브라우저에 의해 멈춘다. */
+    let last=-1;
     function tick(t){
-      if(t-last>33){
+      if(t-last>=15){
         last=t;
-        if(document.getElementById("page-scroll")&&$("page-scroll").classList.contains("on")&&$("cvScroll"))
+        if(!document.hidden&&document.getElementById("page-scroll")&&$("page-scroll").classList.contains("on")&&$("cvScroll"))
           drawScrollPreview();
       }
       requestAnimationFrame(tick);

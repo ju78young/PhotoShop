@@ -135,6 +135,8 @@ function updateScrollSeqUI(now){
 /* v1.8.2: 스크롤 시퀀스 상태가 바뀌면 로고송출 출력(LOGO_OUT)도 새 프레임을 보내야 한다 */
 function scrollNotifyLogoOut(){
   try{if(typeof logoOutInvalidate==="function")logoOutInvalidate();}catch(e){}
+  /* v1.8.4: 새 스크롤 재생이면 로고 출력 프레임 간격을 최소(16ms)로 초기화해 바로 부드럽게 시작한다 */
+  try{if(state.logoOut)state.logoOut.scrollInterval=16;state.logoOut.scrollNextAt=0;}catch(e){}
 }
 function scrollSeqBeginLead(scene){
   if(!scene)return;
