@@ -1046,6 +1046,11 @@ state.logoOverlap=loadStore("photoshop-logo-overlap",false)===true;
    running 은 송출 세션 활성(실제 DeckLink 또는 미리보기), forceAir 는 미리보기 전용 표시. */
 state.logoOut={running:false,onAir:false,busy:false,toggling:false,sending:false,dirty:true,lastError:"",fill:"",key:"",format:"1080i59.94",nextAt:0,fadeUntil:0,forceAir:false,busyAt:0,togglingAt:0,lockSeq:0,busyToken:0,togglingToken:0,generation:0,
   outputState:"off",pushRev:0,pushSeq:0,pendingPush:null,onPending:false,statusSeq:0,statusApplied:0};
+/* v1.8.2: 🏷️ 로고송출 탭 [📜 스크롤 송출] — ↔ 스크롤 탭에서 만든 스크롤 장면을 선택만 한다(데이터 중복 저장 없음) */
+state.logoScrollSel=null;
+state.logoScrollNextDraw=0;
+/* v1.8.2: 송출 엔진 모드("native" | "casparcg") — 서버 상태(casparcg_active)로 갱신한다 */
+state.engineMode="native";
 /* v1.6.20: 전환(크로스페이드) 시간 — 기본 0.45초(기존 동작과 동일) · 0초~3초 조절 · localStorage 저장 */
 const LOGO_XFADE_KEY="photoshop-logo-xfade-sec";
 state.logoCrossfadeSec=(function(){const v=loadStore(LOGO_XFADE_KEY,null);if(v==null||v==="")return 0.45;const n=+v;return isFinite(n)?Math.max(0,Math.min(3,Math.round(n*20)/20)):0.45;})();
@@ -1113,6 +1118,11 @@ setInterval(()=>{
   if(!hidden&&isPageOn("broadcast")){
     const pv=pvwScene();
     if(anyAnimated||animated(pv)||scrollSeqActive||pgmAnim)drawCgPvw(true);
+  }
+  /* v1.8.2: 로고송출 탭에서도 활성 스크롤 띠가 부드럽게 흐르도록 PGM/PVW 미리보기를 다시 그린다 (약 12fps) */
+  if(!hidden&&isPageOn("logo")&&typeof logoScrollActiveScene==="function"&&logoScrollActiveScene()&&performance.now()>=(+state.logoScrollNextDraw||0)){
+    state.logoScrollNextDraw=performance.now()+80;
+    try{drawLogoStage();}catch(err){}
   }
   // 2) 송출 중이면 PGM 애니메이션 프레임을 송출로 갱신 (TAKE·페이드 중에는 대기)
   if(anyAnimated&&pg&&!state.cgSending&&!state.cgBusy&&performance.now()>=state.cgFadeUntil){
@@ -1395,7 +1405,7 @@ document.addEventListener("keydown",e=>{
    · 내보내기: 현재 로고 세트(logoPresets)와 로고 목록(logoItems)을 JSON 파일로 내려받기
    · 불러오기: JSON 파일의 세트/슬롯을 안전하게 추가(이름 중복 시 자동 새 이름) + 첫 세트 적용
    ===================================================================== */
-const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.8.1";
+const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.8.2";
 /* ---------- 공용 우클릭 컨텍스트 메뉴 (화면 밖 클램핑 · 바깥 클릭/Esc 닫기) ---------- */
 let logoCtxCloser=null;
 setInterval(()=>{
@@ -2102,6 +2112,8 @@ if(typeof initCgEngineClient==="function"){try{initCgEngineClient();}catch(e){}}
   }
   function casparApplyConfig(c){
     if(!c)return;
+    /* v1.8.2: 송출 엔진 모드를 기억 — CasparCG 모드에서는 로고 레이어(30)에 스크롤을 합성하지 않는다 */
+    state.engineMode=(c.engine_mode==="casparcg")?"casparcg":"native";
     $c("casparEngineMode").value=c.engine_mode||"native";
     $c("casparExePath").value=c.exe_path||"";
     $c("casparAutoStart").checked=c.auto_start!==false;

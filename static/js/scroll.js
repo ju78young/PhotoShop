@@ -132,11 +132,16 @@ function updateScrollSeqUI(now){
   }
   return info;
 }
+/* v1.8.2: 스크롤 시퀀스 상태가 바뀌면 로고송출 출력(LOGO_OUT)도 새 프레임을 보내야 한다 */
+function scrollNotifyLogoOut(){
+  try{if(typeof logoOutInvalidate==="function")logoOutInvalidate();}catch(e){}
+}
 function scrollSeqBeginLead(scene){
   if(!scene)return;
   const reps=Math.max(1,Math.min(5,Math.round(+((scene.fields||{}).scRepeat||2))));
   state.scrollSeq={sceneId:scene.id,phase:"lead",startedAt:Date.now(),repeats:reps};
   updateScrollSeqUI();
+  scrollNotifyLogoOut();
   try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
 }
 function scrollSeqPlay(){
@@ -154,14 +159,49 @@ function scrollSeqPlay(){
   if(cur&&cur.phase==="playing"){toast("이미 스크롤이 재생 중입니다");return true;}
   state.scrollSeq={sceneId:scene.id,phase:"playing",startedAt:Date.now(),repeats:reps};
   updateScrollSeqUI();
+  scrollNotifyLogoOut();
   toast("▶ 스크롤 재생 — "+reps+"회 반복 후 자동으로 아웃됩니다 ("+where+")");
   drawCgPvw();
   try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
   return true;
 }
+/* v1.8.2: 🏷️ 로고송출 탭의 [📜 스크롤 송출] — ↔ 스크롤 탭에서 만든 스크롤 장면을 선택만 해서 바로 재생.
+   방송송출(PGM/PVW + Space)과 같은 state.scrollSeq 를 쓰고, 반복(장면의 scRepeat, 없으면 2회)을 마치면
+   자동 아웃 → idle 로 끝나 로고 출력·PGM 미리보기에서 깔끔히 빠진다. */
+function logoScrollStart(sceneId){
+  const scene=(state.scenes||[]).find(sc=>sc&&sc.id===sceneId&&sc.type==="scroll");
+  if(!scene){toast("재생할 스크롤이 없습니다 — ↔ 스크롤 탭에서 먼저 만드세요");return false;}
+  const cur=state.scrollSeq||{};
+  if(cur.sceneId===scene.id&&(cur.phase==="playing"||cur.phase==="lead")){toast("이미 스크롤이 재생 중입니다");return true;}
+  const reps=Math.max(1,Math.min(5,Math.round(+(((scene.fields||{}).scRepeat)||2))));
+  state.scrollSeq={sceneId:scene.id,phase:"playing",startedAt:Date.now(),repeats:reps,origin:"logo"};
+  updateScrollSeqUI();
+  scrollNotifyLogoOut();
+  try{if(typeof renderLogoScrollPanel==="function")renderLogoScrollPanel();}catch(e){}
+  try{if(typeof drawLogoStage==="function"&&isPageOn("logo"))drawLogoStage();}catch(e){}
+  try{if(typeof drawCgPvw==="function")drawCgPvw(true);}catch(e){}
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
+  toast("▶ 스크롤 ON — "+reps+"회 송출 후 자동으로 빠집니다");
+  return true;
+}
+function logoScrollStop(){
+  const s=state.scrollSeq;
+  if(!s||!s.sceneId||s.phase==="idle"||s.phase==="out")return false;
+  return scrollSeqAutoOut(s.sceneId,Date.now(),{force:true,manual:true});
+}
+/* 로고송출 탭에서 시작한 스크롤이 끝났을 때(out) 즉시 idle 로 마무리 */
+function scrollLogoFinishOut(s){
+  const reps=(s&&s.repeats)||2;
+  state.scrollSeq={sceneId:null,phase:"idle",startedAt:0,repeats:reps};
+  updateScrollSeqUI();
+  scrollNotifyLogoOut();
+  try{if(typeof renderLogoScrollPanel==="function")renderLogoScrollPanel();}catch(e){}
+  try{if(typeof drawLogoStage==="function"&&isPageOn("logo"))drawLogoStage();}catch(e){}
+}
 function scrollSeqReset(){
   state.scrollSeq={sceneId:null,phase:"idle",startedAt:0,repeats:2};
   updateScrollSeqUI();
+  scrollNotifyLogoOut();
   try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
 }
 /* 단일 자동 아웃 지점: tick(120ms)과 drawScrollScene(정확한 프레임 시각) 모두 이 함수를 거친다. */
@@ -180,12 +220,20 @@ function scrollSeqAutoOut(sceneId,now,opts){
   }
   s.phase="out";s.endedAt=now==null?Date.now():now;
   try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
+  scrollNotifyLogoOut();
   const isPgm=!!(s.sceneId&&state.cgPgmId===s.sceneId);
   if(isPgm){
     state.cgPgm=-1;state.cgPgmId=null;state.cgPgmHeld=null;state.cgPgmLast=null;
     if(state.cgRunning){try{cgPost("/api/cg/clear",{fade:+$("cgFade").value}).then(d=>{if(d)cgStatusText(d);}).catch(()=>{});}catch(e){}}
   }
   updateScrollSeqUI(now);
+  /* v1.8.2: 로고송출 탭에서 시작한 스크롤(origin==="logo")은 반복 완료/정지 즉시 idle 로 끝난다 */
+  if(s.origin==="logo"){
+    scrollLogoFinishOut(s);
+    try{if(isPgm)renderScenes();drawCgPvw(true);}catch(e){}
+    try{toast(opts.manual||opts.force?"■ 스크롤 정지 — 로고송출에서 빠졌습니다":"스크롤 "+s.repeats+"회 재생 완료 — 자동으로 빠졌습니다");}catch(e){}
+    return true;
+  }
   if(!opts.fromDraw){
     if(isPgm){renderScenes();drawCgPvw();}
     else drawCgPvw(true);
@@ -204,14 +252,20 @@ function scrollSeqStopNow(){
 function scrollSeqTick(now){
   const s=state.scrollSeq;
   updateScrollSeqUI(now);
+  /* v1.8.2: 서버 이벤트(engineApplyEvents)로 phase 가 out 이 된 로고송출 스크롤도 idle 로 마무리 */
+  if(s&&s.origin==="logo"&&s.phase==="out"){scrollLogoFinishOut(s);return;}
   if(!s||s.phase!=="playing")return;
   scrollSeqAutoOut(s.sceneId,now==null?Date.now():now);
 }
 function drawScrollScene(cv,now,opts){
-  const x=cv.getContext("2d"),W=1920,H=1080;
-  if(cv.width!==W)cv.width=W;if(cv.height!==H)cv.height=H;
-  x.clearRect(0,0,W,H);
-  if(opts&&opts.preview){x.fillStyle="#000";x.fillRect(0,0,W,H);}
+  /* v1.8.2: opts.ctx 를 주면 이미 그려진 캔버스(로고송출 출력·PGM 미리보기) 위에 지우지 않고 띠만 합성한다 */
+  const layerCtx=(opts&&opts.ctx)||null;
+  const x=layerCtx||cv.getContext("2d"),W=1920,H=1080;
+  if(!layerCtx){
+    if(cv.width!==W)cv.width=W;if(cv.height!==H)cv.height=H;
+    x.clearRect(0,0,W,H);
+    if(opts&&opts.preview){x.fillStyle="#000";x.fillRect(0,0,W,H);}
+  }
   const el=id=>$(id);
   const rawF=(opts&&opts.fields)||{
     label:el("scLabel")?el("scLabel").value.trim():"",
@@ -252,7 +306,7 @@ function drawScrollScene(cv,now,opts){
     const elapsed=(now!=null?(now-base):1500);
     offset=((elapsed/1000*B.speedPx)%B.span+B.span)%B.span;
   }
-  const prelay=(cv.id==="cvScroll"&&!sceneId)?previewLayoutFor("scroll"):null;
+  const prelay=(!layerCtx&&cv&&cv.id==="cvScroll"&&!sceneId)?previewLayoutFor("scroll"):null;
   if(prelay)previewTransform(x,prelay);
   const bandH=B.bandH,y=B.y,labW=B.labW,label=B.label;
   x.fillStyle=f.bg;x.fillRect(0,y,W,bandH);
@@ -286,5 +340,5 @@ function drawScrollScene(cv,now,opts){
   }
   x.textAlign="left";x.textBaseline="alphabetic";
   if(prelay)previewTransformEnd(x,prelay);
-  if(opts&&opts.preview)drawSafeAreaGuide(x,W,H);
+  if(opts&&opts.preview&&!layerCtx)drawSafeAreaGuide(x,W,H);
 }

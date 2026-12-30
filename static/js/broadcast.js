@@ -195,6 +195,8 @@ function renderScenes(){
   if(typeof renderCgScenes==="function")renderCgScenes();
   if(typeof updateAttrPanel==="function")updateAttrPanel();
   if(typeof renderProdLists==="function")renderProdLists();
+  /* v1.8.2: 로고송출 탭 [📜 스크롤 송출] 목록은 ↔ 스크롤 탭에서 만든 state.scenes 를 그대로 따라간다 */
+  if(typeof renderLogoScrollPanel==="function")renderLogoScrollPanel();
   if(!box)return;
   box.innerHTML="";
   if(!state.scenes.length){
@@ -908,6 +910,8 @@ async function cgPost(path,body,timeoutMs){
 }
 function cgStatusText(d){
   if(!d)return;
+  /* v1.8.2: casparcg_active 가 오면 송출 엔진 모드 기억 — CasparCG 는 로고 레이어(30)에 스크롤을 합성하지 않는다 */
+  if("casparcg_active" in d)state.engineMode=d.casparcg_active?"casparcg":"native";
   const wasRunning=state.cgWasRunning;
   state.cgRunning=!!d.running;
   state.cgWasRunning=!!d.running;

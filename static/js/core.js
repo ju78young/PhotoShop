@@ -266,7 +266,7 @@ function openPage(name){
   if(name==="news"&&typeof updateNewsLogoPreview==="function"){updateNewsLogoPreview();}
   if(name==="news"||name==="fun"||name==="scroll"){if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();}
   if(name==="settings"&&typeof renderShortcutList==="function"){renderShortcutList();updateFontInfo();}
-  if(name==="logo"&&typeof drawLogoStage==="function"){renderLogoList();loadLogoEditor();renderLogoPresets();drawLogoStage();if(typeof refreshLogoOutStatus==="function")refreshLogoOutStatus();if(typeof updateLogoRemoteUI==="function")updateLogoRemoteUI();setTimeout(()=>{try{fitCgMonitors($("logoCenter"));drawLogoStage();}catch(e){}},0);}
+  if(name==="logo"&&typeof drawLogoStage==="function"){renderLogoList();loadLogoEditor();renderLogoPresets();if(typeof renderLogoScrollPanel==="function")renderLogoScrollPanel();drawLogoStage();if(typeof refreshLogoOutStatus==="function")refreshLogoOutStatus();if(typeof updateLogoRemoteUI==="function")updateLogoRemoteUI();setTimeout(()=>{try{fitCgMonitors($("logoCenter"));drawLogoStage();}catch(e){}},0);}
   setTimeout(()=>{if(typeof window.repositionSplitters==="function")window.repositionSplitters();
     if(typeof fitProdStageCanvases==="function")fitProdStageCanvases();},0);
 }

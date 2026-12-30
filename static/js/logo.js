@@ -1306,6 +1306,8 @@ function logoOutInvalidate(){
 }
 function logoOutStatusText(d){
   if(!d)return;
+  /* v1.8.2: 서버 상태에 casparcg_active 가 오면 송출 엔진 모드를 기억 — CasparCG 는 로고 레이어(30)에 스크롤을 합성하지 않는다 */
+  if("casparcg_active" in d)state.engineMode=d.casparcg_active?"casparcg":"native";
   const was=!!state.logoOut.running;
   const err=String(d.last_error||d.error||"").trim();
   /* v1.6.20: 미리보기 전용 — DeckLink 에는 보내지 않고 화면(PGM 미리보기)만 ON. 실제 ON AIR 로 표시하지 않는다 */
@@ -1408,14 +1410,47 @@ function updateLogoRemoteUI(){
   const lamp=$("logoPgmLamp");
   if(lamp){lamp.textContent=realOnAir?"ON AIR":(preview?"PREVIEW":(error?"ERROR":"OFF"));lamp.classList.toggle("live",realOnAir);lamp.classList.toggle("preview",preview);lamp.classList.toggle("output-error",error);}
 }
-function composeLogoOutput(now){
+/* =====================================================================
+   v1.8.2 — 로고송출 스크롤 띠 합성
+   · 활성 스크롤(state.scrollSeq 이 lead/playing)을 로고송출 출력(LOGO_OUT)·PGM 미리보기에 합성한다.
+   · CasparCG 모드는 레이어 20 이 스크롤을 따로 송출하므로 로고 출력(레이어 30)에는 넣지 않는다.
+   · 자체 엔진에서 방송송출(CG)이 지금 같은 스크롤 장면을 내보내는 중이면 LOGO_OUT 에는 겹쳐 그리지 않는다.
+   ===================================================================== */
+function logoScrollActiveScene(){
+  const sq=state.scrollSeq||{};
+  if(!sq.sceneId||sq.phase==="idle"||sq.phase==="out")return null;
+  if(!Array.isArray(state.scenes))return null;
+  return state.scenes.find(sc=>sc&&sc.id===sq.sceneId&&sc.type==="scroll")||null;
+}
+function logoOutScrollShouldDraw(scene){
+  if(!scene)return false;
+  if(state.engineMode==="casparcg"||state.logoOut&&state.logoOut.caspar)return false;
+  if(state.cgRunning&&state.cgPgmId===scene.id)return false;
+  return true;
+}
+function drawLogoScrollComposite(x,now,forOutput){
+  const sc=logoScrollActiveScene();
+  if(!sc)return false;
+  if(forOutput&&!logoOutScrollShouldDraw(sc))return false;
+  let ok=false;
+  x.save();
+  try{
+    drawScrollScene(null,now==null?Date.now():now,{sceneId:sc.id,fields:sc.fields||{},ctx:x});
+    ok=true;
+  }catch(e){}finally{x.restore();}
+  return ok;
+}
+function composeLogoOutput(now,opts){
+  opts=opts||{};
   const c=mkCanvas(1920,1080),x=c.getContext("2d");
   const t=now==null?Date.now():now;
   /* v1.6.12: 매 프레임 완전히 clearRect 한 뒤 현재 PGM 로고 하나만 그린다 — 이전 로고 잔상·겹침 없음
-     v1.6.14: 로고 + (이관된) 시계·날씨 레이어 합성 · 전환 중 크로스페이드 동일 적용 */
+     v1.6.14: 로고 + (이관된) 시계·날씨 레이어 합성 · 전환 중 크로스페이드 동일 적용
+     v1.8.2: 활성 스크롤 띠를 하단에 합성(opts.scroll===false 로 끌 수 있음) */
   x.clearRect(0,0,1920,1080);
   if(state.logoMaster!==false)drawLogoActiveFrame(x,t);
   drawLogoClockWeatherLayers(x,t);
+  if(opts.scroll!==false)drawLogoScrollComposite(x,t,true);
   return c;
 }
 async function sendLogoFrame(canvas,fade){
@@ -1467,6 +1502,7 @@ function logoItemLiveAnimated(it){return !!(it&&((it.kind==="ubc"&&it.clock)||it
 function logoOutAnimated(){
   if(state.logoPlay.playing)return true;
   if(logoClockLayerOn()||logoWeatherLayerOn())return true;
+  if(logoScrollActiveScene())return true;   /* v1.8.2: 활성 스크롤이 로고송출에 합성되는 동안 계속 갱신 */
   return logoActiveList(Date.now()).some(it=>logoItemFastAnimated(it)||logoItemLiveAnimated(it));
 }
 function logoPreviewAnimated(){
@@ -1477,6 +1513,9 @@ function logoOutTick(){
   if(!state.logoOut.onAir||!state.logoOut.running||state.logoOut.sending||state.logoOut.toggling||state.logoOut.forceAir)return;
   if(Date.now()<(state.logoOut.fadeUntil||0))return;   /* v1.6.16: 페이드 인 도중 틱 프레임(fade 0)이 서버 페이드를 덮지 않게 */
   if(state.logoOut.dirty){logoOutPush(0);return;}
+  /* v1.8.2: 활성 스크롤이 로고 출력에 합성되는 동안은 매 틱(50ms) 새 프레임을 보내 흐르게 한다 */
+  const scrScene=logoScrollActiveScene();
+  if(scrScene&&logoOutScrollShouldDraw(scrScene)){logoOutPush(0);return;}
   if(logoClockLayerOn()||logoWeatherLayerOn()){   // 시계·날씨 레이어는 초가 바뀔 때마다 보낸다
     const sec=Math.floor(Date.now()/1000);
     if(sec!==state.logoOut.clockSec){state.logoOut.clockSec=sec;logoOutPush(0);return;}
@@ -1571,23 +1610,27 @@ function drawLogoOutputPreviews(now){
       }
     }
     let list=[];
+    const scrollScene=logoScrollActiveScene();
     if(!fading){
       list=(state.logoMaster!==false)?logoActiveList(t):[];
       if(state.logoMaster!==false)drawLogoActiveFrame(x,t);
       drawLogoClockWeatherLayers(x,t);
-      if(!list.length&&!logoClockLayerOn()&&!logoWeatherLayerOn()){
+      if(!list.length&&!logoClockLayerOn()&&!logoWeatherLayerOn()&&!scrollScene){
         x.fillStyle="#6d7f95";x.font=`700 40px ${fontFamily("Pretendard")}`;x.textAlign="center";x.textBaseline="middle";
         x.fillText(state.logoMaster===false?"로고 표시 OFF":"PGM 없음 — [TAKE]를 누르면 여기로 나갑니다",960,540);
       }
     }else{
       try{list=(state.logoMaster!==false)?logoActiveList(t):[];}catch(e){list=[];}
     }
+    /* v1.8.2: 활성 스크롤 띠를 PGM 미리보기에도 합성 — 자체 엔진·CasparCG 모드 모두 */
+    drawLogoScrollComposite(x,t,false);
     drawSafeAreaGuide(x,1920,1080);
     const nm=$("logoPgmName");
     if(nm){
-      if(state.logoMaster===false)nm.textContent="로고 표시 OFF";
-      else if(!list.length)nm.textContent=([logoClockLayerOn()?"시계":null,logoWeatherLayerOn()?"날씨":null].filter(Boolean).join(" · ")||"송출 로고 없음");
-      else nm.textContent=list.map(it=>{const i=items.indexOf(it);return (i>=0?(i+1)+"번 ":"")+(it.name||"로고");}).join(" · ")+((logoClockLayerOn()||logoWeatherLayerOn())?" + "+[logoClockLayerOn()?"시계":null,logoWeatherLayerOn()?"날씨":null].filter(Boolean).join("·"):"");
+      const scrTag=scrollScene?" + 스크롤":"";
+      if(state.logoMaster===false)nm.textContent="로고 표시 OFF"+scrTag;
+      else if(!list.length)nm.textContent=(([logoClockLayerOn()?"시계":null,logoWeatherLayerOn()?"날씨":null].filter(Boolean).join(" · ")||(scrollScene?"스크롤":"송출 로고 없음"))+(scrollScene?" + 스크롤":""));
+      else nm.textContent=list.map(it=>{const i=items.indexOf(it);return (i>=0?(i+1)+"번 ":"")+(it.name||"로고");}).join(" · ")+((logoClockLayerOn()||logoWeatherLayerOn())?" + "+[logoClockLayerOn()?"시계":null,logoWeatherLayerOn()?"날씨":null].filter(Boolean).join("·"):"")+scrTag;
     }
   }
   const lamp=$("logoPgmLamp");if(lamp){const lf=logoOutStateFlags();lamp.textContent=lf.realOnAir?"ON AIR":(lf.preview?"PREVIEW":(lf.error?"ERROR":"OFF"));lamp.classList.toggle("live",lf.realOnAir);lamp.classList.toggle("preview",lf.preview);lamp.classList.toggle("output-error",lf.error);}
@@ -2076,6 +2119,84 @@ function drawLogoStage(){
     const sel=logoSelected();
     csel.textContent=sel?("PVW: "+(items.indexOf(sel)+1)+"번 "+(sel.name||"로고")):"PVW: 선택 슬롯 없음";
   }
+  try{updateLogoScrollPanelUI(t);}catch(e){}
+}
+/* =====================================================================
+   v1.8.2 — 📜 스크롤 송출 (🏷️ 로고송출 탭)
+   · ↔ 스크롤 탭에서 만든 스크롤 장면(state.scenes 의 type==="scroll")을 그대로 읽어 선택만 한다.
+   · [▶ 스크롤 ON] → logoScrollStart() → 로고 출력·PGM 미리보기에 띠 합성 → 반복(기본 2회) 후 자동 OFF.
+   · 제작·편집은 ↔ 스크롤 탭, 방송송출의 PGM/PVW + Space 스크롤은 그대로 유지.
+   ===================================================================== */
+function logoScrollScenes(){
+  return (state.scenes||[]).filter(sc=>sc&&sc.type==="scroll");
+}
+function logoScrollRepeatOf(sc){
+  return Math.max(1,Math.min(5,Math.round(+(((sc&&sc.fields)||{}).scRepeat)||2)));
+}
+function logoScrollSelectedScene(){
+  const list=logoScrollScenes();
+  if(state.logoScrollSel&&!list.some(s=>s.id===state.logoScrollSel))state.logoScrollSel=null;
+  if(!state.logoScrollSel&&list.length)state.logoScrollSel=list[0].id;
+  return list.find(s=>s.id===state.logoScrollSel)||null;
+}
+function logoScrollIsActive(){
+  const sq=state.scrollSeq||{};
+  return !!(sq.sceneId&&(sq.phase==="playing"||sq.phase==="lead")&&logoScrollScenes().some(s=>s.id===sq.sceneId));
+}
+function renderLogoScrollPanel(){
+  const box=$("logoScrollList");if(!box)return;
+  const list=logoScrollScenes();
+  logoScrollSelectedScene();
+  box.innerHTML="";
+  if(!list.length){
+    const e=document.createElement("p");e.className="ls-empty";
+    e.textContent="↔ 스크롤 탭에서 만든 스크롤이 없습니다 — 스크롤 탭에서 [↔ 새 페이지로 목록 추가]로 먼저 만드세요.";
+    box.appendChild(e);
+  }else{
+    list.forEach((sc,i)=>{
+      const row=document.createElement("button");row.type="button";row.className="ls-row";row.dataset.id=sc.id;
+      row.title=(i+1)+"번 스크롤 · "+sceneTitle(sc)+" — 누르면 선택 (제작·편집은 ↔ 스크롤 탭)";
+      const num=document.createElement("span");num.className="ls-num";num.textContent=String(i+1).padStart(2,"0");
+      const txt=document.createElement("span");txt.className="ls-text";txt.textContent=sceneTitle(sc);
+      const rep=document.createElement("span");rep.className="ls-rep";rep.textContent=logoScrollRepeatOf(sc)+"회";
+      row.append(num,txt,rep);
+      box.appendChild(row);
+    });
+  }
+  updateLogoScrollPanelUI(undefined,true);
+}
+function updateLogoScrollPanelUI(now,reveal){
+  const box=$("logoScrollList");
+  if(box){
+    [...box.querySelectorAll(".ls-row")].forEach(row=>row.classList.toggle("on-sel",row.dataset.id===state.logoScrollSel));
+    if(reveal){const on=box.querySelector(".ls-row.on-sel");if(on)try{on.scrollIntoView({block:"nearest",inline:"nearest"});}catch(e){}}
+  }
+  const btn=$("btnLogoScrollOn"),st=$("logoScrollStatus");
+  const active=logoScrollIsActive();
+  if(btn){
+    btn.classList.toggle("onair",active);
+    btn.textContent=active?"■ 스크롤 OFF (정지)":"▶ 스크롤 ON";
+    btn.title=active?"재생 중인 스크롤을 즉시 멈추고 로고송출 화면에서 뺍니다":"선택한 스크롤을 로고송출(PGM 미리보기·로고 출력)에 합성해 재생합니다 — 정해진 횟수(기본 2회) 후 자동으로 빠집니다";
+    btn.disabled=!active&&!logoScrollScenes().length;
+  }
+  if(st){
+    if(active){
+      const sq=state.scrollSeq||{};
+      const info=scrollSeqStatusOf(now==null?Date.now():now);
+      const sc=logoScrollScenes().find(s=>s.id===sq.sceneId);
+      const reps=info.repeats||sq.repeats||logoScrollRepeatOf(sc)||2;
+      st.textContent=(info.phase==="lead"?"대기 중":Math.max(1,info.pass||1)+"/"+reps+"회 재생 중")+" · 자동 OFF";
+    }else{
+      const sel=logoScrollSelectedScene();
+      st.textContent=sel?(logoScrollRepeatOf(sel)+"회 송출 후 자동 OFF"):"↔ 스크롤 탭에서 먼저 만드세요";
+    }
+  }
+}
+function logoScrollToggle(){
+  if(logoScrollIsActive())return logoScrollStop();
+  const sel=logoScrollSelectedScene();
+  if(!sel){toast("↔ 스크롤 탭에서 스크롤을 먼저 만드세요");return false;}
+  return logoScrollStart(sel.id);
 }
 function renderLogoList(){
   const box=$("logoItemList");if(!box)return;
@@ -3340,6 +3461,9 @@ function wireLogoUI(){
   if($("btnLogoPlay"))$("btnLogoPlay").addEventListener("click",logoPlayStart);
   if($("btnLogoStop"))$("btnLogoStop").addEventListener("click",()=>logoPlayStop());
   if($("btnLogoNext"))$("btnLogoNext").addEventListener("click",logoPlayNext);
+  /* v1.8.2: 📜 스크롤 송출 패널 — 목록 선택 + [▶ 스크롤 ON / ■ 스크롤 OFF] */
+  if($("btnLogoScrollOn"))$("btnLogoScrollOn").addEventListener("click",()=>{try{logoScrollToggle();}catch(e){}});
+  if($("logoScrollList"))$("logoScrollList").addEventListener("click",e=>{const row=e.target&&e.target.closest?e.target.closest(".ls-row"):null;if(row){state.logoScrollSel=row.dataset.id;updateLogoScrollPanelUI(undefined,true);}});
   if($("lgLoop")){$("lgLoop").checked=state.logoPlay.loop===true;$("lgLoop").addEventListener("change",()=>{state.logoPlay.loop=!!$("lgLoop").checked;saveStore(LOGO_LOOP_KEY,state.logoPlay.loop);toast(state.logoPlay.loop?"🔁 반복 순환 ON — 마지막 항목 다음에 처음으로 돌아갑니다":"⏹ 반복 OFF — 마지막 항목에서 유지합니다");});}
   /* v1.6.20: 크로스페이드(전환) 시간 입력 — localStorage 저장·복원, 자동 세트·수동 TAKE·세트 전환에 적용 */
   if($("logoCrossfadeSec")){
@@ -3387,7 +3511,7 @@ function wireLogoUI(){
   if($("btnLogoPresetImport"))$("btnLogoPresetImport").addEventListener("click",()=>{const f=$("logoPresetFile");if(f){f.value="";f.click();}});
   if($("logoPresetFile"))$("logoPresetFile").addEventListener("change",async e=>{const f=(e.target.files||[])[0];e.target.value="";if(f)await importLogoPresetFile(f);});
   attachLogoCanvas();
-  syncLogoMasterUI();renderLogoDefaultButtons();syncLogoModeUI();renderLogoList();loadLogoEditor();renderLogoPresets();syncLogoToolButtons();syncLogoOverlayRectInputs();drawLogoStage();
+  syncLogoMasterUI();renderLogoDefaultButtons();syncLogoModeUI();renderLogoList();loadLogoEditor();renderLogoPresets();syncLogoToolButtons();syncLogoOverlayRectInputs();renderLogoScrollPanel();drawLogoStage();
   updateLogoRemoteUI();
   try{refreshLogoOutStatus();}catch(e){}
   state.logoItems.forEach(it=>{if(it&&it.src)logoAspectFromSrc(it.src,()=>{if($("page-logo")&&$("page-logo").classList.contains("on"))drawLogoStage();try{drawCgPvw(true);}catch(e){}});});

@@ -2459,6 +2459,25 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
 #page-logo .logo-set-panel .ts-sub2{margin:0;font-size:10.5px!important;color:#8fd0ff!important;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 #page-logo .logo-set-panel .set-sub-hint{font-size:9px;font-weight:800;color:#ffd166}
 #page-logo .logo-set-panel input[type=text]{flex:1 1 auto;min-width:0;height:25px;font-size:11px}
+/* v1.8.2: 📜 스크롤 송출 — ↔ 스크롤 탭에서 만든 스크롤 장면을 선택만 해서 로고송출에 합성 (한 줄 칩 + 스크롤 ON/OFF) */
+#page-logo #logoScrollPanel{flex:0 0 auto;margin:2px 0 2px;padding:4px 6px;border:1px solid #34506e;border-radius:8px;background:#0f1a28;display:flex;flex-direction:column;gap:3px}
+#page-logo #logoScrollPanel .ts-sub2{margin:0;font-size:11.5px!important;line-height:1.25;color:#8fd0ff!important;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+#logoScrollStatus{flex:1 1 auto;min-width:0;font-size:10.5px!important;font-weight:800;color:#ffd166;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#logoScrollRow{display:flex;align-items:center;gap:5px}
+#logoScrollList{flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;gap:3px;overflow-x:auto;overflow-y:hidden;padding-bottom:1px}
+#logoScrollList::-webkit-scrollbar{height:4px}
+#logoScrollList::-webkit-scrollbar-thumb{background:#3a4c63;border-radius:2px}
+#logoScrollList .ls-row{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;max-width:140px;font:inherit;font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;border:1px solid #3a4c63;background:#141e2b;color:#dfe8f3;cursor:pointer;white-space:nowrap}
+#logoScrollList .ls-row:hover{background:#1b2a3d}
+#logoScrollList .ls-row.on-sel{border-color:#3ec6ff;background:#17324a;box-shadow:0 0 0 1px #3ec6ff}
+#logoScrollList .ls-num{flex:0 0 auto;font-size:9px;color:#8b99ab}
+#logoScrollList .ls-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#logoScrollList .ls-rep{flex:0 0 auto;font-size:9px;font-weight:900;border-radius:4px;padding:0 3px;background:#24374d;color:#9fd2ff}
+#logoScrollList .ls-empty{font-size:10.5px;line-height:1.35;color:#8b99ab;margin:0;white-space:nowrap}
+#btnLogoScrollOn{flex:0 0 auto;font:inherit;font-size:12.5px;font-weight:900;min-height:28px;padding:1px 10px;border-radius:6px;border:1px solid #3f6fb8;background:#2a4880;color:#fff;cursor:pointer;white-space:nowrap}
+#btnLogoScrollOn:hover{background:#33599a}
+#btnLogoScrollOn.onair{border-color:#ff8b84;background:#b3140c;color:#fff;box-shadow:0 0 12px rgba(255,59,48,.45)}
+#btnLogoScrollOn:disabled{opacity:.45;cursor:default}
 #page-logo .logo-pair-row{display:flex;flex-wrap:wrap;gap:3px}
 #page-logo .logo-pair-row .pair-btn{font:inherit;font-size:11px;font-weight:900;min-height:26px;padding:2px 9px;border-radius:6px;border:1px solid #ffb340;background:#3a2c10;color:#ffe0a3;cursor:pointer}
 #page-logo .logo-pair-row .pair-btn:hover{background:#4d3a14}
@@ -2641,7 +2660,7 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
 <body class="bcast-mode">
 <header>
   <div class="logo">Live<b>CG</b> Studio</div>
-  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.8.1</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
+  <div class="maker">제작: Jang Juyoung · <span id="verNow">v1.8.2</span><button id="btnShortcutTop" class="hdr-mini" type="button" title="바탕화면에 LiveCG Studio 바로가기 만들기">🔗 바로가기</button><button id="btnUpdateCheckTop" class="hdr-mini" type="button" title="GitHub에서 새 버전이 나왔는지 확인합니다">🔄 업데이트</button><button id="btnQuit" title="프로그램을 완전히 종료합니다">종료</button></div>
 </header>
 <div id="updateBar" role="status">
   <div class="utitle" id="updateTitle">새 버전이 출시되었습니다</div>
@@ -3253,6 +3272,14 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
     <div class="plist-foot">
       <label class="chk logo-master-chk"><input type="checkbox" id="logoMasterOn" checked> 로고 표시 ON</label>
       <div class="plist-status" id="logoPlayStatus">PGM 없음 · 목록에서 슬롯 선택</div>
+    </div>
+    <!-- v1.8.2: 📜 스크롤 송출 — ↔ 스크롤 탭에서 만든 스크롤 장면을 선택만 해서 로고 출력·PGM 미리보기에 합성 (기본 2회 후 자동 OFF) -->
+    <div class="logo-set-panel" id="logoScrollPanel">
+      <div class="ts-sub2">📜 스크롤 송출 <span id="logoScrollStatus">선택한 스크롤 없음</span></div>
+      <div id="logoScrollRow">
+        <div id="logoScrollList"></div>
+        <button type="button" id="btnLogoScrollOn" title="선택한 스크롤을 로고송출(PGM 미리보기·로고 출력)에 합성해 재생합니다 — 정해진 횟수(기본 2회) 후 자동으로 빠집니다">▶ 스크롤 ON</button>
+      </div>
     </div>
     <!-- v1.6.15: 📁 로고 세트 — 목록 아래 컴팩트 영역(저장된 세트 버튼을 누르면 바로 LOGO 송출 ON) -->
     <div class="logo-set-panel" id="logoPlaySection">
@@ -4068,7 +4095,7 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
         <label class="chk"><input type="checkbox" id="autoShortcutKeepChk"> 실행 시 바탕화면 바로가기 자동 유지 <span style="font-size:11px;color:var(--muted)">(최초 1회 생성 후에는 바탕화면에서 지워도 다시 만들지 않습니다)</span></label>
         <div class="row"><button type="button" class="act ghost fix" id="btnShortcut" title="바탕화면에 LiveCG Studio 바로가기를 만듭니다">바탕화면에 바로가기 만들기</button>
           <button type="button" class="act ghost fix" id="btnUpdateCheck" title="GitHub에서 새 버전이 나왔는지 확인합니다">업데이트 확인</button>
-          <span class="hint" id="settingsVersion">현재 v1.8.1</span></div>
+          <span class="hint" id="settingsVersion">현재 v1.8.2</span></div>
         <p class="hint" id="settingsGpuStatus">AI 가속 확인 중…</p>
       </section>
     </div>
