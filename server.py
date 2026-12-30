@@ -53,7 +53,7 @@ import casparcg_adapter
 # (.github/workflows/build-windows.yml)는 8791의 /api/health를 확인하므로
 # CI(GITHUB_ACTIONS=true)에서만 8791을 쓰고, 사용자의 Windows PC(exe)에서는
 # 항상 8795로 뜬다. PHOTOSHOP_PORT 환경변수로 언제든 덮어쓸 수 있다.
-VERSION = "1.8.2"
+VERSION = "1.8.3"
 DEFAULT_PORT = 8795
 CI_COMPAT_PORT = 8791
 
@@ -3861,11 +3861,12 @@ class Handler(SimpleHTTPRequestHandler):
             elif self.path == "/api/cg/clear":
                 if caspar_mode:
                     # v1.8.1: 비우기/Esc — 엔진 상태도 즉시 비우고 브리지가 CG 1-10 STOP + CLEAR 1-10 을 보낸다
+                    # v1.8.3: 요청의 sync_seq 기준선을 올려 비우기 전 스냅샷이 뒤늦게 레이어를 되살리지 않게 한다
                     cs.note_clear("cg")
                     eng = self.engine
                     if eng is not None:
                         try:
-                            eng.request_clear("cg")
+                            eng.request_clear("cg", sync_seq=data.get("sync_seq"), client=data.get("client"))
                         except Exception:
                             pass
                     cs.output.notify()
@@ -3924,7 +3925,7 @@ class Handler(SimpleHTTPRequestHandler):
                     eng = self.engine
                     if eng is not None:
                         try:
-                            eng.request_clear("logo")
+                            eng.request_clear("logo", sync_seq=data.get("sync_seq"), client=data.get("client"))
                         except Exception:
                             pass
                     cs.output.notify()

@@ -898,7 +898,9 @@ function fetchJsonWithTimeout(url,opts,ms){
 }
 function frameHeaders(){return {"Content-Type":"application/octet-stream","X-Frame-Client":FRAME_CLIENT,"X-Frame-Seq":String(++frameSeq)};}
 async function cgPost(path,body,timeoutMs){
-  if(/\/clear$/.test(path))body=Object.assign({},body,{client:FRAME_CLIENT,seq:++frameSeq});
+  /* v1.8.3: 비우기 요청에 지금까지 만든 마지막 sync 순번(sync_seq)을 실어 보낸다 —
+     서버 엔진이 이 순번 이하의 낡은 스냅샷을 무시하도록 기준선을 올린다. */
+  if(/\/clear$/.test(path))body=Object.assign({},body,{client:FRAME_CLIENT,seq:++frameSeq,sync_seq:+_engineSyncSeq||0});
   const ms=timeoutMs==null?cgPostTimeoutMs(path):timeoutMs;
   try{
     return await fetchJsonWithTimeout(path,{method:"POST",headers:{"Content-Type":"application/json"},
@@ -1069,14 +1071,18 @@ function stopAutoTake(){
 }
 async function cgClear(){
   stopAutoTake();
+  /* v1.8.3: 비우기 화면 상태는 서버 응답을 기다리지 않고 지금 바로 반영한다.
+     - Esc·[화면 비우기] 직후 PGM 표시가 서버·네트워크 지연만큼 늦게 비워지지 않는다.
+     - 응답을 기다리는 사이 뒤이은 스크롤 TAKE 등 새 상태를 낡은 비우기 결과가 덮어쓰지 않는다. */
+  state.cgPgm=-1;state.cgPgmId=null;state.cgPgmHeld=null;state.cgPgmLast=null;
+  if(typeof scrollSeqReset==="function")scrollSeqReset();
+  renderScenes();drawCgPvw();
+  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
   let d=null;
   try{d=await cgPost("/api/cg/clear",{fade:+$("cgFade").value});}
   catch(err){state.cgLastError=String(err&&err.message||err);}
-  state.cgPgm=-1;state.cgPgmId=null;state.cgPgmHeld=null;state.cgPgmLast=null;
-  if(typeof scrollSeqReset==="function")scrollSeqReset();
-  renderScenes();drawCgPvw();if(d)cgStatusText(d);
+  if(d)cgStatusText(d);
   toast("화면을 비웠습니다 (투명) — 자동 넘김도 꺼졌습니다");
-  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
 }
 /* v1.6.7: [⏹ 전체 비우기] — 이 탭(방송송출)의 자막 + F7 시계 + F8 날씨 + 스크롤을 한 번에 끄고 투명(검은) 화면
    v1.6.11: 로고송출은 별도 파이프라인이라 이 비우기가 건드리지 않는다 (🏷️ 로고송출 탭에서 따로 끈다). */
@@ -1111,6 +1117,9 @@ async function clearAllOutput(){
 const ENGINE_SYNC_DEBOUNCE_MS=120;
 let _engineSyncTimer=0, _enginePollTimer=0, _enginePollBusy=false;
 let _engineLastSeq=0, _engineInited=false, _engineApplying=false, _engineRestored=false, _engineActive=false;
+/* v1.8.3: sync 스냅샷을 '만든 순서'대로 서버가 반영하도록 매 전송마다 +1 하는 클라이언트 순번.
+   요청이 뒤바뀌어 도착해도 나중에 만든(더 새로운) 스냅샷만 엔진에 반영된다. */
+let _engineSyncSeq=0;
 
 function engineTrimValue(v){
   if(typeof v==="string"){ if(v.startsWith("data:")&&v.length>2048)return ""; return v.length>20000?v.slice(0,20000):v; }
@@ -1210,7 +1219,7 @@ function engineLogoSnapshot(){
 async function engineSyncNow(keepalive){
   if(_engineApplying)return null;
   try{
-    const payload={client_id:FRAME_CLIENT,cg:engineCgSnapshot(),logo:engineLogoSnapshot()};
+    const payload={client_id:FRAME_CLIENT,seq:++_engineSyncSeq,cg:engineCgSnapshot(),logo:engineLogoSnapshot()};
     const opts={method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)};
     if(keepalive)opts.keepalive=true;   // 새로고침·창 닫힘 직전 마지막 상태를 서버 엔진에 남긴다
     const r=await fetch("/api/engine/sync",opts);
@@ -1224,6 +1233,7 @@ async function engineSyncNow(keepalive){
 }
 function engineSyncSoon(delay){
   if(_engineApplying)return;
+  /* (v1.8.3) 디바운스 타이머는 하나만 유지 — 호출 시점이 아니라 실제 전송 시점에 스냅샷과 순번을 만든다 */
   clearTimeout(_engineSyncTimer);
   _engineSyncTimer=setTimeout(()=>{engineSyncNow();},delay==null?ENGINE_SYNC_DEBOUNCE_MS:delay);
 }

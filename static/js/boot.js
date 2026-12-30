@@ -1202,15 +1202,7 @@ $("btnCgNext").addEventListener("click",()=>{
     setCgPreview((state.cgPgm+1)%state.scenes.length);
   renderScenes();drawCgPvw();cgTake();
 });
-$("btnCgClear").addEventListener("click",async()=>{
-  let d=null;
-  try{d=await cgPost("/api/cg/clear",{fade:+$("cgFade").value});}
-  catch(err){state.cgLastError=String(err&&err.message||err);}
-  state.cgPgm=-1;state.cgPgmId=null;state.cgPgmHeld=null;state.cgPgmLast=null;
-  if(typeof scrollSeqReset==="function")scrollSeqReset();
-  renderScenes();drawCgPvw();if(d)cgStatusText(d);toast("화면을 비웠습니다 (투명)");
-  try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
-});
+$("btnCgClear").addEventListener("click",()=>{cgClear();});
 $("btnCgClearAll").addEventListener("click",()=>{clearAllOutput();});
 document.addEventListener("keydown",e=>{
   if(!$("page-broadcast").classList.contains("on"))return;
@@ -1405,7 +1397,7 @@ document.addEventListener("keydown",e=>{
    · 내보내기: 현재 로고 세트(logoPresets)와 로고 목록(logoItems)을 JSON 파일로 내려받기
    · 불러오기: JSON 파일의 세트/슬롯을 안전하게 추가(이름 중복 시 자동 새 이름) + 첫 세트 적용
    ===================================================================== */
-const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.8.2";
+const LOGO_PRESET_EXPORT_KIND="logo-presets", LOGO_PRESET_EXPORT_VERSION="1.8.3";
 /* ---------- 공용 우클릭 컨텍스트 메뉴 (화면 밖 클램핑 · 바깥 클릭/Esc 닫기) ---------- */
 let logoCtxCloser=null;
 setInterval(()=>{

@@ -576,6 +576,92 @@ class TestBridgeSubtitle(_BridgeBase):
         self.assertFalse(self.ad.status()["output"]["layers"]["20"]["active"])
 
 
+class TestV183ClearRaceGuard(_BridgeBase):
+    """v1.8.3: 비운 자막 부활 경합 — 뒤바뀐 sync 순번 · 비우기 기준선(sync_seq)."""
+
+    SCROLL = _BridgeBase.SCROLL
+    NEWS = _BridgeBase.NEWS
+    NEWS2 = _BridgeBase.NEWS2
+
+    def _sync(self, payload_cg, seq, cid="c1"):
+        p = dict(payload_cg)
+        p["client_id"] = cid
+        if seq is not None:
+            p["seq"] = seq
+        return self.engine.sync(p)
+
+    def test_late_stale_sync_after_clear_and_scroll_take_does_not_resurrect_layer10(self):
+        """비우기 → 스크롤 TAKE 뒤에 도착한 '비우기 전' 자막 스냅샷이 레이어 10을 되살리지 않는다."""
+        self.ad.set_output_on("broadcast", True)
+        self._sync(self._cg(self.NEWS), seq=1)
+        self.ad.push_subtitle_frame(bytes(FRAME_BYTES), 0)
+        self.ad.output.push_once()
+        self.assertEqual([c.split(" ")[2] for c in layer_cmds(self.amcp.commands, 10)[:2]], ["ADD", "UPDATE"])
+
+        # 비우기 — 엔진 상태를 즉시 비우고 sync 기준선을 1로 올린다
+        self.ad.note_clear("cg")
+        self.engine.request_clear("cg", sync_seq=1, client="c1")
+        self.ad.output.push_once()
+        self.assertEqual(layer_cmds(self.amcp.commands, 10)[-2:], ["CG 1-10 STOP", "CLEAR 1-10"])
+        self.assertEqual(len([c for c in layer_cmds(self.amcp.commands, 10) if " ADD " in c]), 1)
+
+        # 스크롤 TAKE (더 새로운 스냅샷 seq=2) — 레이어 20 만 켜진다
+        scroll = {"scene_id": "sc1", "phase": "lead", "started_at": 1_700_000_000_000, "repeats": 2,
+                  "span": 2600, "speed_px": 380}
+        r = self._sync(self._cg(self.SCROLL, scroll=scroll), seq=2)
+        self.assertFalse(r["stale_ignored"])
+        self.ad.output.push_once()
+        self.assertEqual(layer_cmds(self.amcp.commands, 20)[0], 'CG 1-20 ADD 1 "livecg_scroll" 1')
+
+        # 뒤늦게 도착한 비우기 전 스냅샷(seq=1, 자막 장면) — 순번이 낡아 엔진이 무시한다
+        r = self._sync(self._cg(self.NEWS), seq=1)
+        self.assertTrue(r["stale_ignored"])
+        self.ad.output.push_once()
+        self.ad.output.push_once()
+        c10 = layer_cmds(self.amcp.commands, 10)
+        self.assertEqual(len([c for c in c10 if " ADD " in c]), 1, c10)
+        self.assertFalse(self.ad.status()["output"]["layers"]["10"]["active"])
+        with self.engine._lock:
+            self.assertEqual(self.engine._cg["pgm_scene_id"], "sc1")
+
+        # 그 다음의 새 TAKE(seq=3)는 정상 반영된다 — 자막 레이어 10 다시 ADD
+        self._sync(self._cg(self.NEWS2), seq=3)
+        self.ad.push_subtitle_frame(bytes(FRAME_BYTES), 0)
+        self.ad.output.push_once()
+        self.assertEqual(layer_cmds(self.amcp.commands, 10)[-2], 'CG 1-10 ADD 1 "livecg_subtitle" 1')
+
+    def test_out_of_order_sync_keeps_only_newest_snapshot(self):
+        self.ad.set_output_on("broadcast", True)
+        self._sync(self._cg(self.NEWS),
+                   seq=5)
+        with self.engine._lock:
+            self.assertEqual(self.engine._cg["pgm_scene_id"], "s1")
+        # 나중에 만든(더 큰 순번) 스냅샷이 먼저 도착했으면, 이전 순번은 무시
+        r = self._sync(self._cg(self.NEWS), seq=4)
+        self.assertTrue(r["stale_ignored"])
+        r = self._sync(self._cg(self.NEWS2), seq=6)
+        self.assertFalse(r["stale_ignored"])
+        with self.engine._lock:
+            self.assertEqual(self.engine._cg["pgm_scene_id"], "s2")
+        r = self._sync(self._cg(self.NEWS), seq=5)
+        self.assertTrue(r["stale_ignored"])
+        with self.engine._lock:
+            self.assertEqual(self.engine._cg["pgm_scene_id"], "s2")
+
+    def test_new_client_page_resets_sequence_and_seqless_payload_still_applies(self):
+        self._sync(self._cg(self.NEWS), seq=9, cid="old")
+        # 새 화면(새로고침·다른 창)은 순번을 1부터 새로 시작한다
+        r = self._sync(self._cg(self.NEWS2), seq=1, cid="new")
+        self.assertFalse(r["stale_ignored"])
+        with self.engine._lock:
+            self.assertEqual(self.engine._cg["pgm_scene_id"], "s2")
+        # 순번 없는 예전 형식은 그대로 반영(하위 호환)
+        r = self._sync(self._cg(self.NEWS), seq=None, cid="new")
+        self.assertFalse(r["stale_ignored"])
+        with self.engine._lock:
+            self.assertEqual(self.engine._cg["pgm_scene_id"], "s1")
+
+
 class TestBridgeLogoAndClock(_BridgeBase):
     def test_logo_on_crop_png_then_fade_off(self):
         self.ad.set_output_on("logo", True)
@@ -1255,6 +1341,110 @@ class TestV181CasparE2E(unittest.TestCase):
                     self.assertIn("CG 1-%d UPDATE 1 " % lyr, cmds_all)
                     self.assertIn("CG 1-%d STOP" % lyr, cmds_all)
                 self.assertEqual(errs, [], "page errors: %s" % errs)
+
+
+class TestV183ClearE2E(unittest.TestCase):
+    """v1.8.3: 비우기(Esc·[화면 비우기])는 서버 응답을 기다리지 않고 로컬 상태를 먼저 비운다."""
+
+    def test_clear_applies_state_immediately_and_sync_carries_monotonic_seq(self):
+        with _pw_live() as (page, errs, srv, port, td):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              openPage('broadcast');
+              state.cgRunning=false;
+              setCgCursor(0); setCgPreview(0); renderScenes(); drawCgPvw();
+              const ok=await cgTake();
+              const pgmBefore={pgm:state.cgPgm, id:state.cgPgmId};
+              // /api/cg/clear 응답을 800ms 늦춘다 — 느린 서버·경합 상황 재현
+              const realFetch=window.fetch.bind(window);
+              window.__clearBodies=[]; window.__syncs=[];
+              window.fetch=(u,o)=>{
+                const url=String(u);
+                if(url.indexOf('/api/cg/clear')===0){
+                  window.__clearBodies.push({t:Date.now(), body:JSON.parse(o.body)});
+                  return new Promise(res=>setTimeout(()=>res(realFetch(u,o)),800));
+                }
+                if(url.indexOf('/api/engine/sync')===0){
+                  const b=JSON.parse(o.body);
+                  window.__syncs.push({t:Date.now(), seq:b.seq, pgm:(b.cg&&b.cg.pgm_scene_id)||null});
+                }
+                return realFetch(u,o);
+              };
+              document.getElementById('btnCgClear').click();
+              // 클릭 처리의 동기 구간 직후 = 서버 응답이 아직 오지 않은 시점
+              const rightAfter={pgm:state.cgPgm, id:state.cgPgmId, scroll:state.scrollSeq&&state.scrollSeq.phase, t:Date.now()};
+              await wait(1150);   // 늦은 응답이 도착한 뒤
+              const after={pgm:state.cgPgm, id:state.cgPgmId};
+              return {ok, pgmBefore, rightAfter, after, clears:window.__clearBodies, syncs:window.__syncs};
+            }""")
+            self.assertTrue(r["ok"], r)
+            self.assertIsNotNone(r["pgmBefore"]["id"], r)
+            # 응답을 기다리지 않고 클릭 직후에 이미 비워져 있다(300ms 기다릴 필요 없음)
+            self.assertIsNone(r["rightAfter"]["id"], r)
+            self.assertEqual(r["rightAfter"]["pgm"], -1, r)
+            self.assertEqual(r["rightAfter"]["scroll"], "idle", r)
+            self.assertLess(r["rightAfter"]["t"] - r["clears"][0]["t"], 50, r)
+            # 늦은 응답이 와도 상태는 그대로 비어 있다
+            self.assertIsNone(r["after"]["id"], r)
+            self.assertEqual(r["after"]["pgm"], -1, r)
+            body = r["clears"][0]["body"]
+            self.assertIn("sync_seq", body)
+            self.assertEqual(body["client"], r["clears"][0]["body"]["client"])
+            # 비운 뒤의 sync 는 비우기 기준선보다 큰 순번이고 자막 PGM 이 비어 있다
+            later = [s for s in r["syncs"] if s["t"] >= r["clears"][0]["t"]]
+            self.assertTrue(later, r["syncs"])
+            self.assertTrue(all(isinstance(s["seq"], int) and s["seq"] > 0 for s in r["syncs"]), r["syncs"])
+            seqs = [s["seq"] for s in r["syncs"]]
+            self.assertEqual(seqs, sorted(seqs), seqs)   # 보낸 순번은 항상 증가
+            self.assertGreater(later[0]["seq"], body["sync_seq"], (later[0], body))
+            self.assertIsNone(later[0]["pgm"], later[0])
+            self.assertEqual(errs, [], "page errors: %s" % errs)
+
+    def test_scroll_take_during_pending_clear_response_keeps_new_state(self):
+        """비우기 응답을 기다리는 사이 이어서 한 스크롤 TAKE 를 낡은 비우기 결과가 덮어쓰지 않는다."""
+        with _pw_live() as (page, errs, srv, port, td):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              openPage('broadcast');
+              state.cgRunning=false;
+              state.scenes=[];
+              const news={id:newSceneId(),type:'news',tpl:state.newsTpl||'news_3',
+                fields:Object.assign({},NEWS_DEFAULTS,{nTitle:'울산시 신형 전기버스',nLabel:'뉴스'})};
+              const sc={id:newSceneId(),type:'scroll',tpl:'scroll_lower',
+                fields:Object.assign({},scrollFieldsFromTemplate(SCROLL_TEMPLATES[0]),
+                  {scLabel:'뉴스',ovTickerText:'울산시 신형 전기버스 도입 소식입니다',scRepeat:'2'})};
+              state.scenes.push(news); state.scenes.push(sc);
+              setCgCursor(0); setCgPreview(0); renderScenes(); drawCgPvw();
+              const taken=await cgTake();
+              const realFetch=window.fetch.bind(window);
+              window.__clears=[];
+              window.fetch=(u,o)=>{
+                const url=String(u);
+                if(url.indexOf('/api/cg/clear')===0){
+                  window.__clears.push(JSON.parse(o.body));
+                  return new Promise(res=>setTimeout(()=>res(realFetch(u,o)),700));
+                }
+                return realFetch(u,o);
+              };
+              document.getElementById('btnCgClear').click();
+              // 응답이 오기 전에 곧바로 스크롤 TAKE
+              setCgCursor(1); setCgPreview(1); renderScenes(); drawCgPvw();
+              const scrollTaken=await cgTake();
+              const during={pgmId:state.cgPgmId, scroll:state.scrollSeq.phase, t:Date.now()};
+              await wait(1100);   // 낡은 비우기 응답이 도착한 뒤
+              const after={pgmId:state.cgPgmId, pgm:state.cgPgm, scroll:state.scrollSeq.phase};
+              return {taken, scrollTaken, newsId:news.id, scrollId:sc.id, during, after, clears:window.__clears};
+            }""")
+            self.assertTrue(r["taken"], r)
+            self.assertTrue(r["scrollTaken"], r)
+            self.assertEqual(r["during"]["pgmId"], r["scrollId"], r)
+            self.assertEqual(r["during"]["scroll"], "lead", r)
+            # 늦게 도착한 비우기 응답이 방금 올린 스크롤 TAKE 상태를 지우지 않는다
+            self.assertEqual(r["after"]["pgmId"], r["scrollId"], r)
+            self.assertEqual(r["after"]["scroll"], "lead", r)
+            self.assertTrue(r["clears"], r)
+            self.assertIn("sync_seq", r["clears"][0])
+            self.assertEqual(errs, [], "page errors: %s" % errs)
 
 
 if __name__ == "__main__":

@@ -479,6 +479,8 @@ class CgEngine:
             self._client_seen = 0
             self._client_id = ""
             self._session = False
+            # v1.8.3: 클라이언트 sync 스냅샷 순번 — 뒤바뀌어 도착한 낡은 스냅샷을 무시하는 기준
+            self._client_sync_seq = 0
             self._ticks = 0
             self._server_frames = 0
             self._frame_stale_cg = False
@@ -690,25 +692,42 @@ class CgEngine:
             self._logo_rev += 1
 
     def sync(self, payload, now=None):
-        """클라이언트가 보낸 상태 스냅샷을 반영한다. 페이로드가 없으면 하트비트만."""
+        """클라이언트가 보낸 상태 스냅샷을 반영한다. 페이로드가 없으면 하트비트만.
+
+        v1.8.3: payload['seq'] 는 브라우저가 스냅샷을 '만든 순서'다. HTTP 요청은 여러 연결로
+        나뉘어 도착 순서가 바뀔 수 있으므로, 이미 반영한 순번 이하의 스냅샷은 무시한다(비우기 직후
+        뒤늦게 도착한 이전 자막 스냅샷이 방금 내린 레이어를 되살리는 경합을 막는다).
+        순번이 없는 예전 형식(seq=0)은 그대로 반영한다.
+        """
         now = self._clock() if now is None else int(now)
+        stale = False
         with self._lock:
             payload = payload if isinstance(payload, dict) else {}
             self._client_seen = now
             self._session = True
             cid = payload.get("client_id")
             if isinstance(cid, str) and cid:
-                self._client_id = cid[:64]
-            cg = payload.get("cg")
-            if isinstance(cg, dict):
-                self._apply_cg_sync(cg, now)
-            lg = payload.get("logo")
-            if isinstance(lg, dict):
-                self._apply_logo_sync(lg, now)
+                cid = cid[:64]
+                if cid != self._client_id:
+                    # 새 화면(새로고침·다른 창)은 자기 순번을 1부터 새로 시작한다
+                    self._client_id = cid
+                    self._client_sync_seq = 0
+            cseq = _int_or(payload.get("seq"), 0)
+            stale = bool(cseq > 0 and cseq <= self._client_sync_seq)
+            if not stale:
+                if cseq > self._client_sync_seq:
+                    self._client_sync_seq = cseq
+                cg = payload.get("cg")
+                if isinstance(cg, dict):
+                    self._apply_cg_sync(cg, now)
+                lg = payload.get("logo")
+                if isinstance(lg, dict):
+                    self._apply_logo_sync(lg, now)
             res = {"cg_rev": self._cg_rev, "logo_rev": self._logo_rev, "server_seq": self._seq,
-                   "server_active": self._is_stale(now)}
+                   "server_active": self._is_stale(now), "stale_ignored": stale}
         # v1.8.1: 상태가 바뀔 때만이 아니라 매 sync 뒤 출력 브리지(CasparCG)에 알린다(디바운스·차분은 브리지가 한다)
-        self._notify_output()
+        if not stale:
+            self._notify_output()
         return res
 
     # ---------- v1.8.1: CasparCG 실송출 브리지용 스냅샷 · 알림 ----------
@@ -831,14 +850,23 @@ class CgEngine:
             return self.clock_sync_state(now=now)
 
     # ---------- v1.8.1: 서버가 받은 비우기(CLEAR / LOGO OFF)를 엔진 상태에 즉시 반영 ----------
-    def request_clear(self, scope="cg", now=None):
+    def request_clear(self, scope="cg", now=None, sync_seq=0, client=None):
         """v1.8.1: /api/cg/clear · /api/logo-out/clear 를 받은 서버가 엔진 상태도 바로 비운다.
 
         브라우저 sync(120ms 디바운스)를 기다리는 사이 출력 브리지가 이전 상태를 다시 송출하지 않게,
         그리고 CasparCG 모드에서 엔진의 진실이 실제 비우기와 바로 맞게 한다.
+        v1.8.3: 비우기 요청의 sync_seq(비우기 직전에 만든 마지막 sync 순번)로 기준선을 올려,
+        비우기 전에 만들어져 뒤늦게 도착한 스냅샷은 무시한다(새 TAKE 는 더 큰 순번이라 정상 반영).
         """
         now = self._clock() if now is None else int(now)
         with self._lock:
+            try:
+                floor = int(sync_seq or 0)
+            except (TypeError, ValueError):
+                floor = 0
+            if floor > 0 and (not client or str(client)[:64] == self._client_id):
+                if floor > self._client_sync_seq:
+                    self._client_sync_seq = floor
             if scope in ("cg", "all"):
                 cg = self._cg
                 cg["pgm_scene_id"] = None

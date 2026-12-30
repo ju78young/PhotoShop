@@ -57,6 +57,13 @@
 
 ## 버전
 
+### v1.8.3 — 🧹 비운 자막 부활 경합 · Esc 비우기 지연 수정 (송출 엔진 sync 순번 · 비우기 즉시 반영)
+- **무엇이 고쳐졌나**: CasparCG 모드에서 `Esc`/`[화면 비우기]` 로 자막을 비운 뒤 스크롤을 TAKE→재생하면 간헐적으로 레이어 10 에 `CG 1-10 ADD \"livecg_subtitle\" 1` 이 다시 나가 **비운 자막이 되살아나던** 타이밍 경합. 그리고 `Esc` 비우기 후 300ms 안에 PGM 이 비워지지 않는 간헐 지연.
+- **원인**: ① `/api/engine/sync` 스냅샷에 순번이 없어, HTTP 요청이 뒤바뀌어 도착하면 **비우기 전에 만든 낡은 스냅샷**(자막 PGM + 스크롤 대기)이 비우기·스크롤 TAKE 뒤에 엔진에 반영됐다(브리지의 비우기 유예는 스크롤 TAKE 스냅샷이 도착하는 순간 해제됨). ② `cgClear()` 가 `/api/cg/clear` **응답을 기다린 뒤에야** 로컬 PGM 상태를 비워, 서버가 늦으면 비우기가 그만큼 늦게 보이고 그 사이 TAKE 한 새 상태를 낡은 비우기 결과가 덮어썼다.
+- **수정**: `engineSyncNow()` 마다 `seq` 를 +1 해 스냅샷을 만든 순서를 싣고, `cg_engine.CgEngine.sync()` 는 이미 반영한 순번 이하의 스냅샷을 무시한다(새 화면은 순번을 새로 시작, 순번 없는 예전 형식은 그대로 반영). `cgPost()` 의 `/clear` 요청에 그 시점의 `sync_seq` 를 실어 `/api/cg/clear` 가 엔진 기준선(`request_clear(sync_seq=...)`)을 올린다. `cgClear()` 는 클릭 즉시 PGM·스크롤 상태를 비우고(응답은 상태 표시에만) `btnCgClear` 핸들러 중복을 없앴다.
+- **테스트**: 신규 5건 — 뒤바뀐 sync/비우기 기준선 3건(`TestV183ClearRaceGuard`), 응답이 늦어도 클릭 즉시 비워지고 sync 순번이 증가하는지 + 응답 대기 중 스크롤 TAKE 가 덮이지 않는지 헤드리스 Chromium E2E 2건(`TestV183ClearE2E`). 사양 `docs/v1.8.3-clear-race.md`.
+- **버전 표기**: `server.VERSION` · 화면 버전 표시 · 내보내기 JSON `version` · `LOGO_PRESET_EXPORT_VERSION` · `installer/LiveCGStudio.iss` 기본 버전을 `1.8.3` 으로 올렸다. **미검증**: Windows 실기기 · 실제 `casparcg.exe` 실송출(이번 수정은 가짜 AMCP 서버와 헤드리스 Chromium 으로만 검증).
+
 ### v1.8.2 — 🏷️ 로고송출 중 스크롤 띠 합성 + 📜 스크롤 송출 (로고송출 탭에서 선택 → 스크롤 ON → 2회 후 자동 OFF)
 - **무엇이 고쳐졌나**: v1.6.11 에서 로고송출이 별도 파이프라인(LOGO_OUT)으로 나뉘면서 `composeLogoOutput()`·로고송출 PGM 미리보기(`drawLogoOutputPreviews`)가 로고·시계·날씨만 그리고 `↔ 스크롤` 탭에서 만든 스크롤 띠(`state.scrollSeq`)를 전혀 합성하지 않았다 — 로고송출 중 스크롤을 흘려도 볼 수 없었다. 이제 활성 스크롤(`lead`/`playing`)이 로고 출력과 로고송출 PGM 미리보기 하단에 함께 합성된다.
 - **합성 방식**: `drawScrollScene(..., {ctx})` 로 기존 스크롤 띠 그리기 함수를 그대로 재사용해 이미 그려진 캔버스 위에 띠만 얹는다(지우지 않음). `composeLogoOutput(now, {scroll})` 기본 ON.
