@@ -2183,7 +2183,8 @@ function logoScrollSummaryOf(sc){
   bits.push("반복 "+logoScrollRepeatOf(sc)+"회");
   return {title:sceneTitle(sc),text:raw.trim()||flat,flat,meta:bits.join(" · ")};
 }
-function renderLogoScrollPanel(){
+/* v1.8.6: 전체 목록 모달(#logoScrollList) — 내용 미리보기와 선택만 */
+function renderLogoScrollModal(){
   const box=$("logoScrollList");if(!box)return;
   const list=logoScrollScenes();
   logoScrollSelectedScene();
@@ -2209,9 +2210,53 @@ function renderLogoScrollPanel(){
       box.appendChild(row);
     });
   }
+}
+/* v1.8.6: 로고송출 화면 📜 스크롤 카드 — 로고 세트처럼 3개까지 바로 보인다(선택된 것이 4번째 이후면 그 카드를 끼워 넣어 보여 준다) */
+function renderLogoScrollCards(){
+  const box=$("logoScrollCards");if(!box)return;
+  const list=logoScrollScenes();
+  const sel=logoScrollSelectedScene();
+  box.innerHTML="";
+  if(!list.length){
+    const e=document.createElement("p");e.className="ls-empty";
+    e.textContent="↔ 스크롤 탭에서 [＋ 새 스크롤 추가]로 먼저 만드세요.";
+    box.appendChild(e);
+    return;
+  }
+  let shown=list.slice(0,3);
+  if(sel&&shown.indexOf(sel)<0)shown=shown.slice(0,2).concat([sel]);
+  shown.forEach(sc=>{
+    const i=list.indexOf(sc), s=logoScrollSummaryOf(sc);
+    const row=document.createElement("div");row.className="lsc-row";row.dataset.id=sc.id;
+    const use=document.createElement("button");use.type="button";use.className="lsc-use";
+    use.title=(i+1)+"번 스크롤 — 누르면 선택만 (송출은 [▶ 스크롤 ON])";
+    const head=document.createElement("span");head.className="ls-head";
+    const num=document.createElement("span");num.className="ls-num";num.textContent=String(i+1).padStart(2,"0");
+    const txt=document.createElement("span");txt.className="ls-text";txt.textContent=s.title;
+    const rep=document.createElement("span");rep.className="ls-rep";rep.textContent=logoScrollRepeatOf(sc)+"회";
+    head.append(num,txt,rep);
+    const body=document.createElement("span");body.className="ls-body";body.textContent=s.text||"(문구 없음)";
+    const meta=document.createElement("span");meta.className="ls-meta";meta.textContent=s.meta;
+    use.append(head,body,meta);
+    row.append(use);
+    box.appendChild(row);
+  });
+}
+function renderLogoScrollPanel(){
+  renderLogoScrollCards();
+  renderLogoScrollModal();
   updateLogoScrollPanelUI(undefined,true);
 }
 function updateLogoScrollPanelUI(now,reveal){
+  const active0=logoScrollIsActive();
+  const sq0=state.scrollSeq||{};
+  const cards=$("logoScrollCards");
+  if(cards){
+    [...cards.querySelectorAll(".lsc-row")].forEach(row=>{
+      row.classList.toggle("on-sel",row.dataset.id===state.logoScrollSel);
+      row.classList.toggle("onair",!!(active0&&sq0.sceneId===row.dataset.id));
+    });
+  }
   const box=$("logoScrollList");
   if(box){
     [...box.querySelectorAll(".ls-row")].forEach(row=>row.classList.toggle("on-sel",row.dataset.id===state.logoScrollSel));
@@ -2235,7 +2280,7 @@ function updateLogoScrollPanelUI(now,reveal){
     mbtn.disabled=!listAll.length;
   }
   if(pick){
-    const ptx="📜 스크롤 목록 보고 선택 ("+listAll.length+"개) ▾";
+    const ptx="📜 스크롤 목록 전체 ("+listAll.length+"개) ▾";
     if(pick.textContent!==ptx)pick.textContent=ptx;
     pick.disabled=!listAll.length;
   }
@@ -2254,7 +2299,7 @@ function updateLogoScrollPanelUI(now,reveal){
   const sel=logoScrollSelectedScene();
   const selNo=sel?listAll.indexOf(sel)+1:0;
   /* 현재 선택된 스크롤 — 제목 + 내용 한 줄 요약 */
-  let sumTxt="선택한 스크롤 없음 — [스크롤 목록 보고 선택]으로 고르세요";
+  let sumTxt="선택한 스크롤 없음 — 아래 목록에서 고르세요";
   if(sel){
     const ss=logoScrollSummaryOf(sel);
     sumTxt=selNo+"번 · "+ss.title+" — "+ss.flat;
@@ -3555,6 +3600,16 @@ function wireLogoUI(){
   /* v1.8.2: 📜 스크롤 송출 패널 — 목록 선택 + [▶ 스크롤 ON / ■ 스크롤 OFF] */
   if($("btnLogoScrollOn"))$("btnLogoScrollOn").addEventListener("click",()=>{try{logoScrollToggle();}catch(e){}});
   if($("logoScrollList"))$("logoScrollList").addEventListener("click",e=>{const row=e.target&&e.target.closest?e.target.closest(".ls-row"):null;if(row){state.logoScrollSel=row.dataset.id;updateLogoScrollPanelUI(undefined,true);}});
+  /* v1.8.6: 로고송출 화면 📜 스크롤 카드 — 클릭=선택만 */
+  if($("logoScrollCards")){
+    $("logoScrollCards").addEventListener("click",e=>{
+      const row=e.target&&e.target.closest?e.target.closest(".lsc-row"):null;
+      if(!row)return;
+      state.logoScrollSel=row.dataset.id;
+      updateLogoScrollPanelUI(undefined,true);   /* 선택만 — 송출(ON)은 [▶ 스크롤 ON] 버튼으로 */
+      renderLogoScrollPanel();
+    });
+  }
   if($("logoScrollList"))$("logoScrollList").addEventListener("dblclick",e=>{const row=e.target&&e.target.closest?e.target.closest(".ls-row"):null;if(!row)return;state.logoScrollSel=row.dataset.id;updateLogoScrollPanelUI(undefined,true);closeLogoScrollPicker();});  /* v1.8.6: 두 번 누르기는 선택만 하고 닫는다 — 바로 송출(ON)하지 않는다 */
   if($("lgLoop")){$("lgLoop").checked=state.logoPlay.loop===true;$("lgLoop").addEventListener("change",()=>{state.logoPlay.loop=!!$("lgLoop").checked;saveStore(LOGO_LOOP_KEY,state.logoPlay.loop);toast(state.logoPlay.loop?"🔁 반복 순환 ON — 마지막 항목 다음에 처음으로 돌아갑니다":"⏹ 반복 OFF — 마지막 항목에서 유지합니다");});}
   /* v1.6.20: 크로스페이드(전환) 시간 입력 — localStorage 저장·복원, 자동 세트·수동 TAKE·세트 전환에 적용 */

@@ -1076,5 +1076,75 @@ class TestToolbarScrollChipSync(unittest.TestCase):
             self.assertEqual(errs, [])
 
 
+class TestLogoScrollCardsPanel(unittest.TestCase):
+    """추가 요구 3 — 로고세트처럼 로고송출 화면 스크롤 영역에 3개 카드를 바로 노출(클릭=선택만, 3개 초과는 전체 목록 모달)."""
+
+    def test_panel_shows_three_cards_select_only_and_full_list_modal(self):
+        with _pw_page() as (page, errs):
+            page.evaluate("openPage('logo');")
+            page.wait_for_timeout(250)
+            page.evaluate("""() => {
+              for(let i=1;i<=3;i++){const sc=scrollSceneFromTemplate(SCROLL_TEMPLATES[0]);
+                sc.fields.ovTickerText='추가 스크롤 문구 '+i+'번'; sc.fields.scRepeat='2'; state.scenes.push(sc);}
+              state.logoScrollSel=null; renderLogoScrollPanel();
+            }""")
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const out={};
+              state.scrollSeq={sceneId:null,phase:'idle',startedAt:0,repeats:2};
+              const cards=()=>[...document.querySelectorAll('#logoScrollCards .lsc-row')];
+              out.total=logoScrollScenes().length;
+              out.cardCount=cards().length;
+              out.cardTexts=cards().map(c=>({id:c.dataset.id,title:c.querySelector('.ls-text').textContent,
+                body:c.querySelector('.ls-body').textContent,rep:c.querySelector('.ls-rep').textContent,
+                meta:c.querySelector('.ls-meta').textContent}));
+              // 두 번째 카드 클릭 → 선택만(송출 안 함)
+              cards()[1].querySelector('.lsc-use').click(); await wait(120);
+              out.afterSelect={sel:state.logoScrollSel,wantId:cards()[1].dataset.id,phase:state.scrollSeq.phase,
+                onSel:cards()[1].classList.contains('on-sel'),firstOnSel:cards()[0].classList.contains('on-sel')};
+              // 전체 목록 버튼 → 모달에 4개 전부
+              document.getElementById('btnLogoScrollPick').click(); await wait(120);
+              const modalRows=[...document.querySelectorAll('#logoScrollList .ls-row')];
+              out.modal={open:!document.getElementById('logoScrollPicker').hidden,rows:modalRows.length,
+                pickText:document.getElementById('btnLogoScrollPick').textContent};
+              // 모달에서 4번째 선택 → 확인(닫기만) → 카드 3개 안에 선택한 것이 보인다
+              modalRows[3].click(); await wait(80);
+              document.getElementById('lspScrollOn').click(); await wait(150);
+              out.afterPick4={sel:state.logoScrollSel,cardIds:cards().map(c=>c.dataset.id),
+                hasSelCard:cards().some(c=>c.dataset.id===state.logoScrollSel&&c.classList.contains('on-sel')),
+                phase:state.scrollSeq.phase,open:!document.getElementById('logoScrollPicker').hidden};
+              // [▶ 스크롤 ON] → 선택된 그 스크롤이 재생, 그 카드가 onair
+              document.getElementById('btnLogoScrollOn').click(); await wait(220);
+              out.on={phase:state.scrollSeq.phase,sceneId:state.scrollSeq.sceneId,
+                onairCard:cards().filter(c=>c.classList.contains('onair')).map(c=>c.dataset.id)};
+              document.getElementById('btnLogoScrollOn').click(); await wait(220);
+              out.off={phase:state.scrollSeq.phase,onairCount:cards().filter(c=>c.classList.contains('onair')).length};
+              return out;
+            }""")
+            self.assertGreaterEqual(r["total"], 4)
+            self.assertEqual(r["cardCount"], 3, "로고송출 화면에는 스크롤 카드가 3개까지 바로 보여야 한다")
+            for c in r["cardTexts"]:
+                self.assertTrue(c["title"] and c["body"] and c["meta"])
+                self.assertEqual(c["rep"], "2회")
+            self.assertEqual(r["afterSelect"]["sel"], r["afterSelect"]["wantId"])
+            self.assertEqual(r["afterSelect"]["phase"], "idle", "카드 클릭은 선택만 해야 한다")
+            self.assertTrue(r["afterSelect"]["onSel"])
+            self.assertFalse(r["afterSelect"]["firstOnSel"])
+            self.assertTrue(r["modal"]["open"])
+            self.assertEqual(r["modal"]["rows"], r["total"], "전체 목록 모달에는 3개 초과분까지 모두 보여야 한다")
+            self.assertIn("스크롤 목록", r["modal"]["pickText"])
+            self.assertEqual(r["afterPick4"]["phase"], "idle")
+            self.assertFalse(r["afterPick4"]["open"])
+            self.assertEqual(len(r["afterPick4"]["cardIds"]), 3)
+            self.assertIn(r["afterPick4"]["sel"], r["afterPick4"]["cardIds"], "선택한 스크롤 카드는 3개 안에 보여야 한다")
+            self.assertTrue(r["afterPick4"]["hasSelCard"])
+            self.assertEqual(r["on"]["phase"], "playing")
+            self.assertEqual(r["on"]["sceneId"], r["afterPick4"]["sel"])
+            self.assertEqual(r["on"]["onairCard"], [r["afterPick4"]["sel"]])
+            self.assertEqual(r["off"]["phase"], "idle")
+            self.assertEqual(r["off"]["onairCount"], 0)
+            self.assertEqual(errs, [])
+
+
 if __name__ == "__main__":
     unittest.main()
