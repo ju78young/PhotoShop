@@ -1232,7 +1232,7 @@ class TestV160GpuIcon(unittest.TestCase):
             script2 = base64.b64decode(calls[0][-1]).decode("utf-16-le")
             # frozen: exe 옆에 복사한 PhotoShop.ico(없으면 static/icon.ico)를 아이콘으로 지정
             self.assertTrue("PhotoShop.ico" in script2 or "icon.ico" in script2)
-        draft = ROOT / "drafts" / "build-windows.yml"
+        draft = ROOT / ".github" / "workflows" / "build-windows.yml"
         self.assertTrue(draft.exists())
         dtext = draft.read_text(encoding="utf-8")
         self.assertIn("--icon", dtext)
@@ -12087,7 +12087,7 @@ class TestInstallerOnedirSetup(unittest.TestCase):
         self.assertIn('Name: "korean"; MessagesFile: "compiler:Languages\\Korean.isl"', text)
 
     def test_workflow_draft_builds_onedir_inno_and_legacy(self):
-        draft = ROOT / "drafts" / "build-windows.yml"
+        draft = ROOT / ".github" / "workflows" / "build-windows.yml"
         self.assertTrue(draft.is_file())
         text = draft.read_text(encoding="utf-8")
         # .github/workflows 로 붙여 넣을 위치 안내
@@ -12186,7 +12186,8 @@ class TestInstallerOnedirSetup(unittest.TestCase):
         self.assertIn("LiveCGStudio-Setup-v<버전>.exe", readme)
         self.assertIn("LiveCGStudio-Portable-v<버전>-windows.zip", readme)
         self.assertIn("installer\\LiveCGStudio.iss", readme)
-        self.assertIn("drafts/build-windows.yml", readme)
+        self.assertIn(".github/workflows/build-windows.yml", readme)
+        self.assertNotIn("drafts/build-windows.yml", readme)
         self.assertIn("%APPDATA%\\PhotoShop", readme)
         self.assertIn("%LOCALAPPDATA%\\Programs\\LiveCG Studio", readme)
         self.assertIn("설치형(Setup.exe)", readme)

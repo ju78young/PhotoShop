@@ -917,5 +917,23 @@ class TestP3OfflineNetworkMock(unittest.TestCase):
             srv.shutdown()
 
 
+class TestP3WorkflowDraftRemoved(unittest.TestCase):
+    """항목 10 — 실제 워크플로와 같아진 drafts/build-windows.yml 삭제 + README 안내 정리."""
+
+    def test_draft_removed_and_readme_points_to_real_workflow(self):
+        wf = ROOT / ".github" / "workflows" / "build-windows.yml"
+        draft = ROOT / "drafts" / "build-windows.yml"
+        self.assertTrue(wf.is_file())
+        self.assertFalse(draft.exists(), "실제 워크플로와 같은 초안이 남아 있다")
+        self.assertFalse((ROOT / "drafts").exists() and any((ROOT / "drafts").iterdir()))
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("drafts/build-windows.yml", readme)
+        self.assertIn(".github/workflows/build-windows.yml", readme)
+        # 워크플로 파일 자체는 그대로다(초안 삭제와 무관하게 내용 보존)
+        text = wf.read_text(encoding="utf-8")
+        self.assertIn("--onedir", text)
+        self.assertIn("--icon \"static\\icon.ico\"", text)
+
+
 if __name__ == "__main__":
     unittest.main()

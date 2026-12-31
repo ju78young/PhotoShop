@@ -53,7 +53,7 @@
 - 윈도우 실행 파일은 태그(`v*`)를 밀거나 Actions **Build Windows**를 수동 실행(`workflow_dispatch`, `release_tag` 입력)하면 GitHub Actions가 빌드해 릴리즈에 올립니다.
   - PyInstaller onedir `dist\LiveCGStudio\LiveCGStudio.exe` → Inno Setup `installer\LiveCGStudio.iss` → `dist\LiveCGStudio-Setup-v<버전>.exe` (설치형, 현장 표준). 같은 빌드에서 onedir 포터블 ZIP과 호환용 단일 `PhotoShop.exe` · `PhotoShop-windows.zip`도 함께 만듭니다.
   - 로컬 설치형 빌드(Windows): `iscc /DMyAppVersion=<버전> installer\LiveCGStudio.iss` (사전: `dist\LiveCGStudio\` onedir 결과)
-  - `.github/workflows/build-windows.yml` 변경분은 토큰 workflows 권한 제약 때문에 `drafts/build-windows.yml`에 두었습니다 — GitHub 웹 편집기에서 그 내용으로 교체하세요.
+  - Windows 빌드 워크플로는 `.github/workflows/build-windows.yml` 하나입니다(v1.8.6에서 워크플로와 같아진 빌드 초안 파일은 삭제). 토큰에 workflows 권한이 없으면 GitHub 웹 편집기에서 수정하세요.
 
 ## 버전
 
@@ -97,7 +97,7 @@
 - **템플릿 자동 배포·PNG 자산**: `casparcg.config` 를 쓸 때마다 `casparcg_templates/*.html` 4종을 `%APPDATA%\PhotoShop\casparcg\templates\` 로 자동 복사(`sync_templates()`). 템플릿은 이미지를 `http://127.0.0.1:<포트>/api/engine/caspar/asset/subtitle.png?v=N` · `logo.png?v=N` (GET, `image/png`, no-store) 으로 읽습니다. 템플릿 데이터는 `k=v&k=v` URL-encoded(한글은 그대로 두고 구분자만 `%XX`) 또는 JSON 문자열을 `update(rawData)` 가 받습니다. AMCP 한 줄 상한을 8192자로 늘리고 명령·로그는 240자에서 자릅니다.
 - **DeckLink 충돌 방지**: CasparCG 모드에서는 `/api/cg/start` · `/api/logo-out/start` 가 자체 FFmpeg DeckLink 프로세스를 띄우지 않고(`find_ffmpeg`·`CG.start`·`LOGO_OUT.start` 호출 0건) `casparcg_active` 상태(`running:true · fill:"CasparCG" · key:"10/20"|"30/40"`)를 돌려줍니다. `/api/cg/status`·`/api/logo-out/status` 도 같은 값으로 답하고, CasparCG 모드로 저장·시작할 때 자체 FFmpeg 이 돌고 있으면 `CG.stop()`·`LOGO_OUT.stop()` 으로 포트를 비웁니다. 화면의 상태 표시는 `CasparCG ON AIR`.
 - **현장 점검**: `GET /api/engine/caspar/status` 의 `output` 에 연결·레이어별 `active`/템플릿/갱신 시각·마지막 명령·최근 20개 명령(잘림)·오류 수·마지막 오류·자막/로고 자산·템플릿 복사 결과를 요약합니다. `/api/cg/clear`·`/api/logo-out/clear` 는 엔진 상태(`cg_engine.request_clear`)도 즉시 비웁니다. `/api/clock` 은 `clock_sync` 도 갱신합니다.
-- **Windows 빌드 초안**: `drafts/build-windows.yml` — `pip install --upgrade pip pyinstaller pillow` · `--add-data "casparcg_templates;casparcg_templates"` · `--hidden-import PIL` · onedir 레이아웃 검사에 템플릿 4종과 `_internal\PIL` 확인 추가(원본 `.github/workflows/build-windows.yml` 은 수정하지 않음).
+- **Windows 빌드 워크플로**: `.github/workflows/build-windows.yml` — `pip install --upgrade pip pyinstaller pillow` · `--add-data "casparcg_templates;casparcg_templates"` · `--hidden-import PIL` · onedir 레이아웃 검사에 템플릿 4종과 `_internal\PIL` 확인 추가(v1.8.1 때의 빌드 초안 파일은 워크플로와 같아져 v1.8.6에서 삭제).
 - **테스트·문서**: 신규 `tests/test_casparcg_output.py` 28건(템플릿 4종 Chromium 실행 · 가짜 AMCP TCP 서버로 레이어 10/20/30/40 의 실제 `CG ADD/UPDATE/STOP`·`CLEAR`·`MIXER` 수신 · HTTP API · 자체 FFmpeg 호출 0건 · 헤드리스 Chromium E2E 전체 흐름, 스크린샷 `downloads/livecg_v181_casparcg_wired.png`). `tests/test_app.py` 의 출력 오류 상태 문구 단언을 실제 `logo.js` 문구 두 가지(`실제 송출되지 않았습니다` / `실제 DeckLink로 송출되지 않았습니다`) 모두 허용하도록 맞췄습니다. 사양은 `docs/v1.8.1-casparcg-output.md`.
 - **버전 표기**: `server.VERSION` · 화면 버전 표시 · 내보내기 JSON `version` · `LOGO_PRESET_EXPORT_VERSION` · `installer/LiveCGStudio.iss` 기본 버전을 `1.8.1` 로 올려 `main` 에 병합·태그 `v1.8.1` 으로 배포했습니다. **미검증**: Windows 실기기 · 실제 `casparcg.exe` HTML producer · DeckLink 실송출 · 24시간 운용.
 
@@ -365,7 +365,7 @@
 - **[+ 템플릿 변환 추가]**: 파이널컷 `.moti`/`.zip`(Media 이미지 포함), 다빈치 `.setting`/`.drfx`, 프리미어 `.mogrt`(정의 JSON·썸네일, `.aegraphic` 디자인 자체는 재현 불가 안내), 투명 PNG/JPG 자막틀 이미지를 내 템플릿으로 변환 → 오른쪽 Templates '내 템플릿'에서 바로 페이지 추가
 - **제작 → 송출 흐름 연결**: 누끼·변환 탭에서 **[🎉 예능자막으로 보내기] / [📰 뉴스자막으로 보내기]** 원클릭 전달, 뉴스/예능 탭의 **[방송송출 목록에 추가]** 로 계속 다음 자막을 만들어 넘기면 탭 이동 없이 목록에 차곡차곡 쌓여 방송송출에서 바로 TAKE
 - **GPU 자동 가속**: 서버 ONNX Runtime 프로바이더를 GPU 우선(CUDA→DirectML→CoreML→CPU 폴백) 자동 감지(`/api/ai/status`·`/api/health`, 누끼 탭 상태 표시), 앱 창(`--app=`)에 GPU 가속 플래그, ffmpeg `-hwaccel auto` 자동 적용
-- **전용 아이콘**: CG 모니터 모양 `static/icon.png` + 멀티 사이즈 `static/icon.ico` (16~256px), HTML 파비콘 연결, [바로가기 만들기]에 .ico 아이콘 지정. Windows 빌드용 `--icon static/icon.ico`는 `drafts/build-windows.yml` 초안 참고(GitHub 웹에서 워크플로에 반영)
+- **전용 아이콘**: CG 모니터 모양 `static/icon.png` + 멀티 사이즈 `static/icon.ico` (16~256px), HTML 파비콘 연결, [바로가기 만들기]에 .ico 아이콘 지정. Windows 빌드용 `--icon static/icon.ico`는 `.github/workflows/build-windows.yml` 참고
 
 ### v1.5.0
 - 자막송출 목록을 얇은 줄로 바꿔 **한 번에 20~30줄** 표시 (플레이리스트 왼쪽 전체 높이, 줄 높이는 화면에 맞춰 자동 조절)
