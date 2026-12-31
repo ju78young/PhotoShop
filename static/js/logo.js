@@ -2229,7 +2229,7 @@ function renderLogoScrollCards(){
     const i=list.indexOf(sc), s=logoScrollSummaryOf(sc);
     const row=document.createElement("div");row.className="lsc-row";row.dataset.id=sc.id;
     const use=document.createElement("button");use.type="button";use.className="lsc-use";
-    use.title=(i+1)+"번 스크롤 — 누르면 선택만 (송출은 [▶ 스크롤 ON])";
+    use.title=(i+1)+"번 스크롤 — 누르면 선택만 (송출은 [▶ 스크롤 ON]) · 두 번 누르면 ↔ 스크롤 탭에서 편집";
     const head=document.createElement("span");head.className="ls-head";
     const num=document.createElement("span");num.className="ls-num";num.textContent=String(i+1).padStart(2,"0");
     const txt=document.createElement("span");txt.className="ls-text";txt.textContent=s.title;
@@ -2238,9 +2238,27 @@ function renderLogoScrollCards(){
     const body=document.createElement("span");body.className="ls-body";body.textContent=s.text||"(문구 없음)";
     const meta=document.createElement("span");meta.className="ls-meta";meta.textContent=s.meta;
     use.append(head,body,meta);
-    row.append(use);
+    const edit=document.createElement("button");edit.type="button";edit.className="lsc-edit";edit.textContent="✏";
+    edit.title="↔ 스크롤 탭에서 이 스크롤 편집 — 편집 중에는 미리보기가 정지합니다";
+    edit.addEventListener("click",e=>{e.preventDefault();e.stopPropagation();logoScrollEditScene(sc.id);});
+    row.append(use,edit);
     box.appendChild(row);
   });
+}
+/* v1.8.6: 로고송출 화면의 편집 버튼(✏)·카드 두 번 클릭 — 기존 ↔ 스크롤 탭 편집기로 넘긴다(편집 중 재생 금지 규칙 그대로) */
+function logoScrollEditScene(id){
+  const list=logoScrollScenes();
+  const scene=list.find(s=>s.id===id);
+  if(!scene){toast("편집할 스크롤을 찾지 못했습니다");return false;}
+  state.logoScrollSel=scene.id;
+  closeLogoScrollPicker();
+  const gi=(state.scenes||[]).indexOf(scene);
+  if(gi<0)return false;
+  try{
+    if(typeof loadSceneIntoProd==="function")loadSceneIntoProd(gi);
+    else openPage("scroll");
+  }catch(e){return false;}
+  return true;
 }
 function renderLogoScrollPanel(){
   renderLogoScrollCards();
@@ -3600,14 +3618,21 @@ function wireLogoUI(){
   /* v1.8.2: 📜 스크롤 송출 패널 — 목록 선택 + [▶ 스크롤 ON / ■ 스크롤 OFF] */
   if($("btnLogoScrollOn"))$("btnLogoScrollOn").addEventListener("click",()=>{try{logoScrollToggle();}catch(e){}});
   if($("logoScrollList"))$("logoScrollList").addEventListener("click",e=>{const row=e.target&&e.target.closest?e.target.closest(".ls-row"):null;if(row){state.logoScrollSel=row.dataset.id;updateLogoScrollPanelUI(undefined,true);}});
-  /* v1.8.6: 로고송출 화면 📜 스크롤 카드 — 클릭=선택만 */
+  /* v1.8.6: 로고송출 화면 📜 스크롤 카드 — 클릭=선택만, ✏(또는 두 번 클릭)=↔ 스크롤 탭에서 편집 */
   if($("logoScrollCards")){
     $("logoScrollCards").addEventListener("click",e=>{
+      if(e.target&&e.target.closest&&e.target.closest(".lsc-edit"))return;
       const row=e.target&&e.target.closest?e.target.closest(".lsc-row"):null;
       if(!row)return;
       state.logoScrollSel=row.dataset.id;
       updateLogoScrollPanelUI(undefined,true);   /* 선택만 — 송출(ON)은 [▶ 스크롤 ON] 버튼으로 */
       renderLogoScrollPanel();
+    });
+    $("logoScrollCards").addEventListener("dblclick",e=>{
+      if(e.target&&e.target.closest&&e.target.closest(".lsc-edit"))return;
+      const row=e.target&&e.target.closest?e.target.closest(".lsc-row"):null;
+      if(!row)return;
+      logoScrollEditScene(row.dataset.id);
     });
   }
   if($("logoScrollList"))$("logoScrollList").addEventListener("dblclick",e=>{const row=e.target&&e.target.closest?e.target.closest(".ls-row"):null;if(!row)return;state.logoScrollSel=row.dataset.id;updateLogoScrollPanelUI(undefined,true);closeLogoScrollPicker();});  /* v1.8.6: 두 번 누르기는 선택만 하고 닫는다 — 바로 송출(ON)하지 않는다 */

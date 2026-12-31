@@ -1146,5 +1146,51 @@ class TestLogoScrollCardsPanel(unittest.TestCase):
             self.assertEqual(errs, [])
 
 
+class TestLogoScrollCardEdit(unittest.TestCase):
+    """추가 요구 4 — 로고송출 스크롤 카드에서 바로 편집(✏ 또는 두 번 클릭) → ↔ 스크롤 탭 편집기, 편집 중 정지 미리보기 유지."""
+
+    def test_edit_button_and_double_click_open_scroll_tab_without_playing(self):
+        with _pw_page() as (page, errs):
+            page.evaluate("openPage('logo');")
+            page.wait_for_timeout(250)
+            page.evaluate("""() => {
+              const sc=scrollSceneFromTemplate(SCROLL_TEMPLATES[0]);
+              sc.fields.ovTickerText='편집할 두 번째 스크롤 문구'; sc.fields.scLabel='공지'; state.scenes.push(sc);
+              state.logoScrollSel=null; state.scrollSeq={sceneId:null,phase:'idle',startedAt:0,repeats:2};
+              renderLogoScrollPanel();
+            }""")
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const out={};
+              const cards=()=>[...document.querySelectorAll('#logoScrollCards .lsc-row')];
+              const target=cards()[1];
+              out.targetId=target.dataset.id;
+              target.querySelector('.lsc-edit').click(); await wait(300);
+              const idx=state.scenes.findIndex(s=>s.id===out.targetId);
+              out.edit={page:activePage(),prod:state.prodEditing,idx,
+                text:document.getElementById('nsText').value,label:document.getElementById('nsLabel').value,
+                play:!!state.scrollPreviewPlay,seq:state.scrollSeq.phase};
+              // 로고송출 탭으로 돌아가 카드 두 번 클릭으로도 편집 진입
+              openPage('logo'); await wait(250);
+              const t2=cards()[0]; out.firstId=t2.dataset.id;
+              state.scrollSeq={sceneId:null,phase:'idle',startedAt:0,repeats:2};
+              t2.querySelector('.lsc-use').dispatchEvent(new MouseEvent('dblclick',{bubbles:true})); await wait(300);
+              out.dbl={page:activePage(),prodIdx:state.prodEditing&&state.prodEditing.index,
+                idx:state.scenes.findIndex(s=>s.id===out.firstId),play:!!state.scrollPreviewPlay,seq:state.scrollSeq.phase};
+              return out;
+            }""")
+            self.assertEqual(r["edit"]["page"], "scroll", "✏ 편집 버튼이 ↔ 스크롤 탭 편집기를 열어야 한다")
+            self.assertEqual(r["edit"]["prod"], {"index": r["edit"]["idx"], "type": "scroll"})
+            self.assertEqual(r["edit"]["text"], "편집할 두 번째 스크롤 문구")
+            self.assertEqual(r["edit"]["label"], "공지")
+            self.assertFalse(r["edit"]["play"], "편집 진입 시 미리보기는 정지 상태여야 한다")
+            self.assertEqual(r["edit"]["seq"], "idle")
+            self.assertEqual(r["dbl"]["page"], "scroll")
+            self.assertEqual(r["dbl"]["prodIdx"], r["dbl"]["idx"])
+            self.assertFalse(r["dbl"]["play"], "두 번 클릭 편집도 정지 미리보기")
+            self.assertEqual(r["dbl"]["seq"], "idle", "편집 진입이 송출을 시작하면 안 된다")
+            self.assertEqual(errs, [])
+
+
 if __name__ == "__main__":
     unittest.main()
