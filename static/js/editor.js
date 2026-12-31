@@ -1000,20 +1000,25 @@ function loadMyTemplateToEditor(kind,t){
 function loadSceneIntoProd(i){
   const scene=state.scenes[i];if(!scene){toast("불러올 페이지가 없습니다");return;}
   state.editingScene=-1;state.quickLoaded=-1;
+  /* v1.8.5: 제작 목록의 다른 항목(workEditing)이 남아 있으면 [수정 저장]이 그리로 새므로 방송송출 목록을 불러올 땐 해제한다 */
+  state.workEditing=null;
   const tab=scene.type==="scroll"?"scroll":scene.type==="fun"?"fun":scene.type==="thumb"?"thumb":"news";
   applyScene(scene);
   if(scene.type==="scroll"){
     state.scrollTpl=scene.tpl||"scroll_lower";
     prodScrollFill(Object.assign(scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl)),scene.fields||{}));
     markScrollTplButtons(state.scrollTpl);
+    /* v1.8.5: 불러온 스크롤은 정지 미리보기로 — [확인]을 눌러야 재생 */
+    state.scrollPreviewPlay=null;state.scrollPreviewDirty=true;
   }
   state.prodEditing={index:i,type:scene.type};
   if(!(Array.isArray(scene.elements)&&scene.elements.some(e=>e&&e.id===state.selEl)))state.selEl=null;
   if(!$("page-"+tab).classList.contains("on"))openPage(tab);
   syncProdValLabels();markShapePreset();syncProdStyleButtons();updateNewsLogoPreview();
   if(typeof syncElementInspector==="function"&&(scene.type==="news"||scene.type==="fun"))syncElementInspector(scene.type);
+  if(typeof updateScrollEditUI==="function")updateScrollEditUI();
   drawAll();drawCgPvw(true);renderProdLists();
-  toast((i+1)+"번 페이지를 편집기로 불러왔습니다 — 고친 뒤 [목록 항목 수정 저장]");
+  toast((i+1)+"번 페이지를 편집기로 불러왔습니다 — 고친 뒤 [목록 항목 수정 저장] 또는 [✔ 확인]");
 }
 async function convertTemplateFile(file,kind){
   try{
@@ -3322,8 +3327,9 @@ function updateProdEditUI(){
   }
   const pe=state.prodEditing;const scene=pe?state.scenes[pe.index]:null;
   const s=$("scrollProdStatus"),b=$("btnScrollUpdate");
-  if(s)s.textContent=scene?((pe.index+1)+"번 항목 편집 중 · "+sceneTitle(scene)):"목록에서 편집할 페이지를 누르세요";
+  if(s)s.textContent=scene?((pe.index+1)+"번 항목 편집 중 · "+sceneTitle(scene)):"새 스크롤 작성 중 — 라벨·문구를 입력하고 [✔ 확인]";
   if(b)b.disabled=!scene;
+  if(typeof updateScrollEditUI==="function")updateScrollEditUI();
 }
 function loadWorkItem(kind,i,quiet){
   const list=workListOf(kind),item=list[i];
@@ -3336,7 +3342,9 @@ function loadWorkItem(kind,i,quiet){
     state.scrollTpl=item.tpl||"scroll_lower";
     if(typeof prodScrollFill==="function")prodScrollFill(Object.assign(scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl)),item.fields||{}));
     if(typeof markScrollTplButtons==="function")markScrollTplButtons(state.scrollTpl);
-    if(typeof drawScrollPreview==="function")drawScrollPreview();
+    if(typeof state!=="undefined"){state.scrollPreviewPlay=null;state.scrollPreviewDirty=true;}
+    if(typeof updateScrollEditUI==="function")updateScrollEditUI();
+    if(typeof drawScrollPreview==="function")drawScrollPreview(true);
     renderProdLists();
     if(quiet!==true)toast((i+1)+"번 스크롤 제작 항목을 불러왔습니다 — 고친 뒤 [↻ 목록 항목 수정 저장]");
     return item;
@@ -3396,6 +3404,11 @@ function addBlankWorkItem(kind){
   return scene;
 }
 function updateProdScene(){
+  /* v1.8.5: ↔ 스크롤 탭에서 편집 중이면(다른 탭 제작 초안 workEditing 이 남아 있어도) 지금 스크롤을 먼저 저장한다 */
+  if(typeof isPageOn==="function"&&isPageOn("scroll")&&typeof scrollEditingTarget==="function"){
+    const scTgt=scrollEditingTarget();
+    if(scTgt){scrollSaveTarget(false);return;}
+  }
   const we=state.workEditing;
   if(we&&workScene(we.kind,we.index)){
     const kind=we.kind,list=workListOf(kind),i=we.index,prev=list[i];

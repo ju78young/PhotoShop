@@ -255,14 +255,19 @@ function gifDataUrlAt(src,now){
 }
 /* ---------- 탭 ---------- */
 function openPage(name){
-  document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x.dataset.page===name));
+  /* v1.8.5: ✂ 누끼·변환은 예능자막 탭 안쪽(서브탭)으로 들어갔다 — 상위 탭 표시는 '예능자막'을 켜 둔다 */
+  const tabName=name==="cut"?"fun":name;
+  document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x.dataset.page===tabName));
   document.querySelectorAll(".page").forEach(p=>p.classList.toggle("on",p.id==="page-"+name));
+  if(typeof syncFunSubTabs==="function")syncFunSubTabs(name);
   /* v1.6.4: 모든 탭에 방송송출과 같은 다크 방송 콘솔 테마를 유지 */
   document.body.classList.add("bcast-mode");
   drawAll();
   if(name==="broadcast"&&typeof drawCgPvw==="function"){renderScenes();drawCgPvw();refreshCgStatus();updateAttrPanel();}
   if((name==="news"||name==="fun"||name==="scroll")&&typeof renderProdLists==="function"){renderProdLists();}
-  if(name==="scroll"&&typeof drawScrollPreview==="function"){drawScrollPreview();drawCgPvw(true);}
+  if(name==="scroll"&&typeof scrollEditEnter==="function"){scrollEditEnter();drawCgPvw(true);}
+  if(name!=="scroll")state.scrollPreviewPlay=null;   /* v1.8.5: 다른 탭으로 가면 편집 미리보기 재생은 끝낸다 */
+  if(name==="cut"&&typeof drawCut==="function"){drawCut();}
   if(name==="news"&&typeof updateNewsLogoPreview==="function"){updateNewsLogoPreview();}
   if(name==="news"||name==="fun"||name==="scroll"){if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();}
   if(name==="settings"&&typeof renderShortcutList==="function"){renderShortcutList();updateFontInfo();}
@@ -271,6 +276,20 @@ function openPage(name){
     if(typeof fitProdStageCanvases==="function")fitProdStageCanvases();},0);
 }
 function showPage(name){openPage(name);}
+/* ---------- v1.8.5: 예능자막 탭 서브탭 — 🎉 예능자막 편집 / ✂ 누끼·변환 ----------
+   상단 탭 바에서 누끼·변환 탭을 없애고 예능자막 안으로 넣었다. 누끼·변환은 페이지 id/page-cut 를 그대로 쓴다. */
+function syncFunSubTabs(name){
+  document.querySelectorAll("[data-funsub]").forEach(b=>{
+    const sub=b.dataset.funsub;
+    if(sub==="edit")b.classList.toggle("on",name==="fun");
+    else if(sub==="cut")b.classList.toggle("on",name==="cut");
+  });
+}
+function initFunSubTabs(){
+  document.querySelectorAll("[data-funsub]").forEach(b=>{
+    b.addEventListener("click",()=>openPage(b.dataset.funsub==="cut"?"cut":"fun"));
+  });
+}
 /* ---------- 모니터 크기 설정 (1920x1080 / QHD / 4K UHD) ---------- */
 function monitorModeForWidth(w){
   return w>=3200?"uhd":w>=2300?"qhd":w<=1450?"small":"fhd";
@@ -975,9 +994,13 @@ function initTornadoUI(){
   bindAttrInputs();renderAttrPalette();
   renderProdTemplates();
   ["btnNewsUpdate","btnFunUpdate","btnScrollUpdate"].forEach(id=>{const b=$(id);if(b)b.addEventListener("click",updateProdScene);});
-  if($("btnNewsScrollScene"))$("btnNewsScrollScene").addEventListener("click",addProdScrollScene);
+  if($("btnNewsScrollScene"))$("btnNewsScrollScene").addEventListener("click",()=>addProdScrollScene());
   ["nsLabel","nsText","nsSpeed","nsDir","nsSize","nsAccent","nsBg","nsColor","scFont","scBold","scItalic","scLine","scStroke","scShadow","scSpacing","scAlign"].forEach(id=>{
-    const el=$(id);if(el)el.addEventListener("input",()=>{syncProdValLabels();drawScrollPreview();syncProdStyleButtons();});
+    const el=$(id);if(el)el.addEventListener("input",()=>{
+      /* v1.8.5: 편집 중에는 미리보기를 재생하지 않는다 — 재생 중이면 멈추고 정지 미리보기만 갱신 */
+      if(typeof scrollProdFieldChanged==="function")scrollProdFieldChanged();
+      else{syncProdValLabels();drawScrollPreview();syncProdStyleButtons();}
+    });
   });
   if($("nShape"))$("nShape").addEventListener("input",markShapePreset);
   prodScrollFill(scrollFieldsFromTemplate(SCROLL_TEMPLATES[0]));
@@ -994,7 +1017,7 @@ function initTornadoUI(){
   bindNewsLogoUI();bindListIO();bindSettingsUI();
   attachProdCanvasDrag($("cvNews"),"news",()=>drawNews());
   attachProdCanvasDrag($("cvFun"),"fun",()=>drawFun());
-  attachProdCanvasDrag($("cvScroll"),"scroll",()=>drawScrollPreview());
+  attachProdCanvasDrag($("cvScroll"),"scroll",()=>{state.scrollPreviewDirty=true;drawScrollPreview(true);});
   attachProdCanvasDrag($("cvThumb"),"thumb",()=>drawThumb());
   (function scrollProdAnim(){
     /* v1.8.4: ↔ 스크롤 제작 탭 미리보기도 rAF 주기(약 60fps)로 그린다 — 종전 33ms(약 30fps) 제한 해제.

@@ -2170,23 +2170,42 @@ function logoScrollIsActive(){
   const sq=state.scrollSeq||{};
   return !!(sq.sceneId&&(sq.phase==="playing"||sq.phase==="lead")&&logoScrollScenes().some(s=>s.id===sq.sceneId));
 }
+/* v1.8.5: 스크롤 한 개의 미리보기 요약 — 제목(첫 줄) · 본문 전체 · 라벨·속도·글자 크기·방향·반복 */
+function logoScrollSummaryOf(sc){
+  const f=(sc&&sc.fields)||{};
+  const raw=String(f.ovTickerText==null?"":f.ovTickerText);
+  const flat=raw.replace(/\s+/g," ").trim();
+  const bits=[];
+  bits.push("라벨 "+(String(f.scLabel||"").trim()||"-"));
+  bits.push("속도 "+(f.scSpeed||5));
+  bits.push("글자 "+(f.scSize||56)+"px");
+  bits.push(f.scDir==="right"?"→ 오른쪽":"← 왼쪽");
+  bits.push("반복 "+logoScrollRepeatOf(sc)+"회");
+  return {title:sceneTitle(sc),text:raw.trim()||flat,flat,meta:bits.join(" · ")};
+}
 function renderLogoScrollPanel(){
   const box=$("logoScrollList");if(!box)return;
   const list=logoScrollScenes();
   logoScrollSelectedScene();
   box.innerHTML="";
+  const cnt=$("lspCount");if(cnt)cnt.textContent=list.length+"개";
   if(!list.length){
     const e=document.createElement("p");e.className="ls-empty";
-    e.textContent="↔ 스크롤 탭에서 만든 스크롤이 없습니다 — 스크롤 탭에서 [↔ 새 페이지로 목록 추가]로 먼저 만드세요.";
+    e.textContent="↔ 스크롤 탭에서 만든 스크롤이 없습니다 — 스크롤 탭에서 [＋ 새 스크롤 추가]로 먼저 만드세요.";
     box.appendChild(e);
   }else{
     list.forEach((sc,i)=>{
+      const s=logoScrollSummaryOf(sc);
       const row=document.createElement("button");row.type="button";row.className="ls-row";row.dataset.id=sc.id;
-      row.title=(i+1)+"번 스크롤 · "+sceneTitle(sc)+" — 누르면 선택 (제작·편집은 ↔ 스크롤 탭)";
+      row.title=(i+1)+"번 스크롤 — 누르면 선택 · 두 번 누르면 바로 스크롤 ON (제작·편집은 ↔ 스크롤 탭)";
+      const head=document.createElement("span");head.className="ls-head";
       const num=document.createElement("span");num.className="ls-num";num.textContent=String(i+1).padStart(2,"0");
-      const txt=document.createElement("span");txt.className="ls-text";txt.textContent=sceneTitle(sc);
+      const txt=document.createElement("span");txt.className="ls-text";txt.textContent=s.title;
       const rep=document.createElement("span");rep.className="ls-rep";rep.textContent=logoScrollRepeatOf(sc)+"회";
-      row.append(num,txt,rep);
+      head.append(num,txt,rep);
+      const body=document.createElement("span");body.className="ls-body";body.textContent=s.text||"(문구 없음)";
+      const meta=document.createElement("span");meta.className="ls-meta";meta.textContent=s.meta;
+      row.append(head,body,meta);
       box.appendChild(row);
     });
   }
@@ -2198,13 +2217,26 @@ function updateLogoScrollPanelUI(now,reveal){
     [...box.querySelectorAll(".ls-row")].forEach(row=>row.classList.toggle("on-sel",row.dataset.id===state.logoScrollSel));
     if(reveal){const on=box.querySelector(".ls-row.on-sel");if(on)try{on.scrollIntoView({block:"nearest",inline:"nearest"});}catch(e){}}
   }
-  const btn=$("btnLogoScrollOn"),st=$("logoScrollStatus");
+  const btn=$("btnLogoScrollOn"),st=$("logoScrollStatus"),mbtn=$("lspScrollOn"),pick=$("btnLogoScrollPick"),
+        sum=$("logoScrollSelInfo"),lspSel=$("lspSelInfo");
   const active=logoScrollIsActive();
+  const listAll=logoScrollScenes();
   if(btn){
     btn.classList.toggle("onair",active);
     btn.textContent=active?"■ 스크롤 OFF (정지)":"▶ 스크롤 ON";
-    btn.title=active?"재생 중인 스크롤을 즉시 멈추고 로고송출 화면에서 뺍니다":"선택한 스크롤을 로고송출(PGM 미리보기·로고 출력)에 합성해 재생합니다 — 정해진 횟수(기본 2회) 후 자동으로 빠집니다";
-    btn.disabled=!active&&!logoScrollScenes().length;
+    btn.title=active?"재생 중인 스크롤을 즉시 멈추고 로고송출 화면에서 뺩니다":"선택한 스크롤을 로고송출(PGM 미리보기·로고 출력)에 합성해 재생합니다 — 정해진 횟수(기본 2회) 후 자동으로 빠집니다";
+    btn.disabled=!active&&!listAll.length;
+  }
+  if(mbtn){
+    mbtn.classList.toggle("onair",active);
+    const mtxt=active?"■ 스크롤 OFF (정지)":"▶ 스크롤 ON";
+    if(mbtn.textContent!==mtxt)mbtn.textContent=mtxt;
+    mbtn.disabled=!active&&!listAll.length;
+  }
+  if(pick){
+    const ptx="📜 스크롤 목록 보고 선택 ("+listAll.length+"개) ▾";
+    if(pick.textContent!==ptx)pick.textContent=ptx;
+    pick.disabled=!listAll.length;
   }
   if(st){
     if(active){
@@ -2218,7 +2250,27 @@ function updateLogoScrollPanelUI(now,reveal){
       st.textContent=sel?(logoScrollRepeatOf(sel)+"회 송출 후 자동 OFF"):"↔ 스크롤 탭에서 먼저 만드세요";
     }
   }
+  const sel=logoScrollSelectedScene();
+  const selNo=sel?listAll.indexOf(sel)+1:0;
+  /* 현재 선택된 스크롤 — 제목 + 내용 한 줄 요약 */
+  let sumTxt="선택한 스크롤 없음 — [스크롤 목록 보고 선택]으로 고르세요";
+  if(sel){
+    const ss=logoScrollSummaryOf(sel);
+    sumTxt=selNo+"번 · "+ss.title+" — "+ss.flat;
+  }
+  if(sum&&sum.textContent!==sumTxt)sum.textContent=sumTxt;
+  if(sum)sum.title=sumTxt;
+  const lspTxt=sel?("선택: "+selNo+"번 · "+sceneTitle(sel)):"선택한 스크롤 없음";
+  if(lspSel&&lspSel.textContent!==lspTxt)lspSel.textContent=lspTxt;
 }
+function openLogoScrollPicker(){
+  const m=$("logoScrollPicker");if(!m)return;
+  renderLogoScrollPanel();
+  m.hidden=false;
+  const on=$("logoScrollList")&&$("logoScrollList").querySelector(".ls-row.on-sel");
+  if(on)try{on.scrollIntoView({block:"nearest"});}catch(e){}
+}
+function closeLogoScrollPicker(){const m=$("logoScrollPicker");if(m)m.hidden=true;}
 function logoScrollToggle(){
   if(logoScrollIsActive())return logoScrollStop();
   const sel=logoScrollSelectedScene();
@@ -3491,6 +3543,7 @@ function wireLogoUI(){
   /* v1.8.2: 📜 스크롤 송출 패널 — 목록 선택 + [▶ 스크롤 ON / ■ 스크롤 OFF] */
   if($("btnLogoScrollOn"))$("btnLogoScrollOn").addEventListener("click",()=>{try{logoScrollToggle();}catch(e){}});
   if($("logoScrollList"))$("logoScrollList").addEventListener("click",e=>{const row=e.target&&e.target.closest?e.target.closest(".ls-row"):null;if(row){state.logoScrollSel=row.dataset.id;updateLogoScrollPanelUI(undefined,true);}});
+  if($("logoScrollList"))$("logoScrollList").addEventListener("dblclick",e=>{const row=e.target&&e.target.closest?e.target.closest(".ls-row"):null;if(!row)return;state.logoScrollSel=row.dataset.id;updateLogoScrollPanelUI(undefined,true);closeLogoScrollPicker();try{logoScrollToggle();}catch(err){}});
   if($("lgLoop")){$("lgLoop").checked=state.logoPlay.loop===true;$("lgLoop").addEventListener("change",()=>{state.logoPlay.loop=!!$("lgLoop").checked;saveStore(LOGO_LOOP_KEY,state.logoPlay.loop);toast(state.logoPlay.loop?"🔁 반복 순환 ON — 마지막 항목 다음에 처음으로 돌아갑니다":"⏹ 반복 OFF — 마지막 항목에서 유지합니다");});}
   /* v1.6.20: 크로스페이드(전환) 시간 입력 — localStorage 저장·복원, 자동 세트·수동 TAKE·세트 전환에 적용 */
   if($("logoCrossfadeSec")){

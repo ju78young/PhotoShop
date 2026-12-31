@@ -16,6 +16,8 @@ const state={
   sel:"cg", sceneView:"list", quickLoaded:-1, applyingScene:false,
   newsEdit:"news",      // 뉴스자막 탭 제작 종류: "news" | "scroll"(하단 스크롤 띠자막)
   prodEditing:null,     // 제작 탭 왼쪽 목록에서 불러온 항목 {index,type}
+  scrollPreviewPlay:null,   // v1.8.5: ↔ 스크롤 탭 미리보기 재생 상태 {startedAt,repeats} — [확인]을 누를 때만
+  scrollPreviewDirty:true,  // v1.8.5: 정지 미리보기를 다시 그려야 할 때만 true
   cgPgmId:null, cgPreviewId:null, cgCursorId:null, cgPgmHeld:null,   // v1.6.3: 장면 id 기준 PVW/PGM/선택 추적
   cgBusy:false, cgFadeUntil:0, cgLastError:"", cgWasRunning:false, cgPgmLast:null, cgPvwLast:null,
 };
@@ -1414,6 +1416,26 @@ if($("btnScrollPlayProd"))$("btnScrollPlayProd").addEventListener("click",()=>sc
 if($("btnScrollStop"))$("btnScrollStop").addEventListener("click",()=>scrollSeqStopNow());
 if($("btnScrollPlayBig"))$("btnScrollPlayBig").addEventListener("click",()=>scrollSeqPlay());
 if($("btnScrollStopBig"))$("btnScrollStopBig").addEventListener("click",()=>scrollSeqStopNow());
+/* v1.8.5: ↔ 스크롤 탭 — ＋ 새 스크롤 추가 · ✔ 확인(저장 + 미리보기 재생) */
+if($("btnScrollNew"))$("btnScrollNew").addEventListener("click",()=>scrollNewStart());
+if($("btnScrollConfirm"))$("btnScrollConfirm").addEventListener("click",()=>scrollConfirm());
+/* Enter: 라벨 칸에서 바로 [확인] · 문구 칸에서는 Ctrl+Enter (일반 Enter 는 줄바꿈) */
+document.addEventListener("keydown",e=>{
+  if(e.isComposing||e.defaultPrevented||e.key!=="Enter")return;
+  if(typeof isPageOn==="function"&&!isPageOn("scroll"))return;
+  const t=e.target||{};
+  if(t.id==="nsLabel"){e.preventDefault();e.stopPropagation();scrollConfirm();return;}
+  if(t.id==="nsText"&&(e.ctrlKey||e.metaKey)){e.preventDefault();e.stopPropagation();scrollConfirm();return;}
+},true);
+/* v1.8.5: 🏷️ 로고송출 탭 — 📋 스크롤 목록(내용 미리보기) 고르기 */
+if($("btnLogoScrollPick"))$("btnLogoScrollPick").addEventListener("click",()=>{const m=$("logoScrollPicker");if(!m)return;if(m.hidden)openLogoScrollPicker();else closeLogoScrollPicker();});
+if($("lspClose"))$("lspClose").addEventListener("click",()=>closeLogoScrollPicker());
+if($("lspScrollOn"))$("lspScrollOn").addEventListener("click",()=>{try{const ok=logoScrollToggle();if(ok&&logoScrollIsActive())closeLogoScrollPicker();}catch(e){}});
+if($("logoScrollPicker"))$("logoScrollPicker").addEventListener("click",e=>{if(e.target===$("logoScrollPicker"))closeLogoScrollPicker();});
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Escape")return;
+  const m=$("logoScrollPicker");if(m&&!m.hidden){e.preventDefault();closeLogoScrollPicker();}
+});
 updateScrollSeqUI();
 setInterval(()=>scrollSeqTick(Date.now()),120);
 /* ---------- 5) F9 로고: 영상(WebM/MOV/MP4) 무한 루프 ---------- */
@@ -1636,6 +1658,7 @@ try{initV165UI();}catch(err){console.error("initV165UI",err);}
 drawAll();
 renderScenes();
 try{initTornadoUI();}catch(err){console.error("initTornadoUI",err);}
+try{if(typeof initFunSubTabs==="function")initFunSubTabs();}catch(err){console.error("initFunSubTabs",err);}
 /* ---------- 창 하나만 사용 (주인 창 보호) ----------
    서버가 창 하나만 주인으로 인정한다. 주인 창은 2초마다 heartbeat를
    보내고, 다른 창은 오버레이로 막힌다. [이 창에서 사용하기]를 누르면

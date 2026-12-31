@@ -16,13 +16,169 @@ function prodScrollPreview(){
   const g=id=>{const e=$(id);return e?e.value:"";};
   const c=id=>{const e=$(id);return !!(e&&e.checked);};
   return {label:g("nsLabel"),accent:g("nsAccent"),text:g("nsText"),speed:+g("nsSpeed")||5,dir:g("nsDir")||"left",
-    bg:g("nsBg")||"#0a1a33",color:g("nsColor")||"#ffffff",size:+g("nsSize")||56,font:g("scFont")||"Pretendard",
+    bg:g("nsBg")||"#0a1a33",color:g("nsColor")||"#ffffff",size:+g("nsSize")||56,repeat:+g("scRepeat")||2,font:g("scFont")||"Pretendard",
     bold:c("scBold"),italic:c("scItalic"),shadow:c("scShadow"),line:g("scLine")||"#101820",stroke:+g("scStroke")||0,
     spacing:+g("scSpacing")||0,align:g("scAlign")||"left"};
 }
-function drawScrollPreview(){
+/* =====================================================================
+   v1.8.5: ↔ 스크롤 탭 — 편집 중에는 정지 미리보기, [확인]을 누를 때만 재생
+   · 예전엔 스크롤 탭 rAF 루프가 drawScrollPreview()를 매 프레임 그려 문구가　계속 흘러
+     편집 중에 정신이 없었다. 이제 편집 중에는 문구 첫머리를 정지 상태로 보여 주고,
+     [✔ 확인]을 눌러 저장할 때만 반복 횟수만큼 재생한 뒤 다시 정지한다.
+   · 실제 송출(state.scrollSeq · PGM/PVW · 로고송출 [스크롤 ON])과는 완전히 별개다.
+   ===================================================================== */
+function scrollPreviewIsPlaying(){
+  return !!(state.scrollPreviewPlay&&state.scrollPreviewPlay.startedAt);
+}
+function scrollPreviewRepeats(f){
+  return Math.max(1,Math.min(5,Math.round(+(((f&&f.repeat)!=null?f.repeat:2))||2)));
+}
+function scrollPreviewTiming(f){
+  const {B}=scrollMetricsFor(f);
+  const reps=scrollPreviewRepeats(f);
+  const passMs=Math.max(150,(+B.span||1)/Math.max(20,B.speedPx||190)*1000);
+  return {B,reps,passMs,totalMs:passMs*reps};
+}
+/* 편집 중인 스크롤 항목(제작 목록의 스크롤 초안 → 방송송출 목록의 스크롤 장면 순) */
+function scrollEditingTarget(){
+  const we=state.workEditing;
+  if(we&&typeof workScene==="function"){const it=workScene(we.kind,we.index);if(it&&it.type==="scroll")return {where:"work",index:we.index,scene:it};}
+  const pe=state.prodEditing;
+  if(pe&&pe.type==="scroll"&&state.scenes[pe.index])return {where:"prod",index:pe.index,scene:state.scenes[pe.index]};
+  return null;
+}
+/* 지금 입력칸 내용 그대로의 스크롤 필드 */
+function scrollFormFields(){
+  return Object.assign({},scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl||"scroll_lower")),collectProdScrollFields(),collectProdScrollStyle());
+}
+/* 편집 중인 항목과 입력칸이 달라졌으면 그 항목에 조용히 저장한다 — 어디로도 새지 않고 지워지지 않게 */
+function scrollSaveTarget(silent){
+  const tgt=scrollEditingTarget();if(!tgt)return null;
+  const now=scrollFormFields();
+  const snap=Object.assign({},tgt.scene,{tpl:state.scrollTpl||tgt.scene.tpl||"scroll_lower",fields:Object.assign({},tgt.scene.fields||{},now)});
+  snap.id=tgt.scene.id||newSceneId();
+  if(tgt.where==="work"){const list=workListOf(tgt.kind);list[tgt.index]=snap;saveWorkList(tgt.kind);}
+  else{state.scenes[tgt.index]=snap;persistScenes();}
+  state.scrollPreviewDirty=true;
+  if(typeof renderProdLists==="function")renderProdLists();
+  if(tgt.where==="prod"&&typeof renderScenes==="function")renderScenes();
+  updateScrollEditUI();
+  if(!silent)try{toast((tgt.index+1)+"번 스크롤을 저장했습니다 — "+sceneTitle(snap));}catch(e){}
+  return snap;
+}
+function scrollAutoSaveEditing(silent){
+  const tgt=scrollEditingTarget();if(!tgt)return false;
+  const now=scrollFormFields(),prev=tgt.scene.fields||{};
+  let changed=false;
+  for(const k of Object.keys(now)){if(String(prev[k]==null?"":prev[k])!==String(now[k]==null?"":now[k])){changed=true;break;}}
+  if(!changed)return false;
+  scrollSaveTarget(true);
+  if(!silent)try{toast((tgt.index+1)+"번 스크롤에 수정 내용을 저장했습니다 — "+sceneTitle(tgt.scene));}catch(e){}
+  return true;
+}
+function drawScrollPreview(force){
   const cv=$("cvScroll");if(!cv)return;
-  drawScrollScene(cv,Date.now(),{fields:prodScrollPreview(),preview:true});
+  const f=prodScrollPreview();
+  const p=state.scrollPreviewPlay;
+  if(p&&p.startedAt){
+    const {totalMs}=scrollPreviewTiming(f);
+    if(Date.now()-p.startedAt>=totalMs){
+      state.scrollPreviewPlay=null;state.scrollPreviewDirty=true;
+      try{toast("▶ 미리보기 재생 완료 — 다시 편집하면 정지 상태로 돌아갑니다");}catch(e){}
+      updateScrollEditUI();
+    }
+  }
+  const playing=scrollPreviewIsPlaying();
+  /* 정지 상태에서는 내용이 바뀌었을 때만 다시 그린다(rAF 루프가 불러도 캔버스 작업 0) */
+  if(!playing&&!state.scrollPreviewDirty&&!force)return;
+  state.scrollPreviewDirty=false;
+  drawScrollScene(cv,Date.now(),{fields:f,preview:true,editStatic:!playing,editPlay:playing?state.scrollPreviewPlay:null});
+}
+function updateScrollEditUI(){
+  const tgt=scrollEditingTarget();
+  const playing=scrollPreviewIsPlaying();
+  const st=$("scrollEditState"),who=$("scrollEditTarget"),cf=$("btnScrollConfirm");
+  if(st){
+    const txt=playing?"▶ 미리보기 재생 중 — 편집하면 정지":"편집 중 · 정지 미리보기";
+    if(st.textContent!==txt)st.textContent=txt;
+    st.dataset.state=playing?"playing":"paused";
+  }
+  if(who){
+    const txt=tgt?((tgt.index+1)+"번 스크롤 수정 중 · "+sceneTitle(tgt.scene)):"새 스크롤 작성 중 — 라벨·문구를 입력하고 [✔ 확인]";
+    if(who.textContent!==txt)who.textContent=txt;
+    who.dataset.mode=tgt?"edit":"new";
+  }
+  if(cf){
+    const txt=playing?"■ 미리보기 정지":(tgt?"✔ 확인 · 수정 저장하고 미리보기 재생":"✔ 확인 · 새 스크롤 저장하고 미리보기 재생");
+    if(cf.textContent!==txt)cf.textContent=txt;
+    cf.classList.toggle("playing",playing);
+    cf.dataset.mode=tgt?"edit":"new";
+  }
+}
+/* 입력칸이 바뀌면: 재생 중이던 미리보기는 즉시 멈추고 정지 미리보기만 다시 그린다 */
+function scrollProdFieldChanged(){
+  if(typeof syncProdValLabels==="function")syncProdValLabels();
+  if(state.scrollPreviewPlay)state.scrollPreviewPlay=null;
+  state.scrollPreviewDirty=true;
+  updateScrollEditUI();
+  drawScrollPreview(true);
+  if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();
+}
+function scrollEditEnter(){
+  /* ↔ 스크롤 탭을 열면 항상 정지 미리보기로 시작 */
+  state.scrollPreviewPlay=null;state.scrollPreviewDirty=true;
+  updateScrollEditUI();
+  drawScrollPreview(true);
+}
+function scrollPreviewStart(){
+  const f=prodScrollPreview();
+  const t=scrollPreviewTiming(f);
+  state.scrollPreviewPlay={startedAt:Date.now(),repeats:t.reps};
+  state.scrollPreviewDirty=true;
+  updateScrollEditUI();
+  drawScrollPreview(true);
+  try{toast("▶ 미리보기 재생 — "+t.reps+"회 흐른 뒤 정지합니다 ([확인]을 다시 누르면 정지)");}catch(e){}
+}
+function scrollPreviewStop(silent){
+  if(!scrollPreviewIsPlaying())return false;
+  state.scrollPreviewPlay=null;state.scrollPreviewDirty=true;
+  updateScrollEditUI();drawScrollPreview(true);
+  if(!silent)try{toast("■ 미리보기 정지 — 편집 상태로 돌아왔습니다");}catch(e){}
+  return true;
+}
+/* ＋ 새 스크롤 추가: 편집 중이던 항목이 있으면 바뀐 내용을 먼저 저장하고 새 작성칸을 연다 */
+function scrollNewStart(){
+  try{if(scrollEditingTarget())scrollAutoSaveEditing(true);}catch(e){}
+  state.prodEditing=null;
+  const we=state.workEditing;
+  if(we&&typeof workScene==="function"){const it=workScene(we.kind,we.index);if(it&&it.type==="scroll")state.workEditing=null;}
+  state.scrollPreviewPlay=null;
+  state.scrollTpl=state.scrollTpl||"scroll_lower";
+  prodScrollFill(scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl)));
+  markScrollTplButtons(state.scrollTpl);
+  if(typeof syncProdValLabels==="function")syncProdValLabels();
+  if(typeof syncProdStyleButtons==="function")syncProdStyleButtons();
+  state.scrollPreviewDirty=true;
+  if(typeof renderProdLists==="function")renderProdLists();
+  updateScrollEditUI();
+  drawScrollPreview(true);
+  const ta=$("nsText");if(ta){try{ta.focus();ta.select();}catch(e){}}
+  try{toast("＋ 새 스크롤 추가 — 라벨·문구를 입력하고 [✔ 확인]을 누르면 목록에 저장되고 미리보기가 재생됩니다");}catch(e){}
+  return true;
+}
+/* ✔ 확인: 편집 중이면 그 항목에 저장, 새 스크롤이면 목록에 추가 → 미리보기 재생 (재생 중이면 정지) */
+function scrollConfirm(){
+  if(scrollPreviewIsPlaying()){scrollPreviewStop();return true;}
+  const tgt=scrollEditingTarget();
+  if(tgt){
+    scrollSaveTarget(false);
+  }else{
+    addProdScrollScene({fromConfirm:true});
+  }
+  state.scrollPreviewDirty=true;
+  updateScrollEditUI();
+  scrollPreviewStart();
+  return true;
 }
 function collectProdScrollFields(){
   const g=id=>{const e=$(id);return e?e.value:"";};
@@ -39,30 +195,58 @@ function prodScrollFill(fields){
     const v=fields[f];if(v===undefined||v===null)continue;
     if(el.type==="checkbox")el.checked=!!v;else el.value=v;
   }
+  state.scrollPreviewDirty=true;
 }
 function markScrollTplButtons(current){
   document.querySelectorAll("#newsScrollTpl button").forEach(b=>b.classList.toggle("on",b.dataset.tpl===current));
 }
 function selectScrollTemplate(t){
   t=t||SCROLL_TEMPLATES[0];
+  const curLabel=($("nsLabel")&&$("nsLabel").value)||"";
+  const curText=($("nsText")&&$("nsText").value)||"";
+  /* v1.8.5: 사용자가 입력한 라벨·문구는 템플릿 클릭으로 지우지 않는다.
+     (문구가 비어 있거나, 템플릿 기본 샘플 그대로일 때만 템플릿 문구로 바꾼다) */
+  const sampleTexts=SCROLL_TEMPLATES.map(x=>String(x.text||"").trim());
+  const sampleLabels=SCROLL_TEMPLATES.map(x=>String(x.label||"").trim());
+  const keepText=!!curText.trim()&&!sampleTexts.includes(curText.trim());
+  const keepLabel=!!curLabel.trim()&&!sampleLabels.includes(curLabel.trim());
   state.scrollTpl=t.id;
-  prodScrollFill(scrollFieldsFromTemplate(t));
+  const fill=Object.assign({},scrollFieldsFromTemplate(t));
+  if(keepLabel)fill.scLabel=curLabel;
+  if(keepText)fill.ovTickerText=curText;
+  prodScrollFill(fill);
+  state.scrollPreviewPlay=null;state.scrollPreviewDirty=true;
   syncProdValLabels();
   markScrollTplButtons(t.id);
-  drawScrollPreview();drawCgPvw(true);
-  toast("스크롤 템플릿 '"+t.name+"' — 문구·스타일·속도를 고치고 [새 페이지로 목록 추가]를 누르세요");
+  updateScrollEditUI();
+  drawScrollPreview(true);drawCgPvw(true);
+  toast("스크롤 템플릿 '"+t.name+"' 적용"+(keepText||keepLabel?" — 입력한 문구·라벨은 그대로 유지합니다":" — 문구·스타일·속도를 고치고 [✔ 확인]을 누르세요"));
 }
-function addProdScrollScene(){
-  if(state.scenes.length>=SCENE_MAX){toast("장면을 더 추가할 수 없습니다");return;}
-  const scene={id:newSceneId(),type:"scroll",tpl:state.scrollTpl||"scroll_lower",
-    fields:Object.assign({},scrollFieldsFromTemplate(scrollTemplate(state.scrollTpl||"scroll_lower")),collectProdScrollFields(),collectProdScrollStyle())};
+function addProdScrollScene(opts){
+  opts=opts||{};
+  if(state.scenes.length>=SCENE_MAX){toast("장면을 더 추가할 수 없습니다");return null;}
+  /* v1.8.5: 수정하던 스크롤이 있으면 바뀐 내용을 먼저 그 항목에 저장해 둔다 —
+     '수정하고 새 페이지로 목록 추가'를 눌러도 방금 고친 내용이 날아가지 않는다 */
+  const tgt=scrollEditingTarget();
+  if(tgt&&!opts.noAutoSave)scrollAutoSaveEditing(true);
+  const tpl=state.scrollTpl||"scroll_lower";
+  const scene={id:newSceneId(),type:"scroll",tpl:tpl,fields:scrollFormFields()};
+  /* 원본 스크롤의 배치(layout)·부분 서식(spans)도 새 페이지에 그대로 복사 */
+  if(tgt&&tgt.scene&&tgt.scene.layout)scene.layout=JSON.parse(JSON.stringify(tgt.scene.layout));
+  if(tgt&&tgt.scene&&tgt.scene.spans&&typeof tgt.scene.spans==="object")scene.spans=JSON.parse(JSON.stringify(tgt.scene.spans));
   state.scenes.push(scene);
   ensureSceneIds(state.scenes);
   const i=state.scenes.length-1;
   state.editingScene=-1;state.quickLoaded=-1;
+  /* v1.8.5: 제작 목록에서 불러온 스크롤 초안(workEditing)이 남아 있으면 [수정 저장]이 엉뚱한 곳으로 새므로 해제 */
+  const we=state.workEditing;
+  if(we&&typeof workScene==="function"){const it=workScene(we.kind,we.index);if(it&&it.type==="scroll")state.workEditing=null;}
   state.prodEditing={index:i,type:"scroll"};
+  state.scrollPreviewPlay=null;state.scrollPreviewDirty=true;
   persistScenes();renderScenes();drawCgPvw(true);
-  toast("↔ 방송송출 "+(i+1)+"번 페이지로 추가했습니다 — 계속 고치면 [목록 항목 수정 저장]으로 반영하세요");
+  updateScrollEditUI();
+  toast("↔ 방송송출 "+(i+1)+"번 페이지로 추가했습니다"+(opts.fromConfirm?"":" — 계속 고치면 [✔ 확인]으로 저장하세요"));
+  return scene;
 }
 function scrollSeqOf(sceneId){
   const s=state.scrollSeq;
@@ -288,6 +472,10 @@ function drawScrollScene(cv,now,opts){
   /* v1.6.21: 목록 썸네일·PNG 내보내기처럼 시각(now)을 넘기지 않는 정지 미리보기에서는
      대기(lead) 장면이어도 스크롤 문구를 보이게 그린다 — 종전엔 라벨 띠만 빈 채로 나왔다. */
   const staticShot=!!(sceneId&&now==null);
+  /* v1.8.5: ↔ 스크롤 탭 편집 미리보기 — 편집 중에는 editStatic(문구 첫머리 정지 표시),
+     [확인] 후 editPlay 동안만 scrollSeqStateAt 타임라인으로 흐른다. 실제 송출(sceneId)과는 별개. */
+  const editStatic=!!(opts&&opts.editStatic);
+  const editPlay=(opts&&opts.editPlay)||null;
   let seq=null;
   if(sceneId)seq=scrollSeqOf(sceneId);
   if(sceneId&&(!seq||seq.phase==="idle")){seq=Object.assign({phase:"lead",startedAt:Date.now(),repeats:Math.max(1,Math.min(5,+f.repeat||2))},{_local:true});}
@@ -304,9 +492,18 @@ function drawScrollScene(cv,now,opts){
     if(ss.phase==="out"){scrollSeqAutoOut(sceneId,ts,{fromDraw:true});return;}   // 정확히 out 이 되는 순간 자동 아웃
     offset=ss.offset;
   }else if(!(sceneId&&seq)){
-    const base=(state.overlay&&state.overlay.tickerStart)?state.overlay.tickerStart:Date.now();
-    const elapsed=(now!=null?(now-base):1500);
-    offset=((elapsed/1000*B.speedPx)%B.span+B.span)%B.span;
+    if(editPlay&&editPlay.startedAt){
+      const ts=now==null?Date.now():now;
+      const st=scrollSeqStateAt({phase:"playing",startedAt:editPlay.startedAt,
+        repeats:Math.max(1,Math.min(5,Math.round(+editPlay.repeats||f.repeat||2)))},ts,B.span,B.speedPx);
+      offset=st.phase==="playing"?st.offset:0;
+    }else if(editStatic){
+      offset=0;
+    }else{
+      const base=(state.overlay&&state.overlay.tickerStart)?state.overlay.tickerStart:Date.now();
+      const elapsed=(now!=null?(now-base):1500);
+      offset=((elapsed/1000*B.speedPx)%B.span+B.span)%B.span;
+    }
   }
   const prelay=(!layerCtx&&cv&&cv.id==="cvScroll"&&!sceneId)?previewLayoutFor("scroll"):null;
   if(prelay)previewTransform(x,prelay);
@@ -320,12 +517,12 @@ function drawScrollScene(cv,now,opts){
   x.fillStyle="rgba(255,255,255,.22)";x.fillRect(labW-4,y,4,bandH);
   x.fillStyle="#ffffff";x.textAlign="center";x.textBaseline="middle";
   x.fillText(label,labW/2,y+bandH/2+2);
-  if(staticShot||!(sceneId&&seq&&seq.phase==="lead")){
+  if(staticShot||editStatic||!(sceneId&&seq&&seq.phase==="lead")){
     x.save();x.beginPath();x.rect(labW,y,W-labW,bandH);x.clip();
     try{x.letterSpacing=B.spacing+"px";}catch(e){}
     x.font=`${st.italic?"italic ":""}${B.weight} ${B.size}px ${FF}`;x.textAlign="left";x.textBaseline="middle";
     let tx;
-    if(staticShot)tx=labW+28;                 // 정지 미리보기: 문구 첫머리가 라벨 오른쪽에서 시작
+    if(staticShot||editStatic)tx=labW+28;                 // 정지 미리보기: 문구 첫머리가 라벨 오른쪽에서 시작
     else if(f.dir==="right")tx=labW-B.tw+offset;
     else tx=W-offset;
     paintStyledText(x,B.text,tx,y+bandH/2+2,st,{size:B.size,fill:f.color||"#ffffff",single});
@@ -339,6 +536,14 @@ function drawScrollScene(cv,now,opts){
     const hw=x.measureText(hint).width+36;
     x.fillStyle="rgba(7,16,28,.82)";rr(x,W-hw-24,y-bandH+12,hw,38,8);x.fill();
     x.fillStyle="#9fe3ff";x.textAlign="left";x.textBaseline="middle";x.fillText(hint,W-hw-6,y+12);x.restore();
+  }
+  /* v1.8.5: 편집 정지 미리보기 안내 배지 (↔ 스크롤 탭 캔버스에만) */
+  if(editStatic&&opts&&opts.preview&&!layerCtx){
+    x.save();x.font=`800 26px ${fontFamily("Pretendard")}`;
+    const hint="편집 중 · 정지 미리보기 — [확인]을 누르면 재생";
+    const hw=x.measureText(hint).width+36;
+    x.fillStyle="rgba(7,16,28,.86)";rr(x,W-hw-24,18,hw,40,8);x.fill();
+    x.fillStyle="#9fe3ff";x.textAlign="left";x.textBaseline="middle";x.fillText(hint,W-hw-6,39);x.restore();
   }
   x.textAlign="left";x.textBaseline="alphabetic";
   if(prelay)previewTransformEnd(x,prelay);

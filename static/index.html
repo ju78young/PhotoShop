@@ -2459,25 +2459,57 @@ body[data-monitor="small"] #logoLayout{--playlistw:330px;--bcast-bottomh:280px}
 #page-logo .logo-set-panel .ts-sub2{margin:0;font-size:10.5px!important;color:#8fd0ff!important;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 #page-logo .logo-set-panel .set-sub-hint{font-size:9px;font-weight:800;color:#ffd166}
 #page-logo .logo-set-panel input[type=text]{flex:1 1 auto;min-width:0;height:25px;font-size:11px}
-/* v1.8.2: 📜 스크롤 송출 — ↔ 스크롤 탭에서 만든 스크롤 장면을 선택만 해서 로고송출에 합성 (한 줄 칩 + 스크롤 ON/OFF) */
+/* v1.8.2: 📜 스크롤 송출 — ↔ 스크롤 탭에서 만든 스크롤 장면을 선택만 해서 로고송출에 합성 */
+/* v1.8.5: 작은 칩 대신 [📋 스크롤 목록 보고 선택] 버튼 → 내용 미리보기 목록(모달)에서 고르고 ▶ 스크롤 ON */
 #page-logo #logoScrollPanel{flex:0 0 auto;margin:2px 0 2px;padding:4px 6px;border:1px solid #34506e;border-radius:8px;background:#0f1a28;display:flex;flex-direction:column;gap:3px}
 #page-logo #logoScrollPanel .ts-sub2{margin:0;font-size:11.5px!important;line-height:1.25;color:#8fd0ff!important;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
-#logoScrollStatus{flex:1 1 auto;min-width:0;font-size:10.5px!important;font-weight:800;color:#ffd166;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#logoScrollRow{display:flex;align-items:center;gap:5px}
-#logoScrollList{flex:1 1 auto;min-width:0;display:flex;flex-wrap:nowrap;gap:3px;overflow-x:auto;overflow-y:hidden;padding-bottom:1px}
-#logoScrollList::-webkit-scrollbar{height:4px}
-#logoScrollList::-webkit-scrollbar-thumb{background:#3a4c63;border-radius:2px}
-#logoScrollList .ls-row{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;max-width:140px;font:inherit;font-size:11.5px;font-weight:800;padding:2px 8px;border-radius:999px;border:1px solid #3a4c63;background:#141e2b;color:#dfe8f3;cursor:pointer;white-space:nowrap}
-#logoScrollList .ls-row:hover{background:#1b2a3d}
-#logoScrollList .ls-row.on-sel{border-color:#3ec6ff;background:#17324a;box-shadow:0 0 0 1px #3ec6ff}
-#logoScrollList .ls-num{flex:0 0 auto;font-size:9px;color:#8b99ab}
-#logoScrollList .ls-text{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
-#logoScrollList .ls-rep{flex:0 0 auto;font-size:9px;font-weight:900;border-radius:4px;padding:0 3px;background:#24374d;color:#9fd2ff}
-#logoScrollList .ls-empty{font-size:10.5px;line-height:1.35;color:#8b99ab;margin:0;white-space:nowrap}
-#btnLogoScrollOn{flex:0 0 auto;font:inherit;font-size:12.5px;font-weight:900;min-height:28px;padding:1px 10px;border-radius:6px;border:1px solid #3f6fb8;background:#2a4880;color:#fff;cursor:pointer;white-space:nowrap}
+#logoScrollStatus{flex:0 0 auto;font-size:10.5px!important;font-weight:900;color:#ffd166;white-space:nowrap}
+#logoScrollRow{display:flex;align-items:stretch;gap:5px}
+#btnLogoScrollPick{flex:1 1 auto;min-width:0;font:inherit;font-size:11.5px;font-weight:900;min-height:27px;padding:1px 7px;border-radius:6px;border:1px solid #3ec6ff;background:#17324a;color:#e8f6ff;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#btnLogoScrollPick:hover{background:#1f4363}
+#btnLogoScrollPick:disabled{opacity:.45;cursor:default}
+.lsp-summary{display:flex;align-items:center;gap:6px;min-width:0;font-size:10.5px;line-height:1.3;color:#cfe2fa;white-space:nowrap;overflow:hidden}
+#logoScrollSelInfo{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#btnLogoScrollOn{flex:0 0 auto;font:inherit;font-size:12px;font-weight:900;min-height:27px;padding:1px 9px;border-radius:6px;border:1px solid #3f6fb8;background:#2a4880;color:#fff;cursor:pointer;white-space:nowrap}
 #btnLogoScrollOn:hover{background:#33599a}
-#btnLogoScrollOn.onair{border-color:#ff8b84;background:#b3140c;color:#fff;box-shadow:0 0 12px rgba(255,59,48,.45)}
+#btnLogoScrollOn.onair,#lspScrollOn.onair{border-color:#ff8b84;background:#b3140c;color:#fff;box-shadow:0 0 12px rgba(255,59,48,.45)}
 #btnLogoScrollOn:disabled{opacity:.45;cursor:default}
+/* v1.8.5: 스크롤 목록 선택 모달 — 제목 · 본문 여러 줄 미리보기 · 라벨·속도·글자·반복 */
+.lsp-card{max-width:min(900px,95vw)}
+.lsp-list{display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;padding:2px 2px 4px;margin-top:8px}
+.lsp-list .ls-row{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:100%;text-align:left;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #3a4c63;background:#141e2b;color:#dfe8f3;cursor:pointer}
+.lsp-list .ls-row:hover{background:#1b2a3d}
+.lsp-list .ls-row.on-sel{border-color:#3ec6ff;background:#17324a;box-shadow:0 0 0 1px #3ec6ff}
+.lsp-list .ls-head{display:flex;align-items:center;gap:8px}
+.lsp-list .ls-num{flex:0 0 auto;font-size:11px;font-weight:900;color:#8b99ab;min-width:22px}
+.lsp-list .ls-text{flex:1 1 auto;min-width:0;font-size:15px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lsp-list .ls-rep{flex:0 0 auto;font-size:11px;font-weight:900;border-radius:5px;padding:1px 6px;background:#24374d;color:#9fd2ff}
+.lsp-list .ls-body{font-size:13px;line-height:1.45;color:#cfe0f2;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.lsp-list .ls-meta{font-size:11.5px;color:#8fb3d6;font-weight:700}
+.lsp-list .ls-empty{font-size:13px;line-height:1.5;color:#8b99ab;margin:4px 0}
+.lsp-actions{align-items:center}
+.lsp-sel{margin-right:auto;font-size:12px;font-weight:800;color:#9fd2ff;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* v1.8.5: ↔ 스크롤 탭 — 편집 중 정지 미리보기 / [＋ 새 스크롤 추가] / [✔ 확인] */
+#scrollEditor>*{flex:0 0 auto}
+.scroll-edit-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.scroll-edit-state{margin-left:auto;font-size:10.5px;font-weight:900;padding:2px 8px;border-radius:999px;border:1px solid #3a4c63;background:#141e2b;color:#9fe3ff;white-space:nowrap}
+.scroll-edit-state[data-state="playing"]{border-color:#ffb340;background:#3a2c10;color:#ffe0a3}
+#page-scroll .scroll-new-btn{width:100%;margin:4px 0 4px;min-height:40px;font-size:15px!important;font-weight:900;background:linear-gradient(180deg,#2b8a3e,#1e6b2e)!important;border-color:#3fb950!important;color:#fff!important}
+#page-scroll .scroll-new-btn:hover{filter:brightness(1.1)}
+.scroll-edit-target{font-size:11.5px;font-weight:800;color:#cfe2fa;background:#141e2b;border:1px solid #2f4258;border-radius:7px;padding:4px 8px;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scroll-edit-target[data-mode="edit"]{border-color:#3ec6ff;color:#9fe3ff}
+#page-scroll .scroll-confirm-btn{width:100%;margin:8px 0 4px;min-height:46px;font-size:16px!important;font-weight:900;background:linear-gradient(180deg,#3e8ef7,#2769c9)!important;border-color:#63a8ff!important;color:#fff!important}
+#page-scroll .scroll-confirm-btn.playing{background:linear-gradient(180deg,#ffcf5c,#f59e0b)!important;border-color:#ffb340!important;color:#1b1300!important}
+/* v1.8.5: 예능자막 탭 안쪽 서브탭 — 🎉 예능자막 편집 / ✂ 누끼 · 변환 */
+.fun-subtabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;padding:0 2px}
+.fun-subtab{font:inherit;font-size:13.5px;font-weight:900;min-height:32px;padding:3px 14px;border-radius:8px;border:1px solid #3a4c63;background:#141e2b;color:#cfe0f2;cursor:pointer;white-space:nowrap}
+.fun-subtab:hover{background:#1b2a3d}
+.fun-subtab.on{border-color:#ffb340;background:linear-gradient(180deg,#ffcf5c,#f59e0b);color:#1b1300;box-shadow:0 2px 0 #8a5a12}
+.fun-subhint{font-size:11.5px;color:#93a6bd;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto}
+#page-fun.page.on{display:flex;flex-direction:column;min-height:0}
+#page-fun.page.on>#funLayout{flex:1 1 auto;min-height:0;height:auto}
+#page-cut.page.on{display:flex;flex-direction:column;min-height:0}
+#page-cut.page.on>.layout{flex:1 1 auto;min-height:0;height:auto}
 #page-logo .logo-pair-row{display:flex;flex-wrap:wrap;gap:3px}
 #page-logo .logo-pair-row .pair-btn{font:inherit;font-size:11px;font-weight:900;min-height:26px;padding:2px 9px;border-radius:6px;border:1px solid #ffb340;background:#3a2c10;color:#ffe0a3;cursor:pointer}
 #page-logo .logo-pair-row .pair-btn:hover{background:#4d3a14}
@@ -2673,7 +2705,6 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
 <nav id="tabs">
   <button data-page="broadcast" class="on">📡 방송송출</button>
   <button data-page="logo">🏷️ 로고송출</button>
-  <button data-page="cut">✂ 누끼 · 변환</button>
   <button data-page="news">📰 뉴스자막</button>
   <button data-page="fun">🎉 예능자막</button>
   <button data-page="scroll">↔ 스크롤</button>
@@ -2682,8 +2713,13 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
 </nav>
 <main>
 
-<!-- ============ 누끼 · 변환 ============ -->
+<!-- ============ ✂ 누끼 · 변환 (v1.8.5: 예능자막 탭 안쪽 서브탭으로 이동 — 상단 탭에서 빠짐) ============ -->
 <section class="page" id="page-cut">
+ <div class="fun-subtabs" role="tablist" aria-label="예능자막 안쪽 화면">
+   <button type="button" class="fun-subtab" data-funsub="edit" title="예능 자막을 만들고 고치는 편집 화면으로 돌아갑니다">🎉 예능자막 편집</button>
+   <button type="button" class="fun-subtab on" data-funsub="cut" title="사진 누끼·변환 화면">✂ 누끼 · 변환</button>
+   <span class="fun-subhint">사진의 배경을 지우고 [🎉 예능자막으로 보내기]를 누르면 예능자막 작업창에 바로 들어갑니다.</span>
+ </div>
  <div class="layout">
   <div class="panel">
     <h3>1. 사진 열기</h3>
@@ -2990,6 +3026,12 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
 
 <!-- ============ 예능자막 (v1.6.4: 좌 목록 · 가운데 작업창 · 우 템플릿/요소 추가 · 아래 세부 설정) ============ -->
 <section class="page" id="page-fun">
+ <!-- v1.8.5: 예능자막 안쪽 서브탭 — 🎉 예능자막 편집 / ✂ 누끼 · 변환 -->
+ <div class="fun-subtabs" role="tablist" aria-label="예능자막 안쪽 화면">
+   <button type="button" class="fun-subtab on" data-funsub="edit" title="예능 자막을 만들고 고치는 편집 화면">🎉 예능자막 편집</button>
+   <button type="button" class="fun-subtab" data-funsub="cut" title="사진 누끼·변환 — 배경을 지워 예능자막으로 바로 보냅니다">✂ 누끼 · 변환</button>
+   <span class="fun-subhint" id="funSubHint">예능자막 안쪽 화면입니다 — ✂ 누끼 · 변환을 누르면 사진 배경을 지우고 예능자막으로 바로 보낼 수 있습니다.</span>
+ </div>
  <div class="layout prod3 prod-detail3" id="funLayout">
   <aside class="panel plist-panel" id="funListPanel" data-kind="fun" title="예능 제작 목록 — 누르면 이 편집기로 불러옵니다 · 끌어 순서 변경 · 오른쪽 버튼 = 메뉴">
     <div class="pl-head"><h3>🎉 예능 제작 목록 <span class="val" id="funListCount">0장</span></h3></div>
@@ -3191,14 +3233,21 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
     <canvas class="view" id="cvScroll" width="1920" height="1080"></canvas>
   </div>
   <div class="panel edit-panel top-right-panel" id="scrollEditor">
-    <h3>스크롤 띠자막 템플릿 <span style="font-size:11px;color:var(--muted);font-weight:700">하단 띠자막 · 클릭해서 편집</span></h3>
+    <div class="scroll-edit-head">
+      <h3>스크롤 띠자막 템플릿 <span style="font-size:11px;color:var(--muted);font-weight:700">하단 띠자막 · 편집 중엔 정지 미리보기</span></h3>
+      <span class="scroll-edit-state" id="scrollEditState" data-state="paused">편집 중 · 정지 미리보기</span>
+    </div>
+    <button type="button" class="act big scroll-new-btn" id="btnScrollNew" title="새 스크롤을 처음부터 작성합니다 — 라벨·문구를 입력하고 [✔ 확인]을 누르면 목록에 저장되고 미리보기가 재생됩니다">＋ 새 스크롤 추가</button>
+    <div class="scroll-edit-target" id="scrollEditTarget" data-mode="new">새 스크롤 작성 중 — 라벨·문구를 입력하고 [✔ 확인]</div>
+    <div class="ts-sub2">스크롤 스타일 템플릿 <span>누르면 색·속도·크기 스타일 적용 · 입력한 문구는 유지</span></div>
     <div class="presets two" id="newsScrollTpl"></div>
-    <label>라벨 (예: 속보, 뉴스)</label><input type="text" id="nsLabel" value="UBC">
-    <label>스크롤 문구</label><textarea id="nsText">UBC 울산방송입니다. 시청해 주셔서 감사합니다.</textarea>
-    <label>재생 반복 횟수 (TAKE → 앞 로고/배경 대기 → [▶ 스크롤 재생] → 자동 아웃)</label>
+    <label>라벨 (제목 · 예: 속보, 뉴스)</label><input type="text" id="nsLabel" value="UBC">
+    <label>스크롤 문구 (여러 줄 가능)</label><textarea id="nsText">UBC 울산방송입니다. 시청해 주셔서 감사합니다.</textarea>
+    <label>재생 반복 횟수 (확인 → 미리보기 N회 재생 · 실제 송출은 TAKE → 대기 → 재생 → 자동 아웃)</label>
     <select id="scRepeat" title="스크롤 문구가 화면을 지나가는 횟수"><option value="1">1회</option><option value="2" selected>2회 (기본)</option><option value="3">3회</option><option value="4">4회</option><option value="5">5회</option></select>
-    <p class="hint" style="display:block">문구·스타일·속도·방향·글자 크기·색상을 고치면 미리보기에서 바로 흘러갑니다. 고친 뒤 [수정 저장] 또는 [새 페이지로 목록 추가]를 누르세요.</p>
-    <button class="act ghost big" id="btnNewsScrollScene" style="margin-top:8px">↔ 새 페이지로 목록 추가 (방송송출 목록에 추가)</button>
+    <button type="button" class="act big scroll-confirm-btn" id="btnScrollConfirm" data-mode="new" title="지금 내용을 저장(새 스크롤이면 목록에 추가)하고 미리보기를 재생합니다 — 라벨 칸에서 Enter">✔ 확인 · 새 스크롤 저장하고 미리보기 재생</button>
+    <p class="hint" style="display:block">편집하는 동안에는 미리보기가 멈춰 있어 글을 읽기 편합니다. [✔ 확인]을 누르면 저장하고 반복 횟수만큼 재생합니다. 실제 방송 송출은 📡 방송송출·🏷️ 로고송출 탭에서 합니다.</p>
+    <button class="act ghost big" id="btnNewsScrollScene" style="margin-top:6px" title="지금 내용을 방송송출 목록에 추가합니다 — 새 페이지로 목록에 넣습니다 (수정 중이던 내용은 먼저 그 항목에 저장)">＋ 새 페이지로 목록 추가</button>
     <input type="checkbox" id="scBold" hidden><input type="checkbox" id="scItalic" hidden><input type="checkbox" id="scShadow" hidden>
   </div>
   <div class="bottombar prod-detail" id="bottomScroll"><h3>기본 설정 — 글꼴 · 스타일 · 속도 · 색상</h3>
@@ -3274,12 +3323,13 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
       <div class="plist-status" id="logoPlayStatus">PGM 없음 · 목록에서 슬롯 선택</div>
     </div>
     <!-- v1.8.2: 📜 스크롤 송출 — ↔ 스크롤 탭에서 만든 스크롤 장면을 선택만 해서 로고 출력·PGM 미리보기에 합성 (기본 2회 후 자동 OFF) -->
+    <!-- v1.8.5: 작은 칩 대신 [📋 스크롤 목록 보고 선택] → 제목·본문 미리보기 목록에서 고르고 ▶ 스크롤 ON -->
     <div class="logo-set-panel" id="logoScrollPanel">
-      <div class="ts-sub2">📜 스크롤 송출 <span id="logoScrollStatus">선택한 스크롤 없음</span></div>
       <div id="logoScrollRow">
-        <div id="logoScrollList"></div>
+        <button type="button" id="btnLogoScrollPick" title="스크롤 목록을 열어 제목·본문 내용·속도를 확인하고 골라서 내보냅니다">📜 스크롤 목록 보고 선택 (0개) ▾</button>
         <button type="button" id="btnLogoScrollOn" title="선택한 스크롤을 로고송출(PGM 미리보기·로고 출력)에 합성해 재생합니다 — 정해진 횟수(기본 2회) 후 자동으로 빠집니다">▶ 스크롤 ON</button>
       </div>
+      <div class="lsp-summary"><span id="logoScrollStatus">선택한 스크롤 없음</span><span id="logoScrollSelInfo">선택한 스크롤 없음 — [스크롤 목록 보고 선택]으로 고르세요</span></div>
     </div>
     <!-- v1.6.15: 📁 로고 세트 — 목록 아래 컴팩트 영역(저장된 세트 버튼을 누르면 바로 LOGO 송출 ON) -->
     <div class="logo-set-panel" id="logoPlaySection">
@@ -4174,6 +4224,19 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
     <div class="cutlib-grid" id="cutLibGrid"></div>
     <div class="app-modal-actions">
       <button type="button" id="cutLibClose" class="primary">닫기</button>
+    </div>
+  </div>
+</div>
+<!-- v1.8.5: 📜 로고송출 스크롤 목록 — 제목+본문 미리보기+속도·반복을 한눈에 보고 골라서 내보낸다 -->
+<div id="logoScrollPicker" class="app-modal" hidden>
+  <div class="app-modal-card wide lsp-card" role="dialog" aria-modal="true" aria-labelledby="lspTitle">
+    <h3 id="lspTitle">📜 스크롤 송출 목록 <span class="ai-sub" id="lspCount">0개</span></h3>
+    <p class="hint">↔ 스크롤 탭에서 만든 스크롤입니다. 내용을 확인하고 <b>클릭해 선택</b>한 뒤 [▶ 스크롤 ON]으로 내보냅니다 — 정해진 횟수(기본 2회)를 흘르고 자동으로 빠집니다. 두 번 누르면 바로 ON.</p>
+    <div class="lsp-list" id="logoScrollList"></div>
+    <div class="app-modal-actions lsp-actions">
+      <span class="lsp-sel" id="lspSelInfo">선택한 스크롤 없음</span>
+      <button type="button" id="lspClose" class="ghost">닫기</button>
+      <button type="button" id="lspScrollOn" class="primary">▶ 스크롤 ON</button>
     </div>
   </div>
 </div>

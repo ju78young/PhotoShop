@@ -7552,8 +7552,10 @@ class TestV1611LogoBroadcast(unittest.TestCase):
         self.assertIn('id="settingsVersion">현재 v1.8.4', html)
         self.assertEqual(js.count('version:"1.8.4"'), 2)
         # 1) 탭 이름·위치: 🏷️ 로고송출 은 📡 방송송출 바로 오른쪽(2번째)
+        # v1.8.5: ✂ 누끼·변환은 🎉 예능자막 탭 안쪽 서브탭으로 옮겼다 — 상단 탭에서 빠짐
         tabs = re.findall(r'<button data-page="(\w+)"', html)
-        self.assertEqual(tabs[:3], ["broadcast", "logo", "cut"])
+        self.assertEqual(tabs[:3], ["broadcast", "logo", "news"])
+        self.assertNotIn("cut", tabs)
         self.assertIn('<button data-page="logo">🏷️ 로고송출</button>', html)
         self.assertNotIn('>🏷 로고</button>', html)
         # 2) 방송송출 탭에서 로고 리모컨 외의 로고 표시·합성·F9 제어는 완전히 제거
@@ -11936,8 +11938,9 @@ class TestV1621ScrollPreviewRepaint(unittest.TestCase):
                     "const pgmAnim=animated(pgmScene());",
                     "if(anyAnimated||animated(pv)||scrollSeqActive||pgmAnim)drawCgPvw(true);",
                     "const staticShot=!!(sceneId&&now==null);",
-                    "if(staticShot||!(sceneId&&seq&&seq.phase===\"lead\")){",
-                    "if(staticShot)tx=labW+28;"]:
+                    # v1.8.5: ↔ 스크롤 탭 편집 정지 미리보기(editStatic) 분기가 같은 줄에 추가됨 — 대기(lead) 숨김·정지 문구 표시 동작은 그대로
+                    "if(staticShot||editStatic||!(sceneId&&seq&&seq.phase===\"lead\")){",
+                    "if(staticShot||editStatic)tx=labW+28;"]:
             self.assertIn(tok, js, tok)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         sec = readme[readme.index("### v1.6.21"):readme.index("### v1.6.20")]
