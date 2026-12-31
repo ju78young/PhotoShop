@@ -612,5 +612,50 @@ class TestP1ScenePersistBackup(unittest.TestCase):
                 srv.shutdown()
 
 
+class TestP1SaveFileExclusive(unittest.TestCase):
+    """항목 5 — save_file_to_dir 배타 생성("xb")으로 덮어쓰기·동시 저장 충돌 방지."""
+
+    def test_does_not_overwrite_when_999_suffixes_exhausted(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td) / "뉴스.png"
+            base.write_bytes(b"original")
+            for i in range(1, 1000):
+                (Path(td) / ("뉴스 (%d).png" % i)).write_bytes(b"old")
+            ok, msg, path = server.save_file_to_dir(b"new-data", "뉴스.png", td)
+            self.assertTrue(ok, msg)
+            self.assertEqual(base.read_bytes(), b"original", "원본 파일을 덮어썼다")
+            self.assertEqual(Path(path).read_bytes(), b"new-data")
+            self.assertNotEqual(Path(path), base)
+            self.assertEqual(Path(path).name, "뉴스 (1000).png")
+
+    def test_concurrent_saves_same_name_get_distinct_files(self):
+        with tempfile.TemporaryDirectory() as td:
+            n = 10
+            barrier = threading.Barrier(n)
+            results = [None] * n
+
+            def worker(i):
+                try:
+                    barrier.wait(5)
+                    results[i] = server.save_file_to_dir(("data-%d" % i).encode(), "같은이름.png", td)
+                except Exception as exc:  # pragma: no cover
+                    results[i] = (False, str(exc), "")
+
+            ths = [threading.Thread(target=worker, args=(i,)) for i in range(n)]
+            for t in ths:
+                t.start()
+            for t in ths:
+                t.join(15)
+            paths = []
+            for i, (ok, msg, path) in enumerate(results):
+                self.assertTrue(ok, msg)
+                paths.append(path)
+                self.assertEqual(Path(path).read_bytes(), ("data-%d" % i).encode())
+            self.assertEqual(len(set(paths)), n, "동시 저장이 같은 파일 이름을 골랐다: %r" % paths)
+            files = sorted(x.name for x in Path(td).iterdir())
+            self.assertEqual(len(files), n, files)
+            self.assertIn("같은이름.png", files)
+
+
 if __name__ == "__main__":
     unittest.main()

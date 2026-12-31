@@ -3052,18 +3052,26 @@ def save_file_to_dir(data: bytes, name: str, directory: str = ""):
     except OSError as exc:
         return False, f"저장 폴더를 만들지 못했습니다: {folder} ({exc})", ""
     target = folder / safe_save_name(name)
-    # 같은 이름이 있으면 덮어쓰지 않고 (1), (2)를 붙인다
-    if target.exists():
-        stem, suffix = target.stem, target.suffix
-        for i in range(1, 1000):
-            cand = folder / f"{stem} ({i}){suffix}"
-            if not cand.exists():
+    # v1.8.6: 같은 이름이 있으면 덮어쓰지 않고 (1), (2)… 를 붙인다.
+    # exists() 확인 뒤 write_bytes 사이에 다른 저장이 끼어드는 경합과 (999) 이후 원본 덮어쓰기를 막기 위해
+    # 배타 생성("xb")으로 빈 이름을 잡는다 — 이미 있으면 FileExistsError 를 받아 다음 번호로 넘어간다.
+    stem, suffix = target.stem, target.suffix
+    cand = target
+    i = 1
+    try:
+        while True:
+            try:
+                with open(cand, "xb") as fh:
+                    fh.write(data)
                 target = cand
                 break
-    try:
-        target.write_bytes(data)
+            except FileExistsError:
+                if i > 100000:
+                    return False, f"저장하지 못했습니다: 같은 이름의 파일이 너무 많습니다 ({target})", ""
+                cand = folder / f"{stem} ({i}){suffix}"
+                i += 1
     except OSError as exc:
-        return False, f"저장하지 못했습니다: {target} ({exc})", ""
+        return False, f"저장하지 못했습니다: {cand} ({exc})", ""
     return True, f"저장했습니다: {target}", str(target)
 
 
