@@ -1333,6 +1333,7 @@ document.addEventListener("keydown",e=>{
   if(!$("page-broadcast").classList.contains("on"))return;
   if(e.isComposing||e.defaultPrevented)return;
   if(isTextEntryTarget(e.target))return;   // 입력칸 포커스 중에는 아무것도 가로채지 않음
+  if(typeof isModalDialogOpen==="function"&&isModalDialogOpen())return;   // v1.8.6: 대화상자가 열려 있으면 송출 키를 대화상자가 처리
   if(e.key==="ArrowDown"||e.key==="ArrowUp"||e.key==="PageDown"||e.key==="PageUp"
      ||e.key==="Home"||e.key==="End"){
     if(!state.scenes.length)return;
@@ -1514,6 +1515,7 @@ document.addEventListener("keydown",e=>{
   if(!pg||!pg.classList.contains("on"))return;
   if(e.isComposing||e.defaultPrevented)return;
   if(isTextEntryTarget(e.target))return;   /* input·textarea·select·contentEditable 포커스 중에는 가로채지 않는다 */
+  if(typeof isModalDialogOpen==="function"&&isModalDialogOpen())return;   /* v1.8.6: 대화상자가 열려 있으면 송출 키를 대화상자가 처리 */
   /* v1.6.20: 버튼에 포커스가 있어도 Space/Enter 단축키가 우선 — preventDefault+stopPropagation 으로 버튼 클릭이 겹쳐 실행되지 않게 한다 */
   if(e.key==="ArrowDown"||e.key==="ArrowUp"||e.key==="PageDown"||e.key==="PageUp"||e.key==="Home"||e.key==="End"){
     if(!(state.logoItems||[]).length)return;

@@ -692,6 +692,23 @@ function normalizeKey(e){
 }
 function shortcutDisplay(action){const k=SHORTCUTS[action]||SHORTCUT_DEFAULTS[action]||"";return k==="Escape"?"Esc":k;}
 function matchShortcut(e,action){const a=SHORTCUTS[action];if(!a)return false;return normalizeKey(e)===a;}
+/* v1.8.6: 열려 있는 대화상자(모달)가 있으면 송출 단축키·방향키를 가로채지 않는다.
+   #appModal · #cutLibraryModal · #logoScrollPicker · #aiCgModal · #aiPreflightModal · 목록 확인창(listLoadModal)
+   · 창 잠금(#windowLock.show) 등 .app-modal / role=dialog / role=alertdialog 가 실제로 보이는지 확인한다. */
+function isModalDialogOpen(){
+  try{
+    const list=document.querySelectorAll(".app-modal,[role='dialog'],[role='alertdialog']");
+    for(const el of list){
+      if(!el||el.hidden)continue;
+      if(el.closest&&el.closest("[hidden]"))continue;
+      const cs=(typeof getComputedStyle==="function")?getComputedStyle(el):null;
+      if(cs&&(cs.display==="none"||cs.visibility==="hidden"))continue;
+      if(el.getClientRects&&el.getClientRects().length===0)continue;
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
 function saveShortcuts(){try{localStorage.setItem("photoshop-shortcuts",JSON.stringify(SHORTCUTS));}catch(e){}}
 function updateShortcutLabels(){
   const set=(id,t)=>{const el=$(id);if(el)el.textContent=t;};
