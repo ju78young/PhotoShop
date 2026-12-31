@@ -28,6 +28,7 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import base64
@@ -2712,36 +2713,80 @@ def shortcut_needs_create(desktop=None, executable=None, frozen=None):
 
 
 # ---------- v1.6.8: 앱 설정 파일 (바로가기 최초 생성 기록 · 자동 유지 토글 · 내보내기 폴더) ----------
+# v1.8.6: 읽기·쓰기를 한 잠금으로 직렬화하고, 임시 파일에 쓴 뒤 os.replace 로 원자적으로 바꾼다.
+# 쓰기 실패는 호출자에게 전파하고, 깨진 설정 파일은 settings.json.bak 으로 보존한다.
 APP_SETTINGS_FILE = "settings.json"
+_APP_SETTINGS_LOCK = threading.RLock()
 
 
 def app_settings_path() -> Path:
     return data_root_dir() / APP_SETTINGS_FILE
 
 
-def load_app_settings() -> dict:
-    p = app_settings_path()
+def _preserve_broken_settings_file(p: Path, raw_text: str):
+    """깨진 settings.json 을 settings.json.bak 으로 옮겨 원본 내용을 보존한다(실패해도 조용히 넘어감)."""
+    bak = p.with_name(p.name + ".bak")
     try:
-        if p.exists():
-            raw = json.loads(p.read_text(encoding="utf-8"))
-            if isinstance(raw, dict):
-                return raw
-    except Exception:
+        os.replace(str(p), str(bak))
+        return bak
+    except OSError:
         pass
-    return {}
+    try:
+        bak.write_text(raw_text, encoding="utf-8")
+        try:
+            p.unlink()
+        except OSError:
+            pass
+        return bak
+    except OSError:
+        return None
+
+
+def load_app_settings() -> dict:
+    with _APP_SETTINGS_LOCK:
+        p = app_settings_path()
+        try:
+            if p.exists():
+                raw_text = p.read_text(encoding="utf-8")
+                try:
+                    raw = json.loads(raw_text)
+                except Exception:
+                    _preserve_broken_settings_file(p, raw_text)
+                    return {}
+                if isinstance(raw, dict):
+                    return raw
+                # JSON 이지만 설정 형식(dict)이 아니면 깨진 파일로 보존한다
+                _preserve_broken_settings_file(p, raw_text)
+        except OSError:
+            pass
+        return {}
 
 
 def save_app_settings(patch: dict) -> dict:
-    cur = load_app_settings()
-    if isinstance(patch, dict):
-        cur.update(patch)
-    try:
+    with _APP_SETTINGS_LOCK:
+        cur = load_app_settings()
+        if isinstance(patch, dict):
+            cur.update(patch)
         p = app_settings_path()
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
-    except OSError:
-        pass
-    return cur
+        text = json.dumps(cur, ensure_ascii=False, indent=2)
+        fd, tmp_name = tempfile.mkstemp(prefix=p.name + ".", suffix=".tmp", dir=str(p.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(text)
+                fh.flush()
+                try:
+                    os.fsync(fh.fileno())
+                except OSError:
+                    pass
+            os.replace(tmp_name, str(p))
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+        return cur
 
 
 def ensure_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=None,
@@ -3568,7 +3613,12 @@ class Handler(SimpleHTTPRequestHandler):
             if not d:
                 self._send_json({"ok": False, "message": "폴더 경로를 입력하세요"}, status=400)
                 return
-            if not register_export_dir(d):
+            try:
+                allowed_ok = register_export_dir(d)
+            except Exception as exc:
+                self._send_json({"ok": False, "message": "설정을 저장하지 못했습니다: %s" % exc}, status=500)
+                return
+            if not allowed_ok:
                 self._send_json({"ok": False, "message": "허용할 수 없는 폴더입니다 (시스템 폴더는 내보내기 폴더로 지정할 수 없습니다)"}, status=400)
                 return
             self._send_json({"ok": True, "dir": str(Path(d).expanduser().resolve()),
@@ -3585,7 +3635,11 @@ class Handler(SimpleHTTPRequestHandler):
             if "auto_shortcut_keep" in data:
                 patch["auto_shortcut_keep"] = bool(data.get("auto_shortcut_keep"))
             if patch:
-                save_app_settings(patch)
+                try:
+                    save_app_settings(patch)
+                except Exception as exc:
+                    self._send_json({"ok": False, "message": "설정을 저장하지 못했습니다: %s" % exc}, status=500)
+                    return
             cfg = load_app_settings()
             self._send_json({"ok": True,
                              "shortcut_initialized": bool(cfg.get("shortcut_initialized")),

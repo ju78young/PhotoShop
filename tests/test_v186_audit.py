@@ -7,6 +7,7 @@ P0 — 방송 사고
   2. 조합키(Ctrl/Alt/Meta)와 함께 누른 키는 송출·시계·날씨·사용자 지정 단축키로 동작하지 않는다.
 """
 import contextlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -341,6 +342,165 @@ class TestP0ModifierKeysIgnored(unittest.TestCase):
             self.assertEqual(r["sel"], sel_before)
             self.assertIsNone(r["pgmId"])
             self.assertEqual(errs, [])
+
+
+def auth_headers(extra=None):
+    h = {"X-LiveCG-Token": server.SESSION_TOKEN}
+    if extra:
+        h.update(extra)
+    return h
+
+
+def post_json(port, path, data):
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}",
+        data=json.dumps(data).encode("utf-8"),
+        headers=auth_headers({"Content-Type": "application/json"}),
+        method="POST",
+    )
+    with urllib.request.urlopen(req) as r:
+        return json.loads(r.read())
+
+
+@contextlib.contextmanager
+def _data_dir():
+    old = os.environ.get("PHOTOSHOP_DATA")
+    td = tempfile.mkdtemp(prefix="ps186_data_")
+    os.environ["PHOTOSHOP_DATA"] = td
+    try:
+        yield Path(td) / "PhotoShop"
+    finally:
+        if old is None:
+            os.environ.pop("PHOTOSHOP_DATA", None)
+        else:
+            os.environ["PHOTOSHOP_DATA"] = old
+        shutil.rmtree(td, ignore_errors=True)
+
+
+class TestP1AppSettingsAtomicSave(unittest.TestCase):
+    """항목 3 — 설정 파일 원자적 저장 · 실패 전파 · 깨진 파일 .bak 보존."""
+
+    def test_save_is_atomic_and_leaves_no_temp_files(self):
+        import server as sv
+        with _data_dir():
+            sv.save_app_settings({"auto_shortcut_keep": True, "export_dirs": ["/tmp/a"]})
+            p = sv.app_settings_path()
+            self.assertTrue(p.exists())
+            self.assertEqual(sv.load_app_settings().get("export_dirs"), ["/tmp/a"])
+            leftovers = [x.name for x in p.parent.iterdir() if x.name != "settings.json"]
+            self.assertEqual(leftovers, [], "임시 파일이 남아 있다: %r" % leftovers)
+            # 두 번째 저장도 기존 값을 유지하며 원자적으로 교체
+            sv.save_app_settings({"auto_shortcut_keep": False})
+            self.assertEqual(sv.load_app_settings()["export_dirs"], ["/tmp/a"])
+            self.assertFalse(sv.load_app_settings()["auto_shortcut_keep"])
+
+    def test_write_failure_raises_and_keeps_old_file(self):
+        import server as sv
+        with _data_dir():
+            sv.save_app_settings({"export_dirs": ["/tmp/keep"], "auto_shortcut_keep": True})
+            p = sv.app_settings_path()
+            before = p.read_text(encoding="utf-8")
+            old_replace = sv.os.replace
+            calls = []
+
+            def boom(src, dst):
+                calls.append((str(src), str(dst)))
+                raise OSError("disk full (모의)")
+
+            sv.os.replace = boom
+            try:
+                with self.assertRaises(OSError):
+                    sv.save_app_settings({"export_dirs": ["/tmp/new"]})
+            finally:
+                sv.os.replace = old_replace
+            self.assertTrue(calls, "임시 파일 → os.replace 경로를 거치지 않았다")
+            self.assertEqual(p.read_text(encoding="utf-8"), before)
+            self.assertEqual(sv.load_app_settings()["export_dirs"], ["/tmp/keep"])
+            leftovers = [x.name for x in p.parent.iterdir() if x.name != "settings.json"]
+            self.assertEqual(leftovers, [], "실패한 뒤 임시 파일이 남아 있다: %r" % leftovers)
+
+    def test_broken_file_is_preserved_as_bak(self):
+        import server as sv
+        with _data_dir():
+            p = sv.app_settings_path()
+            p.parent.mkdir(parents=True, exist_ok=True)
+            broken = '{"export_dirs": ["/tmp/lost"], "auto_shortcut_keep": tru'
+            p.write_text(broken, encoding="utf-8")
+            self.assertEqual(sv.load_app_settings(), {})
+            bak = p.with_name(p.name + ".bak")
+            self.assertTrue(bak.exists(), "깨진 설정 파일이 .bak 으로 보존되지 않았다")
+            self.assertEqual(bak.read_text(encoding="utf-8"), broken)
+            # 다음 저장은 새 파일로 정상 동작한다
+            sv.save_app_settings({"auto_shortcut_keep": True})
+            self.assertTrue(p.exists())
+            self.assertTrue(sv.load_app_settings()["auto_shortcut_keep"])
+            self.assertEqual(bak.read_text(encoding="utf-8"), broken)
+
+    def test_concurrent_saves_do_not_lose_updates_or_corrupt(self):
+        import server as sv
+        with _data_dir():
+            n = 12
+            barrier = threading.Barrier(n)
+            errs = []
+
+            def worker(i):
+                try:
+                    barrier.wait(5)
+                    sv.save_app_settings({"w%d" % i: i})
+                except Exception as exc:  # pragma: no cover
+                    errs.append(exc)
+
+            ths = [threading.Thread(target=worker, args=(i,)) for i in range(n)]
+            for t in ths:
+                t.start()
+            for t in ths:
+                t.join(10)
+            self.assertEqual(errs, [])
+            data = sv.load_app_settings()
+            missing = [i for i in range(n) if data.get("w%d" % i) != i]
+            self.assertEqual(missing, [], "동시 저장에서 덮어쓰기로 잃은 항목: %r" % missing)
+
+    def test_endpoints_report_save_failure_instead_of_success(self):
+        import server as sv
+        import urllib.error
+        with _data_dir() as root:
+            srv = sv.make_server(0)
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            old_save = sv.save_app_settings
+
+            def fail_save(patch):
+                raise OSError("disk full (모의)")
+
+            try:
+                # /api/app-settings: 저장 실패 → 500 + ok:false
+                sv.save_app_settings = fail_save
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/app-settings",
+                    data=json.dumps({"auto_shortcut_keep": True}).encode("utf-8"),
+                    headers=auth_headers({"Content-Type": "application/json"}), method="POST")
+                with self.assertRaises(urllib.error.HTTPError) as cm:
+                    urllib.request.urlopen(req)
+                self.assertEqual(cm.exception.code, 500)
+                body = json.loads(cm.exception.read())
+                self.assertFalse(body["ok"])
+                # /api/save-config: 저장 실패 → 500 + ok:false
+                out = tempfile.mkdtemp(prefix="ps186_out_")
+                try:
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/save-config",
+                        data=json.dumps({"dir": out}).encode("utf-8"),
+                        headers=auth_headers({"Content-Type": "application/json"}), method="POST")
+                    with self.assertRaises(urllib.error.HTTPError) as cm2:
+                        urllib.request.urlopen(req)
+                    self.assertEqual(cm2.exception.code, 500)
+                    body2 = json.loads(cm2.exception.read())
+                    self.assertFalse(body2["ok"])
+                finally:
+                    shutil.rmtree(out, ignore_errors=True)
+            finally:
+                sv.save_app_settings = old_save
+                srv.shutdown()
 
 
 if __name__ == "__main__":
