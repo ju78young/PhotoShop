@@ -1000,5 +1000,81 @@ class TestLogoScrollPickerSelectOnly(unittest.TestCase):
             self.assertEqual(errs, [])
 
 
+class TestToolbarScrollChipSync(unittest.TestCase):
+    """추가 요구 2 — 상단 툴바 `📜 스크롤 ON/OFF` 칩(#btnLayerTicker)이 로고송출 스크롤 상태와 동기화."""
+
+    def test_top_toolbar_scroll_chip_lights_with_logo_scroll_on_and_off(self):
+        with _pw_page() as (page, errs):
+            page.evaluate("openPage('logo');")
+            page.wait_for_timeout(250)
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const chip=()=>document.getElementById('btnLayerTicker');
+              const stateOf=()=>{const c=chip();const ch=c.querySelector('.ld-statechip');
+                return {on:c.classList.contains('on'),aria:c.getAttribute('aria-pressed'),chip:ch?ch.textContent:''};};
+              const out={};
+              state.scrollSeq={sceneId:null,phase:'idle',startedAt:0,repeats:2};
+              renderLogoScrollPanel(); await wait(100);
+              out.off0=stateOf();
+              // 선택만 했을 때는 아직 불이 꺼져 있다
+              state.logoScrollSel=logoScrollScenes()[0].id; updateLogoScrollPanelUI(undefined,true); await wait(80);
+              out.selOnly=stateOf();
+              // [▶ 스크롤 ON] → 상단 칩 ON
+              document.getElementById('btnLogoScrollOn').click(); await wait(250);
+              out.on=Object.assign({phase:state.scrollSeq.phase},stateOf());
+              // [■ 스크롤 OFF] → 상단 칩 OFF
+              document.getElementById('btnLogoScrollOn').click(); await wait(300);
+              out.off1=Object.assign({phase:state.scrollSeq.phase},stateOf());
+              // 다시 ON → 반복 끝나 자동 OFF → 칩 OFF
+              document.getElementById('btnLogoScrollOn').click(); await wait(200);
+              state.scrollSeq.startedAt=Date.now()-9999999; scrollSeqTick(Date.now()); await wait(300);
+              out.autoOff=Object.assign({phase:state.scrollSeq.phase},stateOf());
+              return out;
+            }""")
+            self.assertFalse(r["off0"]["on"])
+            self.assertEqual(r["off0"]["aria"], "false")
+            self.assertFalse(r["selOnly"]["on"], "선택만 했는데 상단 칩이 켜졌다")
+            self.assertEqual(r["on"]["phase"], "playing")
+            self.assertTrue(r["on"]["on"], "스크롤 ON을 눌렀는데 상단 툴바 스크롤 칩에 불이 안 들어온다")
+            self.assertEqual(r["on"]["aria"], "true")
+            self.assertEqual(r["on"]["chip"], "ON")
+            self.assertEqual(r["off1"]["phase"], "idle")
+            self.assertFalse(r["off1"]["on"], "스크롤 OFF 후 상단 칩이 꺼지지 않았다")
+            self.assertEqual(r["off1"]["aria"], "false")
+            self.assertEqual(r["off1"]["chip"], "OFF")
+            self.assertEqual(r["autoOff"]["phase"], "idle")
+            self.assertFalse(r["autoOff"]["on"], "자동 OFF 후 상단 칩이 꺼지지 않았다")
+            self.assertEqual(errs, [])
+
+    def test_top_toolbar_scroll_chip_click_toggles_selected_logo_scroll(self):
+        with _pw_page() as (page, errs):
+            page.evaluate("openPage('logo');")
+            page.wait_for_timeout(250)
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const chip=()=>document.getElementById('btnLayerTicker');
+              const out={};
+              state.scrollSeq={sceneId:null,phase:'idle',startedAt:0,repeats:2};
+              const sel=logoScrollScenes()[0]; state.logoScrollSel=sel.id; renderLogoScrollPanel();
+              const ticker0=LiveDataOverlay.getConfig().tickerOn;
+              chip().click(); await wait(250);
+              out.on={phase:state.scrollSeq.phase,origin:state.scrollSeq.origin,sceneId:state.scrollSeq.sceneId,
+                onClass:chip().classList.contains('on'),ticker:LiveDataOverlay.getConfig().tickerOn};
+              chip().click(); await wait(300);
+              out.off={phase:state.scrollSeq.phase,onClass:chip().classList.contains('on'),
+                ticker:LiveDataOverlay.getConfig().tickerOn};
+              return Object.assign(out,{ticker0,selId:sel.id});
+            }""")
+            self.assertFalse(r["ticker0"])
+            self.assertEqual(r["on"]["phase"], "playing")
+            self.assertEqual(r["on"]["origin"], "logo")
+            self.assertEqual(r["on"]["sceneId"], r["selId"])
+            self.assertTrue(r["on"]["onClass"])
+            self.assertFalse(r["on"]["ticker"], "상단 스크롤 칩이 엉뚱한 상시 티커를 켰다")
+            self.assertEqual(r["off"]["phase"], "idle")
+            self.assertFalse(r["off"]["onClass"])
+            self.assertEqual(errs, [])
+
+
 if __name__ == "__main__":
     unittest.main()

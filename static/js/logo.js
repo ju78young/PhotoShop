@@ -2263,6 +2263,8 @@ function updateLogoScrollPanelUI(now,reveal){
   if(sum)sum.title=sumTxt;
   const lspTxt=sel?("선택: "+selNo+"번 · "+sceneTitle(sel)):"선택한 스크롤 없음";
   if(lspSel&&lspSel.textContent!==lspTxt)lspSel.textContent=lspTxt;
+  /* v1.8.6: 상단 툴바 📜 스크롤 ON/OFF 칩을 지금 로고송출 스크롤 상태와 바로 맞춘다 */
+  try{if(typeof window.__liveDataRefreshPanel==="function")window.__liveDataRefreshPanel();}catch(e){}
 }
 function openLogoScrollPicker(){
   const m=$("logoScrollPicker");if(!m)return;

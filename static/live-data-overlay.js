@@ -270,6 +270,11 @@ setInterval(function(){
 
 /* ---- 데이터 송출 패널 (로고송출 탭 툴바 버튼 + 패널) ---- */
 function el(id){return document.getElementById(id);}
+/* v1.8.6: 상단 툴바 📜 스크롤 칩은 로고송출의 선택 스크롤(state.scrollSeq origin=logo)도 함께 표시한다.
+   예전에는 상시 티커(cfg.tickerOn)만 보아, 로고송출에서 스크롤 ON 을 눌러도 상단 불이 안 들어왔다. */
+function logoScrollActive(){
+  try{return (typeof logoScrollIsActive==="function")&&!!logoScrollIsActive();}catch(e){return false;}
+}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function statusText(){
@@ -283,13 +288,15 @@ function statusText(){
     parts.push("날씨 "+(wOn?("ON"+(age!=null?" · "+age+"분 전 갱신":" · 데이터 없음")):"OFF"));
   }catch(e){}
   parts.push("기본자막 "+(cfg.captionOn?"ON":"OFF"));
-  parts.push("스크롤 "+(cfg.tickerOn?"ON":"OFF")+" ("+(Math.floor(+cfg.tickerRepeat||0)>0?Math.floor(+cfg.tickerRepeat)+"회 후 자동 아웃":"계속 반복")+")");
+  parts.push("스크롤 "+((cfg.tickerOn||logoScrollActive())?"ON":"OFF")+" ("+(Math.floor(+cfg.tickerRepeat||0)>0?Math.floor(+cfg.tickerRepeat)+"회 후 자동 아웃":"계속 반복")+")");
   parts.push("로고 움직임 "+({none:"없음",float:"둥실",sway:"좌우",pulse:"맥동"}[cfg.logoMotion]||"없음"));
   return parts.join(" · ");
 }
 function refreshPanel(){
   var b=el("btnLayerTicker");
-  if(b){b.classList.toggle("on",!!cfg.tickerOn);b.setAttribute("aria-pressed",cfg.tickerOn?"true":"false");}
+  if(b){var scrollOn=!!(cfg.tickerOn||logoScrollActive());b.classList.toggle("on",scrollOn);b.setAttribute("aria-pressed",scrollOn?"true":"false");}
+  var ltb=el("ldTickerOnBtn");
+  if(ltb){ltb.textContent=cfg.tickerOn?"■ 상시 티커 OFF":"▶ 상시 티커 ON";ltb.classList.toggle("ld-on",!!cfg.tickerOn);}
   var lb=el("btnLayerLogo");
   if(lb){var logoOn=true;try{logoOn=state.logoMaster!==false;}catch(e){}
     lb.classList.toggle("on",logoOn);}
@@ -316,6 +323,7 @@ function redraw(){
   try{if(typeof drawLogoStage==="function")drawLogoStage();}catch(e){}
   try{if(typeof logoOutSync==="function")logoOutSync();}catch(e){}
 }
+window.__liveDataRefreshPanel=refreshPanel;
 function buildPanel(){
   /* v1.7.0: v1.6.22에서 숨겼던 '↔ 스크롤' 탭을 다시 표시한다 — 스크롤 띠자막 템플릿 편집은
      그 탭에서 해야 하고, 로고송출 탭의 상시 스크롤 티커와 함께 둘 다 쓴다. */
@@ -340,9 +348,24 @@ function buildPanel(){
     btn.title="상시 스크롤 티커 레이어 ON/OFF — 날씨 옆에 붙어 로고송출 PVW/PGM·LOGO_OUT에 계속 나갑니다";
     btn.innerHTML="📜 스크롤";
     btn.addEventListener("click",function(){
-      setTickerOn(!cfg.tickerOn);
-      redraw();
-      if(typeof toast==="function")toast(cfg.tickerOn?"스크롤 티커 ON AIR — 로고송출에 합성됩니다":"스크롤 티커 꺼짐");
+      /* v1.8.6: 로고송출 스크롤([▶ 스크롤 ON]·선택한 스크롤)을 우선 토글하고, 없을 때만 상시 티커를 토글한다 */
+      if(logoScrollActive()){
+        try{if(typeof logoScrollStop==="function")logoScrollStop();}catch(e){}
+        if(typeof toast==="function")toast("■ 스크롤 OFF — 로고송출에서 빠졌습니다");
+      }else if(cfg.tickerOn){
+        setTickerOn(false);redraw();
+        if(typeof toast==="function")toast("스크롤 티커 꺼짐");
+      }else{
+        var hasScroll=false;
+        try{hasScroll=(typeof logoScrollScenes==="function")&&logoScrollScenes().length>0;}catch(e){}
+        if(hasScroll){
+          try{if(typeof logoScrollToggle==="function")logoScrollToggle();}catch(e){}
+        }else{
+          setTickerOn(!cfg.tickerOn);redraw();
+          if(typeof toast==="function")toast(cfg.tickerOn?"스크롤 티커 ON AIR — 로고송출에 합성됩니다":"스크롤 티커 꺼짐");
+        }
+      }
+      refreshPanel();
     });
     var weatherBtn=el("btnLayerWeather");
     if(weatherBtn&&weatherBtn.parentNode===group)group.insertBefore(btn,weatherBtn.nextSibling);
@@ -387,6 +410,7 @@ function buildPanel(){
     +"<label style='display:block;font-weight:900;font-size:18px;margin:4px 0 8px'>📜 스크롤 문구</label>"
     +"<textarea id='ldTickerText' rows='2' style='width:100%;box-sizing:border-box;font-size:21px;font-weight:700;padding:12px;border-radius:10px;line-height:1.4' placeholder='예: 울산 날씨와 교통 정보를 전해드립니다'></textarea>"
     +"<div class='ld-presets'><button type='button' id='ldTickerSave' class='ld-savebtn'>＋ 지금 문구 저장</button>"
+    +"<button type='button' id='ldTickerOnBtn' class='ld-savebtn' title='로고송출 스크롤과 별개인 상시 스크롤 티커 ON/OFF'>▶ 상시 티커 ON</button>"
     +"<button type='button' id='ldTickerTxtBtn' class='ld-savebtn'>📄 텍스트 파일 불러오기</button>"
     +"<select id='ldTickerTxtMode' style='font-size:15px;padding:8px;border-radius:9px'>"
     +"<option value='lines'>한 줄씩 문구 저장</option><option value='whole'>전체를 한 문구로</option></select>"
@@ -536,6 +560,11 @@ function buildPanel(){
   }
   el("ldCaptionSave").addEventListener("click",function(){savePreset("caption");});
   el("ldTickerSave").addEventListener("click",function(){savePreset("ticker");});
+  el("ldTickerOnBtn").addEventListener("click",function(){
+    setTickerOn(!cfg.tickerOn);redraw();
+    if(typeof toast==="function")toast(cfg.tickerOn?"상시 스크롤 티커 ON AIR — 로고송출에 합성됩니다":"상시 스크롤 티커 꺼짐");
+    refreshPanel();
+  });
   renderPresets("caption");renderPresets("ticker");
 
   /* ---- 폰트 지정 (내장 42종 + 내가 추가한 폰트 + 시스템 폰트) ---- */
