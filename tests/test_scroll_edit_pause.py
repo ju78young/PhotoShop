@@ -153,8 +153,8 @@ class TestV185ScrollStaticTokens(unittest.TestCase):
         self.assertIn('data-page="fun"', nav)
         self.assertIn('data-page="scroll"', nav)
 
-    def test_version_stays_184_for_now(self):
-        self.assertEqual(server.VERSION, "1.8.4")
+    def test_version_185(self):
+        self.assertEqual(server.VERSION, "1.8.5")
 
 
 class TestV185ScrollEditPauseBrowser(unittest.TestCase):
