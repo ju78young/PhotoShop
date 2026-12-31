@@ -503,5 +503,114 @@ class TestP1AppSettingsAtomicSave(unittest.TestCase):
                 srv.shutdown()
 
 
+class TestP1ScenePersistBackup(unittest.TestCase):
+    """항목 4 — 저장 실패 상태 지속 표시 + 서버 파일 자동 백업·복구."""
+
+    def test_quota_failure_shows_persistent_banner_until_saved(self):
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const bar=()=>document.getElementById('storeSaveBar');
+              const out={};
+              out.beforeHidden = !bar() || bar().hidden;
+              const orig = Storage.prototype.setItem;
+              window.__origSetItem = orig;
+              Storage.prototype.setItem = function(k,v){
+                if(String(k)==='photoshop-scenes'){
+                  const e=new DOMException('QuotaExceededError','QuotaExceededError');
+                  throw e;
+                }
+                return orig.apply(this, arguments);
+              };
+              state.scenes[0].fields.nTitle = '할당량초과 테스트';
+              persistScenes();
+              await wait(80);
+              out.afterFailVisible = !!bar() && !bar().hidden && getComputedStyle(bar()).display !== 'none';
+              out.msgAfterFail = bar() ? bar().textContent : '';
+              out.failedFlag = !!state.storeSaveFailed;
+              // 토스트(2.6초)가 사라진 뒤에도 배너는 계속 보여야 한다
+              await wait(3000);
+              out.stillVisibleAfterToast = !!bar() && !bar().hidden;
+              // 저장이 다시 되면 배너가 사라진다
+              Storage.prototype.setItem = orig;
+              state.scenes[0].fields.nTitle = '정상 저장 제목';
+              persistScenes();
+              await wait(120);
+              out.hiddenAfterSuccess = bar() ? bar().hidden : true;
+              out.savedTitle = JSON.parse(localStorage.getItem('photoshop-scenes'))[0].fields.nTitle;
+              return out;
+            }""")
+            self.assertTrue(r["beforeHidden"])
+            self.assertTrue(r["afterFailVisible"], "저장 실패가 화면에 지속 표시되지 않았다")
+            self.assertIn("저장", r["msgAfterFail"])
+            self.assertTrue(r["failedFlag"])
+            self.assertTrue(r["stillVisibleAfterToast"], "토스트가 사라진 뒤 배너도 사라졌다")
+            self.assertTrue(r["hiddenAfterSuccess"])
+            self.assertEqual(r["savedTitle"], "정상 저장 제목")
+            self.assertEqual(errs, [])
+
+    def test_server_backup_written_and_restored_after_local_loss(self):
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              state.scenes[0].fields.nTitle = '서버백업 복구 제목';
+              persistScenes();
+              let d=null;
+              for(let i=0;i<40;i++){
+                await wait(100);
+                const res=await fetch('/api/store-backup');
+                d=await res.json();
+                if(d && d.backup && d.backup.scenes && d.backup.scenes.length && d.backup.scenes[0].fields && d.backup.scenes[0].fields.nTitle==='서버백업 복구 제목') break;
+              }
+              return {backupOk: !!(d&&d.ok&&d.backup), backupTitle: d&&d.backup&&d.backup.scenes&&d.backup.scenes[0].fields.nTitle,
+                backupCount: d&&d.backup&&d.backup.scenes?d.backup.scenes.length:0,
+                localCount: JSON.parse(localStorage.getItem('photoshop-scenes')).length};
+            }""")
+            self.assertTrue(r["backupOk"], "장면 목록이 서버 백업 파일로 자동 저장되지 않았다")
+            self.assertEqual(r["backupTitle"], "서버백업 복구 제목")
+            self.assertEqual(r["backupCount"], r["localCount"])
+            # 로컬 저장소를 통째로 잃은 상황 → 새로고침 후 서버 백업에서 복구
+            page.evaluate("localStorage.clear();")
+            page.reload()
+            page.wait_for_timeout(1500)
+            r2 = page.evaluate("""() => ({
+              n: state.scenes.length,
+              title: state.scenes[0] && state.scenes[0].fields ? state.scenes[0].fields.nTitle : '',
+              local: localStorage.getItem('photoshop-scenes') ? JSON.parse(localStorage.getItem('photoshop-scenes'))[0].fields.nTitle : ''
+            })""")
+            self.assertEqual(r2["title"], "서버백업 복구 제목", "로컬 손실 뒤 서버 백업에서 장면을 복구하지 못했다")
+            self.assertEqual(r2["n"], r["backupCount"])
+            self.assertEqual(r2["local"], "서버백업 복구 제목")
+            self.assertEqual(errs, [])
+
+    def test_server_backup_endpoint_atomic_and_rejects_bad_payload(self):
+        import server as sv
+        import urllib.error
+        with _data_dir():
+            srv = sv.make_server(0)
+            port = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                d = post_json(port, "/api/store-backup", {"scenes": [{"id": "a", "type": "news", "fields": {"nTitle": "제목"}}], "savedAt": 123})
+                self.assertTrue(d["ok"])
+                p = sv.store_backup_path()
+                self.assertTrue(p.exists())
+                leftovers = [x.name for x in p.parent.iterdir() if x.name != p.name]
+                self.assertEqual(leftovers, [])
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/store-backup") as resp:
+                    got = json.loads(resp.read())
+                self.assertTrue(got["ok"])
+                self.assertEqual(got["backup"]["scenes"][0]["fields"]["nTitle"], "제목")
+                # 잘못된 본문은 400
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/api/store-backup", data=b"[1,2,3]",
+                    headers=auth_headers({"Content-Type": "application/json"}), method="POST")
+                with self.assertRaises(urllib.error.HTTPError) as cm:
+                    urllib.request.urlopen(req)
+                self.assertEqual(cm.exception.code, 400)
+            finally:
+                srv.shutdown()
+
+
 if __name__ == "__main__":
     unittest.main()

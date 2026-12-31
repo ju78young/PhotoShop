@@ -676,11 +676,49 @@ function handleStoreQuotaError(key,e){
   storeQuotaWarnAt=now;
   try{toast("⚠ 저장 공간 부족 — 큰 사진·영상(데이터 URL)이 많아 브라우저 저장소가 가득 찼습니다. 오래된 장면·로고의 큰 이미지를 정리하거나 [💾 목록 저장]으로 서버 파일에 백업하세요.");}catch(err){}
 }
+function storeFailKeySet(){
+  try{
+    if(typeof state==="undefined"||!state)return null;
+    if(!(state.storeFailedKeys instanceof Set))state.storeFailedKeys=new Set();
+    return state.storeFailedKeys;
+  }catch(e){return null;}
+}
+/* v1.8.6: 저장 실패 상태를 토스트가 아니라 화면 배너(#storeSaveBar)로 계속 보여 준다.
+   실패한 저장 키가 하나라도 남아 있으면 배너를 유지하고, 그 키가 다시 저장되면 사라진다. */
+function updateStoreStatusUI(){
+  try{
+    const bar=$("storeSaveBar");if(!bar)return;
+    const set=storeFailKeySet();
+    const failed=!!(set&&set.size);
+    if(typeof state!=="undefined"&&state)state.storeSaveFailed=failed;
+    if(!failed){bar.hidden=true;return;}
+    const msg=$("storeSaveMsg");
+    if(msg){
+      let t="⚠ 저장 공간 부족 — 바꾼 내용이 브라우저 저장소에 저장되지 않고 있습니다.";
+      if(set.has("photoshop-scenes")){
+        if(state&&state.storeBackupOk)t+=" 장면 목록은 서버 백업 파일에 자동 보관 중입니다.";
+        else if(state&&state.storeBackupError)t+=" 서버 백업도 실패했습니다: "+(state.storeBackupError||"")+".";
+        else t+=" 장면 목록을 서버 백업 파일에 보관하는 중입니다.";
+      }
+      t+=" 오래된 장면의 큰 이미지를 정리하거나 [💾 목록 저장]으로 백업하세요.";
+      if(msg.textContent!==t)msg.textContent=t;
+    }
+    bar.hidden=false;
+  }catch(e){}
+}
 function saveStore(key,v){
-  try{localStorage.setItem(key,JSON.stringify(v));return true;}
+  const set=storeFailKeySet();
+  try{
+    localStorage.setItem(key,JSON.stringify(v));
+    if(set&&set.delete(key))updateStoreStatusUI();
+    else updateStoreStatusUI();
+    return true;
+  }
   catch(e){
+    if(set)set.add(key);
     if(isQuotaError(e))handleStoreQuotaError(key,e);
     else{try{if(typeof state!=="undefined"&&state)state.lastStoreError=key+": "+String(e&&e.message||e);}catch(err){}}
+    updateStoreStatusUI();
     return false;
   }
 }
@@ -1435,8 +1473,81 @@ function setSafeGuide(on,announce){
   if(typeof drawCgPvw==="function"&&$("page-broadcast")&&$("page-broadcast").classList.contains("on"))drawCgPvw(true);
 }
 function persistScenes(){
-  saveStore("photoshop-scenes",state.scenes);
+  const ok=saveStore("photoshop-scenes",state.scenes);
+  try{
+    if(typeof state!=="undefined"&&state){
+      state.scenesSavedAt=Date.now();
+      if(ok)saveStore(SCENES_STAMP_KEY,state.scenesSavedAt);
+      scheduleStoreBackup();
+    }
+  }catch(e){}
   const we=state.workEditing;
   if(we&&we.kind)saveWorkList(we.kind);
   try{if(typeof engineSyncSoon==="function")engineSyncSoon();}catch(e){}
+}
+/* ---------- v1.8.6: 장면 목록 서버 자동 백업·복구 ----------
+   localStorage 저장이 실패(할당량 초과)하거나 로컬 저장소를 통째로 잃어도,
+   편집할 때마다(디바운스 0.8초) data\backups\store-backup.json 에 자동 보관한다.
+   시작할 때 서버 백업이 로컬보다 최신이거나 로컬 장면이 비어 있으면 서버 백업에서 복구한다. */
+const SCENES_STAMP_KEY="photoshop-scenes-saved-at";
+let storeBackupTimer=null, storeBackupSending=false, storeBackupPending=false;
+function scheduleStoreBackup(delay){
+  try{
+    if(typeof state==="undefined"||!state||state.storeBackupHold)return;
+    if(storeBackupTimer)clearTimeout(storeBackupTimer);
+    storeBackupTimer=setTimeout(()=>{storeBackupTimer=null;pushStoreBackup();},delay==null?800:delay);
+  }catch(e){}
+}
+async function pushStoreBackup(){
+  if(typeof state==="undefined"||!state||state.storeBackupHold)return false;
+  if(typeof fetch!=="function")return false;
+  if(storeBackupSending){storeBackupPending=true;return false;}
+  storeBackupSending=true;
+  try{
+    const payload={kind:"livecg-store-backup",version:1,savedAt:+state.scenesSavedAt||Date.now(),scenes:state.scenes};
+    const r=await fetch("/api/store-backup",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    let d={};try{d=await r.json();}catch(e){}
+    const ok=!!(r.ok&&d&&d.ok);
+    state.storeBackupOk=ok;
+    state.storeBackupError=ok?"":String((d&&d.message)||("HTTP "+r.status));
+    state.storeBackupAt=Date.now();
+    updateStoreStatusUI();
+    return ok;
+  }catch(e){
+    state.storeBackupOk=false;state.storeBackupError=String(e&&e.message||e);
+    updateStoreStatusUI();
+    return false;
+  }finally{
+    storeBackupSending=false;
+    if(storeBackupPending){storeBackupPending=false;scheduleStoreBackup(250);}
+  }
+}
+async function restoreScenesFromServerBackup(manual){
+  try{
+    if(typeof fetch!=="function")return false;
+    const r=await fetch("/api/store-backup");
+    let d={};try{d=await r.json();}catch(e){}
+    const b=d&&d.backup;
+    if(!b||!Array.isArray(b.scenes)||!b.scenes.length)return false;
+    const clean=b.scenes.filter(s=>s&&typeof s==="object"&&typeof SCENE_DEFS!=="undefined"&&SCENE_DEFS[s.type]).slice(0,SCENE_MAX);
+    if(!clean.length)return false;
+    const backupAt=+b.savedAt||0;
+    if(!manual&&!state.bootScenesEmpty&&backupAt<=(+state.scenesSavedAt||0))return false;
+    state.scenes=clean;
+    if(typeof ensureSceneIds==="function")ensureSceneIds(state.scenes);
+    if(typeof sceneIdSeqInit==="function")sceneIdSeqInit();
+    state.scenesSavedAt=backupAt||Date.now();
+    const saved=saveStore("photoshop-scenes",state.scenes);
+    if(saved)saveStore(SCENES_STAMP_KEY,state.scenesSavedAt);
+    if(typeof renderScenes==="function")renderScenes();
+    if(typeof drawCgPvw==="function")drawCgPvw(true);
+    try{toast((manual?"↩ 서버 백업에서 ":"🛟 서버 백업에서 ")+clean.length+"장을 복구했습니다");}catch(e){}
+    return true;
+  }catch(e){return false;}
+}
+async function initSceneBackupRestore(){
+  let restored=false;
+  try{restored=await restoreScenesFromServerBackup(false);}catch(e){}
+  if(typeof state!=="undefined"&&state)state.storeBackupHold=false;
+  if(!restored){try{scheduleStoreBackup(100);}catch(e){}}
 }

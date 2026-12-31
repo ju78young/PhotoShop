@@ -2789,6 +2789,55 @@ def save_app_settings(patch: dict) -> dict:
         return cur
 
 
+# ---------- v1.8.6: 장면 목록 서버 자동 백업 (localStorage 저장 실패·손실 대비) ----------
+STORE_BACKUP_FILE = "store-backup.json"
+STORE_BACKUP_MAX_BYTES = 48 * 1024 * 1024
+_STORE_BACKUP_LOCK = threading.RLock()
+
+
+def store_backup_path() -> Path:
+    return data_root_dir() / "backups" / STORE_BACKUP_FILE
+
+
+def save_store_backup(payload: dict) -> dict:
+    """브라우저 localStorage 의 장면 목록 백업을 서버 파일에 원자적으로 기록한다."""
+    with _STORE_BACKUP_LOCK:
+        p = store_backup_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(payload, ensure_ascii=False)
+        fd, tmp_name = tempfile.mkstemp(prefix=p.name + ".", suffix=".tmp", dir=str(p.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(text)
+                fh.flush()
+                try:
+                    os.fsync(fh.fileno())
+                except OSError:
+                    pass
+            os.replace(tmp_name, str(p))
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+        return {"ok": True, "path": str(p), "bytes": len(text.encode("utf-8")),
+                "saved_at": int(time.time() * 1000)}
+
+
+def load_store_backup() -> dict:
+    with _STORE_BACKUP_LOCK:
+        p = store_backup_path()
+        try:
+            if p.exists():
+                raw = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    return raw
+        except Exception:
+            pass
+        return {}
+
+
 def ensure_desktop_shortcut(desktop=None, executable=None, frozen=None, runner=None,
                             osname=None, env=None, settings=None):
     """조건이 맞을 때만(부족하거나 대상이 바뀐 경우) 바탕화면 바로가기를 만든다.
@@ -3333,6 +3382,14 @@ class Handler(SimpleHTTPRequestHandler):
                              "export_dirs": cfg.get("export_dirs") or [],
                              "save_dirs": [str(d) for d in export_dirs()]})
             return
+        if _gp == "/api/store-backup":
+            try:
+                backup = load_store_backup()
+            except Exception as exc:
+                self._send_json({"ok": False, "message": "백업을 읽지 못했습니다: %s" % exc}, status=500)
+                return
+            self._send_json({"ok": True, "backup": backup or None, "path": str(store_backup_path())})
+            return
         if _gp in ("/", "/index.html"):
             self._serve_index_with_token()
             return
@@ -3562,7 +3619,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/update/check", "/api/update/apply", "/api/update/restart",
             "/api/shutdown", "/api/shortcut", "/api/fonts/add",
             "/api/ai/config", "/api/ai/test", "/api/ai/chat", "/api/ai/vision-template",
-            "/api/save-config", "/api/app-settings",
+            "/api/save-config", "/api/app-settings", "/api/store-backup",
             "/api/engine/sync",
             "/api/engine/caspar/config", "/api/engine/caspar/start", "/api/engine/caspar/stop",
             "/api/engine/caspar/test", "/api/engine/caspar/preview-xml", "/api/engine/caspar/detect",
@@ -3644,6 +3701,29 @@ class Handler(SimpleHTTPRequestHandler):
             self._send_json({"ok": True,
                              "shortcut_initialized": bool(cfg.get("shortcut_initialized")),
                              "auto_shortcut_keep": bool(cfg.get("auto_shortcut_keep"))})
+            return
+        if self.path == "/api/store-backup":
+            # v1.8.6: 브라우저 저장소(localStorage) 장면 목록의 서버 자동 백업 — 원자적 파일 쓰기
+            if body_len > STORE_BACKUP_MAX_BYTES:
+                self._send_json({"ok": False, "message": "백업 파일이 너무 큽니다 (최대 %dMB)" % (STORE_BACKUP_MAX_BYTES // (1024 * 1024))}, status=413)
+                return
+            try:
+                raw_body = self.rfile.read(body_len) if body_len else b""
+                payload = json.loads(raw_body.decode("utf-8")) if raw_body else None
+            except Exception:
+                payload = None
+            if not isinstance(payload, dict) or not isinstance(payload.get("scenes"), list):
+                self._send_json({"ok": False, "message": "잘못된 백업 본문입니다 (scenes 배열 필요)"}, status=400)
+                return
+            if len(payload["scenes"]) > 5000:
+                self._send_json({"ok": False, "message": "장면이 너무 많습니다 (최대 5000장)"}, status=400)
+                return
+            try:
+                res = save_store_backup(payload)
+            except Exception as exc:
+                self._send_json({"ok": False, "message": "백업을 저장하지 못했습니다: %s" % exc}, status=500)
+                return
+            self._send_json({"ok": True, "scenes": len(payload["scenes"]), **res})
             return
         if self.path.startswith("/api/templates/convert"):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)

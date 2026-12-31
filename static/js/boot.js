@@ -909,6 +909,12 @@ $("sceneFile").addEventListener("change",async e=>{
 state.scenes=loadStore("photoshop-scenes",[]).filter(s=>s&&SCENE_DEFS[s.type]).slice(0,SCENE_MAX);
 ensureSceneIds(state.scenes);
 sceneIdSeqInit();
+/* v1.8.6: 저장 실패 배너·서버 자동 백업/복구 초기 상태 — 첫 실행 샘플을 덮어쓰기 전에 서버 백업을 먼저 확인한다 */
+state.storeFailedKeys=new Set();
+state.scenesSavedAt=+(loadStore(SCENES_STAMP_KEY,0)||0);
+state.bootScenesEmpty=!state.scenes.length;
+state.storeBackupHold=true;
+state.storeSaveFailed=false;state.storeBackupOk=false;state.storeBackupError="";
 /* 첫 실행(저장된 목록 없음): 예시 페이지 3장(뉴스 UBC · 하단 스크롤 · 예능)을 넣어 둔다 */
 try{
   if(localStorage.getItem("photoshop-scenes")===null&&!state.scenes.length){
@@ -929,6 +935,12 @@ try{
   }
 }catch(e){}
 renderScenes();
+/* v1.8.6: 로컬 장면이 비었거나 서버 백업이 더 최신이면 서버 백업에서 복구하고, 아니면 현재 목록을 백업에 반영한다 */
+try{if(typeof initSceneBackupRestore==="function")initSceneBackupRestore();}catch(e){}
+try{
+  const __btnRestore=$("btnStoreRestore");
+  if(__btnRestore)__btnRestore.addEventListener("click",()=>{restoreScenesFromServerBackup(true);});
+}catch(e){}
 $("btnTplAdd").addEventListener("click",()=>{
   const [kind,key]=($("tplPick").value||"news:ubc").split(":");
   let type="news";

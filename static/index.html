@@ -123,6 +123,10 @@ canvas.darkbg{background:#222}
 .chk input{width:22px;height:22px}
 #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(20px);background:#14213d;color:#fff;font-weight:800;padding:13px 22px;border-radius:12px;opacity:0;pointer-events:none;transition:.25s;z-index:9;max-width:92vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%)}
+/* v1.8.6: 저장 실패 상태 지속 표시(토스트가 사라져도 남는 배너) */
+#storeSaveBar{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:300;display:flex;gap:12px;align-items:center;max-width:min(1180px,96vw);padding:10px 14px;border-radius:11px;background:#7a1f12;color:#fff;border:1px solid #ff6b57;box-shadow:0 8px 26px rgba(0,0,0,.35);font-size:13.5px;font-weight:800;line-height:1.45}
+#storeSaveBar[hidden]{display:none!important}
+#storeSaveBar button{background:#fff;color:#7a1f12;border:0;border-radius:8px;padding:7px 12px;font-weight:800;cursor:pointer;white-space:nowrap;flex:none}
 #windowLock{position:fixed;inset:0;z-index:50;background:rgba(238,242,247,.94);display:none;align-items:center;justify-content:center;padding:20px}
 #windowLock.show{display:flex}
 #windowLock .card{background:#fff;border:2px solid var(--line);border-radius:18px;padding:36px 40px;max-width:560px;text-align:center;box-shadow:0 10px 36px rgba(20,33,61,.16)}
@@ -4266,6 +4270,10 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
   </div>
 </div>
 <div id="toast" role="status"></div>
+<div id="storeSaveBar" hidden role="alert" aria-live="assertive">
+  <span id="storeSaveMsg">⚠ 장면 목록이 브라우저 저장소에 저장되지 않고 있습니다.</span>
+  <button type="button" id="btnStoreRestore" title="서버 백업 파일에 보관된 장면 목록을 불러와 다시 저장합니다">↩ 서버 백업에서 복구</button>
+</div>
 <div id="windowLock" role="alertdialog" aria-labelledby="windowLockTitle">
   <div class="card">
     <h2 id="windowLockTitle">이미 다른 창에서 열려 있습니다</h2>
