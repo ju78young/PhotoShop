@@ -935,5 +935,70 @@ class TestP3WorkflowDraftRemoved(unittest.TestCase):
         self.assertIn("--icon \"static\\icon.ico\"", text)
 
 
+class TestLogoScrollPickerSelectOnly(unittest.TestCase):
+    """추가 요구 1 — #logoScrollPicker 선택창은 '선택만'. 송출(ON)은 로고송출 화면의 [▶ 스크롤 ON]으로만."""
+
+    def test_picker_modal_only_selects_never_starts_scroll(self):
+        with _pw_page() as (page, errs):
+            page.evaluate("openPage('logo');")
+            page.wait_for_timeout(250)
+            page.evaluate("""() => {
+              const sc=scrollSceneFromTemplate(SCROLL_TEMPLATES[0]);
+              sc.fields.ovTickerText='두 번째 테스트 스크롤 문구'; sc.fields.scRepeat='2';
+              state.scenes.push(sc); renderScenes();
+              state.logoScrollSel=null; renderLogoScrollPanel();
+            }""")
+            r = page.evaluate("""async () => {
+              const wait=ms=>new Promise(r=>setTimeout(r,ms));
+              const out={};
+              state.scrollSeq={sceneId:null,phase:'idle',startedAt:0,repeats:2};
+              document.getElementById('btnLogoScrollPick').click(); await wait(120);
+              const modal=document.getElementById('logoScrollPicker');
+              out.modalOpen=!modal.hidden;
+              const rows=[...document.querySelectorAll('#logoScrollList .ls-row')];
+              out.rows=rows.length;
+              rows[1].click(); await wait(100);
+              out.afterClick={sel:state.logoScrollSel,wantId:rows[1].dataset.id,phase:state.scrollSeq.phase,
+                open:!modal.hidden,onSel:rows[1].classList.contains('on-sel')};
+              const btn=document.getElementById('lspScrollOn');
+              out.btnText=btn.textContent;
+              btn.click(); await wait(150);
+              out.afterConfirm={sel:state.logoScrollSel,phase:state.scrollSeq.phase,open:!modal.hidden,
+                btnLogoText:document.getElementById('btnLogoScrollOn').textContent};
+              // 다시 열어 두 번 클릭 → 선택+닫기만, 송출 없음
+              document.getElementById('btnLogoScrollPick').click(); await wait(120);
+              const rows2=[...document.querySelectorAll('#logoScrollList .ls-row')];
+              rows2[0].dispatchEvent(new MouseEvent('dblclick',{bubbles:true})); await wait(150);
+              out.afterDbl={sel:state.logoScrollSel,wantId:rows2[0].dataset.id,phase:state.scrollSeq.phase,open:!modal.hidden};
+              // 이제 로고송출 화면의 [▶ 스크롤 ON] 으로만 송출
+              document.getElementById('btnLogoScrollOn').click(); await wait(180);
+              out.afterOn={phase:state.scrollSeq.phase,origin:state.scrollSeq.origin,
+                sceneId:state.scrollSeq.sceneId,sel:state.logoScrollSel};
+              document.getElementById('btnLogoScrollOn').click(); await wait(220);
+              out.afterOff={phase:state.scrollSeq.phase,btn:document.getElementById('btnLogoScrollOn').textContent};
+              return out;
+            }""")
+            self.assertTrue(r["modalOpen"])
+            self.assertGreaterEqual(r["rows"], 2)
+            self.assertEqual(r["afterClick"]["sel"], r["afterClick"]["wantId"])
+            self.assertEqual(r["afterClick"]["phase"], "idle", "목록에서 항목을 골랐을 뿐인데 송출이 시작됐다")
+            self.assertTrue(r["afterClick"]["open"])
+            self.assertTrue(r["afterClick"]["onSel"])
+            self.assertIn("선택", r["btnText"])
+            self.assertNotIn("스크롤 ON", r["btnText"], "선택창에 송출 버튼이 남아 있다")
+            self.assertEqual(r["afterConfirm"]["phase"], "idle", "선택창 버튼을 눌렀는데 송출이 시작됐다")
+            self.assertTrue(r["afterConfirm"]["open"] is False)
+            self.assertEqual(r["afterConfirm"]["btnLogoText"], "▶ 스크롤 ON")
+            self.assertEqual(r["afterDbl"]["sel"], r["afterDbl"]["wantId"])
+            self.assertEqual(r["afterDbl"]["phase"], "idle", "두 번 누르기로 바로 송출되면 안 된다")
+            self.assertTrue(r["afterDbl"]["open"] is False)
+            self.assertEqual(r["afterOn"]["phase"], "playing")
+            self.assertEqual(r["afterOn"]["origin"], "logo")
+            self.assertEqual(r["afterOn"]["sceneId"], r["afterOn"]["sel"])
+            self.assertEqual(r["afterOff"]["phase"], "idle")
+            self.assertEqual(r["afterOff"]["btn"], "▶ 스크롤 ON")
+            self.assertEqual(errs, [])
+
+
 if __name__ == "__main__":
     unittest.main()

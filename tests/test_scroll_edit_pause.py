@@ -451,7 +451,11 @@ class TestV185ScrollEditPauseBrowser(unittest.TestCase):
                 lspSel:document.getElementById('lspSelInfo').textContent,
                 summary:document.getElementById('logoScrollSelInfo').textContent,
                 modalOpen:!modal.hidden};
-              document.getElementById('lspScrollOn').click(); await wait(180);
+              document.getElementById('lspScrollOn').click(); await wait(160);
+              /* v1.8.6: 선택창 버튼은 '선택만' — 닫히기만 하고 송출되지 않는다 */
+              const picked={phase:state.scrollSeq.phase, modalHidden:document.getElementById('logoScrollPicker').hidden,
+                selId:state.logoScrollSel, btn:document.getElementById('btnLogoScrollOn').textContent};
+              document.getElementById('btnLogoScrollOn').click(); await wait(180);
               const on={phase:state.scrollSeq.phase, origin:state.scrollSeq.origin, same:state.scrollSeq.sceneId===state.logoScrollSel,
                 repeats:state.scrollSeq.repeats, modalHidden:document.getElementById('logoScrollPicker').hidden,
                 btn:document.getElementById('btnLogoScrollOn').textContent,
@@ -469,7 +473,7 @@ class TestV185ScrollEditPauseBrowser(unittest.TestCase):
               document.getElementById('btnLogoScrollPick').click(); await wait(100);
               document.getElementById('lspClose').click(); await wait(60);
               const closed=modal.hidden;
-              return {before,info,sel,on,dup,off,closed};
+              return {before,info,sel,picked,on,dup,off,closed};
             }""")
             self.assertEqual(r["before"]["modalHidden"], True)
             self.assertIn("스크롤 목록", r["before"]["pickText"])
@@ -485,11 +489,15 @@ class TestV185ScrollEditPauseBrowser(unittest.TestCase):
             self.assertIn("선택:", r["sel"]["lspSel"])
             self.assertIn("로고송출 목록 미리보기", r["sel"]["summary"])
             self.assertTrue(r["sel"]["modalOpen"])
+            self.assertEqual(r["picked"]["phase"], "idle", "선택창에서는 선택만 하고 송출하지 않는다")
+            self.assertTrue(r["picked"]["modalHidden"])
+            self.assertEqual(r["picked"]["selId"], r["sel"]["selId"])
+            self.assertEqual(r["picked"]["btn"], "▶ 스크롤 ON")
             self.assertEqual(r["on"]["phase"], "playing")
             self.assertEqual(r["on"]["origin"], "logo")
             self.assertTrue(r["on"]["same"])
             self.assertEqual(r["on"]["repeats"], 2)
-            self.assertTrue(r["on"]["modalHidden"], "스크롤 ON 을 누르면 목록을 닫고 송출 화면을 본다")
+            self.assertTrue(r["on"]["modalHidden"], "선택창이 닫힌 뒤 송출 화면을 본다")
             self.assertIn("OFF", r["on"]["btn"])
             self.assertTrue(r["on"]["onair"])
             self.assertTrue(r["on"]["raf"], "v1.8.4 rAF 미리보기 루프 유지")

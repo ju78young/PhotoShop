@@ -1444,7 +1444,7 @@ document.addEventListener("keydown",e=>{
 /* v1.8.5: 🏷️ 로고송출 탭 — 📋 스크롤 목록(내용 미리보기) 고르기 */
 if($("btnLogoScrollPick"))$("btnLogoScrollPick").addEventListener("click",()=>{const m=$("logoScrollPicker");if(!m)return;if(m.hidden)openLogoScrollPicker();else closeLogoScrollPicker();});
 if($("lspClose"))$("lspClose").addEventListener("click",()=>closeLogoScrollPicker());
-if($("lspScrollOn"))$("lspScrollOn").addEventListener("click",()=>{try{const ok=logoScrollToggle();if(ok&&logoScrollIsActive())closeLogoScrollPicker();}catch(e){}});
+if($("lspScrollOn"))$("lspScrollOn").addEventListener("click",()=>{try{if(typeof logoScrollPickerConfirm==="function")logoScrollPickerConfirm();else closeLogoScrollPicker();}catch(e){}});   /* v1.8.6: 선택창은 '선택만' — 송출은 로고송출 화면의 [▶ 스크롤 ON] */
 if($("logoScrollPicker"))$("logoScrollPicker").addEventListener("click",e=>{if(e.target===$("logoScrollPicker"))closeLogoScrollPicker();});
 document.addEventListener("keydown",e=>{
   if(e.key!=="Escape")return;

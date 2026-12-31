@@ -4234,13 +4234,13 @@ body[data-monitor="uhd"] #page-logo #logoPlaySection .logo-preset-row button.myt
 <!-- v1.8.5: 📜 로고송출 스크롤 목록 — 제목+본문 미리보기+속도·반복을 한눈에 보고 골라서 내보낸다 -->
 <div id="logoScrollPicker" class="app-modal" hidden>
   <div class="app-modal-card wide lsp-card" role="dialog" aria-modal="true" aria-labelledby="lspTitle">
-    <h3 id="lspTitle">📜 스크롤 송출 목록 <span class="ai-sub" id="lspCount">0개</span></h3>
-    <p class="hint">↔ 스크롤 탭에서 만든 스크롤입니다. 내용을 확인하고 <b>클릭해 선택</b>한 뒤 [▶ 스크롤 ON]으로 내보냅니다 — 정해진 횟수(기본 2회)를 흘르고 자동으로 빠집니다. 두 번 누르면 바로 ON.</p>
+    <h3 id="lspTitle">📜 스크롤 선택 <span class="ai-sub" id="lspCount">0개</span></h3>
+    <p class="hint">↔ 스크롤 탭에서 만든 스크롤입니다. 내용을 확인하고 <b>클릭해 선택만</b> 합니다 — 송출은 닫은 뒤 로고송출 화면의 <b>[▶ 스크롤 ON]</b> 버튼으로 합니다. 두 번 누르면 선택하고 바로 닫습니다.</p>
     <div class="lsp-list" id="logoScrollList"></div>
     <div class="app-modal-actions lsp-actions">
       <span class="lsp-sel" id="lspSelInfo">선택한 스크롤 없음</span>
       <button type="button" id="lspClose" class="ghost">닫기</button>
-      <button type="button" id="lspScrollOn" class="primary">▶ 스크롤 ON</button>
+      <button type="button" id="lspScrollOn" class="primary" title="지금 선택한 스크롤을 선택 상태로 두고 목록을 닫습니다 — 실제 송출은 로고송출 화면의 [▶ 스크롤 ON] 버튼으로">✔ 선택</button>
     </div>
   </div>
 </div>
