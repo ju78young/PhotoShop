@@ -49,7 +49,7 @@
 
 - `server.py` — 표준 라이브러리만 쓰는 로컬 서버 (기본 포트 **8795**, `PHOTOSHOP_PORT` 환경변수로 변경 가능. GitHub Actions CI 스모크 테스트(.github/workflows/build-windows.yml)는 `GITHUB_ACTIONS=true`일 때만 `8791`을 써서 그대로 통과합니다.)
 - `static/index.html`, `static/app.js` — 화면과 이미지 처리 (브라우저 캔버스)
-- 테스트: `python3 -m pytest tests/` 또는 `python3 -m unittest discover tests`
+- 테스트: `python3 -m pytest tests/` (v1.8.6부터 `tests/conftest.py` 가 Open-Meteo·naver 시계 외부 접속을 모의 응답으로 바꿔 오프라인에서도 빠르게 돕니다). Chromium(Playwright)을 띄우는 느린 브라우저 테스트는 `LIVECG_SKIP_BROWSER=1 python3 -m pytest tests/ -q` 로 건너뛰어 빠르게 회귀할 수 있습니다. `python3 -m unittest discover tests` 도 되지만 이때는 외부 접속 모의가 적용되지 않습니다.
 - 윈도우 실행 파일은 태그(`v*`)를 밀거나 Actions **Build Windows**를 수동 실행(`workflow_dispatch`, `release_tag` 입력)하면 GitHub Actions가 빌드해 릴리즈에 올립니다.
   - PyInstaller onedir `dist\LiveCGStudio\LiveCGStudio.exe` → Inno Setup `installer\LiveCGStudio.iss` → `dist\LiveCGStudio-Setup-v<버전>.exe` (설치형, 현장 표준). 같은 빌드에서 onedir 포터블 ZIP과 호환용 단일 `PhotoShop.exe` · `PhotoShop-windows.zip`도 함께 만듭니다.
   - 로컬 설치형 빌드(Windows): `iscc /DMyAppVersion=<버전> installer\LiveCGStudio.iss` (사전: `dist\LiveCGStudio\` onedir 결과)

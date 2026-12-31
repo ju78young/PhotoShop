@@ -741,5 +741,181 @@ class TestP2InnerHtmlAudit(unittest.TestCase):
         self.assertEqual(non_empty, [], "이스케이프 없이 innerHTML 에 들어가는 동적 값: %r" % non_empty)
 
 
+class TestP2EngineAmcpAudit(unittest.TestCase):
+    """항목 7 — cg_engine·casparcg_adapter 경합/ffmpeg 종료 복구/AMCP 문자열 검증 점검(재현 안 됨 확인)."""
+
+    def test_amcp_command_helpers_cannot_inject_extra_lines(self):
+        import casparcg_adapter as ca
+
+        class Rec(ca.AmcpClient):
+            def __init__(self):
+                super().__init__("127.0.0.1", 5250)
+                self.sent = []
+
+            def send(self, command):
+                self.sent.append(command)
+                return {"ok": True}
+
+        c = Rec()
+        evil = 'x"\r\nCLEAR 1\r\nSTOP 1-10'
+        c.play(evil, channel=1, layer=10)
+        c.play(evil, channel=1, layer=10, loop=True)
+        c.cg_add(1, 10, evil, 1, True)
+        c.cg_update(1, 10, evil, 1)
+        c.cg_update_data(1, 10, "text=" + evil, 1)
+        self.assertEqual(len(c.sent), 5)
+        for cmd in c.sent:
+            self.assertNotIn("\r", cmd)
+            self.assertNotIn("\n", cmd)
+            self.assertEqual(cmd.count("\n"), 0)
+        # 인용 문자열 안의 따옴표는 ' 로 바꿔 닫는 따옴표를 미리 닫지 않는다
+        self.assertIn("CLEAR 1", c.sent[0])  # 줄바꿈이 공백이 된 같은 한 줄 안의 글자일 뿐 새 명령이 아니다
+        self.assertTrue(c.sent[0].startswith('PLAY 1-10 "x\''))
+        self.assertTrue(c.sent[0].endswith('"'))
+        # CG UPDATE 데이터는 따옴표·백슬래시를 이스케이프하고 줄바꿈을 공백으로 바꾼다
+        data_cmd = c.sent[4]
+        self.assertTrue(data_cmd.startswith("CG 1-10 UPDATE 1 \""))
+        self.assertTrue(data_cmd.endswith('"'))
+        self.assertNotIn("\r", data_cmd)
+        self.assertNotIn("\n", data_cmd)
+
+    def test_amcp_send_normalizes_and_truncates_to_one_line(self):
+        import casparcg_adapter as ca
+
+        class Sock:
+            def __init__(self):
+                self.sent = []
+                self.timeout = None
+
+            def sendall(self, data):
+                self.sent.append(data)
+
+            def recv(self, n):
+                return b"202 OK\r\n"
+
+            def settimeout(self, t):
+                self.timeout = t
+
+            def close(self):
+                pass
+
+        c = ca.AmcpClient("127.0.0.1", 5250)
+        sock = Sock()
+
+        def fake_connect():
+            c._sock = sock
+
+        c._connect = fake_connect
+        r = c.send("CG 1-10 UPDATE 1 \"A\r\nCLEAR 1\"")
+        self.assertTrue(r["ok"])
+        self.assertEqual(len(sock.sent), 1)
+        payload = sock.sent[0]
+        self.assertEqual(payload.count(b"\r\n"), 1)
+        self.assertTrue(payload.endswith(b"\r\n"))
+        # 길이 상한을 넘는 명령은 잘라서 보낸다
+        sock2 = Sock()
+        c._sock = None
+        c._connect = lambda: setattr(c, "_sock", sock2)
+        c.send("CG 1-10 UPDATE 1 \"" + "A" * (ca.AMCP_MAX_COMMAND + 500) + "\"")
+        self.assertEqual(len(sock2.sent), 1)
+        self.assertLessEqual(len(sock2.sent[0]), ca.AMCP_MAX_COMMAND + 2)
+        self.assertEqual(sock2.sent[0].count(b"\r\n"), 1)
+
+    def test_cg_output_abnormal_exit_reported_and_recovers(self):
+        import io
+        import server as sv
+
+        class FakeProc:
+            def __init__(self):
+                self.rc = None
+                self.pid = 4242
+                self.stdin = io.BytesIO()
+                self.stderr = io.BytesIO(b"")
+                self.frames = 0
+
+            def poll(self):
+                return self.rc
+
+            def terminate(self):
+                self.rc = -15
+
+            def kill(self):
+                self.rc = -9
+
+            def wait(self, timeout=None):
+                return self.rc
+
+        cg = sv.CgOutput()
+        cg.start_settle = 0.05
+        made = []
+
+        def popen(cmd, **kw):
+            p = FakeProc()
+            made.append(p)
+            return p
+
+        cg._popen = popen
+        ok, msg = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertTrue(ok, msg)
+        # ffmpeg 가 갑자기 비정상 종료(139 = segfault)
+        made[0].rc = 139
+        deadline = time.time() + 3
+        while time.time() < deadline and cg.status()["running"]:
+            time.sleep(0.02)
+        st = cg.status()
+        self.assertFalse(st["running"])
+        self.assertFalse(st["alive"])
+        self.assertEqual(st["exit_code"], 139)
+        self.assertIn("139", st["last_error"])
+        # 다시 시작하면 새 세션으로 복구되고 오류가 지워진다
+        ok2, msg2 = cg.start("/no/ffmpeg", "__test__", "__test__", "1080p59.94")
+        self.assertTrue(ok2, msg2)
+        try:
+            st2 = cg.status()
+            self.assertTrue(st2["running"])
+            self.assertEqual(st2["last_error"], "")
+            self.assertEqual(len(made), 2)
+        finally:
+            cg.stop()
+
+
+class TestP3OfflineNetworkMock(unittest.TestCase):
+    """항목 9 — 외부 실접속(Open-Meteo·naver 시계) 테스트를 모의 응답으로 바꿈."""
+
+    def test_external_weather_and_clock_use_mock_without_network(self):
+        import socket
+        if getattr(urllib.request.urlopen, "__name__", "") != "_fake_urlopen":
+            self.skipTest("conftest 모의 응답이 없는 실행(unittest discover)에서는 건너뜀")
+        real_cc = socket.create_connection
+
+        def boom(*a, **k):
+            raise AssertionError("실제 외부 네트워크 접속 시도: %r" % (a,))
+
+        socket.create_connection = boom
+        try:
+            cities = server.fetch_open_meteo_weather()
+            self.assertEqual(len(cities), len(server.WEATHER_CITIES))
+            self.assertEqual(cities[0]["label"], server.weather_condition(1)[0])
+            self.assertEqual(cities[0]["temp"], 7.5)
+            self.assertEqual(cities[0]["name"], "울산")
+            ep, src = server.naver_clock_epoch()
+            self.assertEqual(src, "naver")
+            self.assertGreater(ep, 0)
+        finally:
+            socket.create_connection = real_cc
+            server._WEATHER_CACHE.update(ts=0.0, data=None, last_good=None, last_good_ts=0.0)
+
+        # 실제 http 를 쓰는 로컬 요청(127.0.0.1)은 그대로 통과되는지
+        srv = server.make_server(0)
+        port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
+                d = json.loads(r.read())
+            self.assertTrue(d.get("ok", True))
+        finally:
+            srv.shutdown()
+
+
 if __name__ == "__main__":
     unittest.main()
