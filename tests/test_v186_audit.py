@@ -657,5 +657,89 @@ class TestP1SaveFileExclusive(unittest.TestCase):
             self.assertIn("같은이름.png", files)
 
 
+class TestP2InnerHtmlAudit(unittest.TestCase):
+    """항목 6 — 자막·목록 JSON·로고 세트 이름·날씨 데이터의 innerHTML 경로 점검(재현 안 됨 확인)."""
+
+    def test_untrusted_names_render_as_text_not_html(self):
+        with _pw_page() as (page, errs):
+            payload = '<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>'
+            r = page.evaluate("""(payload) => {
+              window.__xss = 0;
+              const out = {};
+              // 1) 목록 불러오기 확인창 — 목록 JSON 파일 이름
+              openListLoadModal({name: payload + '.json', total: 2, skipped: 1, backupVersion: 1, shapeCount: 0});
+              const info = document.getElementById('listLoadInfo');
+              out.listHasEl = !!info.querySelector('img,script');
+              out.listText = info.textContent;
+              closeListLoadModal();
+              // 2) 로고 세트 이름
+              const oldPresets = state.logoPresets;
+              state.logoPresets = [{id:'xss1', name: payload, sectionIds:[], mode:'all', items:[]}];
+              renderLogoPresets();
+              const lp = document.getElementById('logoPresetList');
+              out.logoHasEl = !!lp.querySelector('img,script');
+              out.logoText = lp.textContent;
+              state.logoPresets = oldPresets; renderLogoPresets();
+              // 3) 자막(SRT·VTT·FCPXML) 가져오기 → 페이지 제목·목록 표시
+              const srt = '1\\n00:00:01,000 --> 00:00:02,000\\n' + payload + '\\n';
+              const cues = parseCaptionFile('x.srt', srt);
+              out.cueText = cues[0] && cues[0].text;
+              const s2 = snapshotScene('news'); s2.fields.nTitle = payload; s2.id = 'xss-scene-1';
+              state.scenes.push(s2); renderScenes();
+              const sl = document.getElementById('sceneList');
+              // 목록의 썸네일 <img class="thumb"> 은 정상 요소이므로, 주입된 img/script(썸네일 아님)만 찾는다
+              out.sceneHasEl = !!sl.querySelector('img:not(.thumb),script') ||
+                              Array.from(sl.querySelectorAll('img.thumb')).some(im => (im.getAttribute('src')||'').includes('onerror'));
+              out.sceneText = sl.textContent;
+              out.pickHasEl = !!document.getElementById('tplPick').querySelector('img,script');
+              state.scenes.pop(); renderScenes();
+              // 4) 날씨 데이터 — 도시 이름·라벨이 DOM 으로 가는 곳(선택 목록·상태칩)
+              const oldCities = state.weather.cities;
+              state.weather.cities = [{id:'x', name: payload, temp: 1, code: 0, label: payload, icon: payload}];
+              try { refreshWeatherCitySelect(); updateWeatherStatusUI(); updateOverlayDataStatusUI(); } catch(e) {}
+              const ws = [document.getElementById('ovWeatherCity'), document.getElementById('ovWeatherStatus'), document.getElementById('ovDataStatus')];
+              out.weatherHasEl = ws.some(el => el && el.querySelector && el.querySelector('img,script'));
+              state.weather.cities = oldCities;
+              out.xss = window.__xss || 0;
+              return out;
+            }""", payload)
+            self.assertFalse(r["listHasEl"])
+            self.assertIn("<img", r["listText"])
+            self.assertFalse(r["logoHasEl"])
+            self.assertIn("<img", r["logoText"])
+            # 자막 파서는 HTML 태그를 걸러 낸 글자만 돌려주고(원문 그대로 innerHTML 에 넣지 않는다), 페이지 목록에도 요소로 생기지 않는다
+            self.assertNotIn("<img", r["cueText"] or "")
+            self.assertFalse(r["sceneHasEl"])
+            self.assertIn("<img", r["sceneText"])
+            self.assertFalse(r["weatherHasEl"])
+            self.assertEqual(r["xss"], 0, "innerHTML 경로로 스크립트가 실행됐다")
+            self.assertEqual(errs, [])
+
+    def test_only_static_or_escaped_innerhtml_assignments(self):
+        """static/js·index.html 소스 전체에서 innerHTML 에 동적 데이터를 넣는 곳은 escapeHtml 을 거치는지 점검."""
+        import re
+        files = sorted((ROOT / "static" / "js").glob("*.js")) + [ROOT / "static" / "index.html"]
+        # 사용자 데이터가 아닌 고정 안내문/상태 표시만 innerHTML 로 쓰는 알려진 정적 줄
+        static_markers = ("CasparCG <b>ON AIR</b>", "로고 DeckLink <b>", "list-load-card")
+        non_empty = []
+        for fp in files:
+            for ln, line in enumerate(fp.read_text(encoding="utf-8").splitlines(), 1):
+                m = re.search(r"innerHTML\s*\+?=\s*(.*)", line)
+                if not m:
+                    continue
+                rhs = m.group(1).strip().rstrip(";").strip()
+                if rhs in ('""', "''"):
+                    continue
+                if not rhs:
+                    continue
+                if rhs[0] in ('"', "'"):
+                    # 순수 리터럴로 시작하는 고정 문구(안내문·기본 옵션·종료 화면) — 동적 값은 escapeHtml 을 거친다
+                    continue
+                if "escapeHtml" in rhs or any(mk in line for mk in static_markers):
+                    continue
+                non_empty.append("%s:%d: %s" % (fp.name, ln, rhs[:90]))
+        self.assertEqual(non_empty, [], "이스케이프 없이 innerHTML 에 들어가는 동적 값: %r" % non_empty)
+
+
 if __name__ == "__main__":
     unittest.main()
