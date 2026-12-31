@@ -684,14 +684,16 @@ function saveStore(key,v){
     return false;
   }
 }
+function shortcutModifierHeld(e){return !!(e&&(e.ctrlKey||e.altKey||e.metaKey));}
 function normalizeKey(e){
   if(!e)return "";
+  if(shortcutModifierHeld(e))return "";      // v1.8.6: 조합키(Ctrl/Alt/Meta)와 함께 누른 키는 단축키로 보지 않는다
   if(e.code==="Space"||e.key===" ")return "Space";
   if(e.key==="Escape"||e.key==="Esc")return "Escape";
   return e.key||"";
 }
 function shortcutDisplay(action){const k=SHORTCUTS[action]||SHORTCUT_DEFAULTS[action]||"";return k==="Escape"?"Esc":k;}
-function matchShortcut(e,action){const a=SHORTCUTS[action];if(!a)return false;return normalizeKey(e)===a;}
+function matchShortcut(e,action){const a=SHORTCUTS[action];if(!a)return false;if(shortcutModifierHeld(e))return false;return normalizeKey(e)===a;}
 /* v1.8.6: 열려 있는 대화상자(모달)가 있으면 송출 단축키·방향키를 가로채지 않는다.
    #appModal · #cutLibraryModal · #logoScrollPicker · #aiCgModal · #aiPreflightModal · 목록 확인창(listLoadModal)
    · 창 잠금(#windowLock.show) 등 .app-modal / role=dialog / role=alertdialog 가 실제로 보이는지 확인한다. */

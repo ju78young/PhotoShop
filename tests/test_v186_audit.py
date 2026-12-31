@@ -231,5 +231,117 @@ class TestP0ModalBlocksBroadcastKeys(unittest.TestCase):
             self.assertEqual(errs, [])
 
 
+class TestP0ModifierKeysIgnored(unittest.TestCase):
+    """항목 2 — 조합키(Ctrl/Alt/Meta)와 함께 누른 키는 송출 단축키가 아니다."""
+
+    def test_normalize_and_match_shortcut_respect_modifiers(self):
+        with _pw_page() as (page, errs):
+            r = page.evaluate("""() => {
+              const ev = (o) => Object.assign({key:'', code:'', ctrlKey:false, altKey:false, metaKey:false, shiftKey:false}, o);
+              const out = {};
+              out.plainSpace = matchShortcut(ev({key:' ', code:'Space'}), 'take');
+              out.plainEnter = matchShortcut(ev({key:'Enter', code:'Enter'}), 'standby');
+              out.ctrlSpace = matchShortcut(ev({key:' ', code:'Space', ctrlKey:true}), 'take');
+              out.ctrlEnter = matchShortcut(ev({key:'Enter', code:'Enter', ctrlKey:true}), 'standby');
+              out.metaSpace = matchShortcut(ev({key:' ', code:'Space', metaKey:true}), 'take');
+              out.altEnter = matchShortcut(ev({key:'Enter', code:'Enter', altKey:true}), 'standby');
+              out.plainF7 = matchShortcut(ev({key:'F7', code:'F7'}), 'clock');
+              out.ctrlF7 = matchShortcut(ev({key:'F7', code:'F7', ctrlKey:true}), 'clock');
+              out.altF8 = matchShortcut(ev({key:'F8', code:'F8', altKey:true}), 'weather');
+              out.ctrlEsc = matchShortcut(ev({key:'Escape', code:'Escape', ctrlKey:true}), 'clear');
+              // 사용자 지정 단축키(문자)도 조합키가 있으면 무시
+              const oldTake = SHORTCUTS.take;
+              SHORTCUTS.take = 's';
+              out.customPlain = matchShortcut(ev({key:'s', code:'KeyS'}), 'take');
+              out.customCtrl = matchShortcut(ev({key:'s', code:'KeyS', ctrlKey:true}), 'take');
+              out.customMeta = matchShortcut(ev({key:'s', code:'KeyS', metaKey:true}), 'take');
+              SHORTCUTS.take = oldTake;
+              // normalizeKey 자체는 조합키가 있으면 빈 문자열
+              out.normCtrl = normalizeKey(ev({key:' ', code:'Space', ctrlKey:true}));
+              out.normPlain = normalizeKey(ev({key:' ', code:'Space'}));
+              return out;
+            }""")
+            self.assertTrue(r["plainSpace"])
+            self.assertTrue(r["plainEnter"])
+            self.assertFalse(r["ctrlSpace"])
+            self.assertFalse(r["ctrlEnter"])
+            self.assertFalse(r["metaSpace"])
+            self.assertFalse(r["altEnter"])
+            self.assertTrue(r["plainF7"])
+            self.assertFalse(r["ctrlF7"])
+            self.assertFalse(r["altF8"])
+            self.assertFalse(r["ctrlEsc"])
+            self.assertTrue(r["customPlain"])
+            self.assertFalse(r["customCtrl"])
+            self.assertFalse(r["customMeta"])
+            self.assertEqual(r["normCtrl"], "")
+            self.assertEqual(r["normPlain"], "Space")
+            self.assertEqual(errs, [])
+
+    def test_broadcast_page_ignores_ctrl_alt_meta_combos(self):
+        with _pw_page() as (page, errs):
+            page.evaluate("""
+              openPage('broadcast'); state.cgRunning=false;
+              setCgCursor(0); setCgPreview(1); renderScenes(); drawCgPvw();
+              state.cgPgmId=null;
+            """)
+            ids = page.evaluate("({id0: state.scenes[0].id, id1: state.scenes[1].id})")
+            page.evaluate("document.getElementById('sceneList').focus()")
+            # Ctrl+Space(한/영 전환 등) · Ctrl+Enter · Meta+Enter · Alt+Space → TAKE/스탠바이 없음
+            for combo in ("Control+Space", "Control+Enter", "Meta+Enter", "Alt+Space", "Alt+Enter"):
+                page.keyboard.press(combo)
+                page.wait_for_timeout(120)
+                st = page.evaluate("({pgmId: state.cgPgmId, previewId: state.cgPreviewId})")
+                self.assertIsNone(st["pgmId"], combo)
+                self.assertEqual(st["previewId"], ids["id1"], combo)
+            # 조합키 + 방향키 → 선택 이동 없음
+            page.keyboard.press("Control+ArrowDown")
+            page.keyboard.press("Alt+ArrowDown")
+            page.wait_for_timeout(120)
+            self.assertEqual(page.evaluate("state.cgCursor"), 0)
+            # 조합키 + Esc → 화면 비우기 없음(긴급 비우기는 Alt+Esc 뿐)
+            page.evaluate("state.cgRunning=true; state.cgPgm=0; state.cgPgmId=state.scenes[0].id; renderScenes();")
+            page.keyboard.press("Control+Escape")
+            page.wait_for_timeout(250)
+            self.assertEqual(page.evaluate("state.cgPgmId"), ids["id0"])
+            page.evaluate("state.cgRunning=false; state.cgPgm=-1; state.cgPgmId=null; state.cgPgmHeld=null; renderScenes();")
+            # 일반 Space TAKE · Enter 스탠바이는 그대로
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(150)
+            self.assertEqual(page.evaluate("state.cgPreviewId"), ids["id0"])
+            page.keyboard.press("Space")
+            page.wait_for_timeout(250)
+            self.assertEqual(page.evaluate("state.cgPgmId"), ids["id0"])
+            self.assertEqual(errs, [])
+
+    def test_clock_weather_and_logo_shortcuts_ignore_modifiers(self):
+        with _pw_page() as (page, errs):
+            page.evaluate("openPage('logo'); state.logoPgmId=null; state.logoRunning=false;")
+            page.evaluate("document.getElementById('sceneList').focus()")
+            clock0 = page.evaluate("document.getElementById('ovClockOn').checked")
+            page.keyboard.press("Control+F7")
+            page.keyboard.press("Alt+F8")
+            page.wait_for_timeout(200)
+            r = page.evaluate("({clock: document.getElementById('ovClockOn').checked, weather: document.getElementById('ovWeatherOn').checked})")
+            self.assertEqual(r["clock"], clock0)
+            self.assertFalse(r["weather"])
+            # 일반 F7 은 그대로 동작
+            page.keyboard.press("F7")
+            page.wait_for_timeout(150)
+            self.assertNotEqual(page.evaluate("document.getElementById('ovClockOn').checked"), clock0)
+            page.keyboard.press("F7")
+            page.wait_for_timeout(100)
+            # 로고송출 탭: 조합키+방향키/Enter/Space → 선택·스탠바이·TAKE 없음
+            sel_before = page.evaluate("state.logoSelected")
+            page.keyboard.press("Control+ArrowDown")
+            page.keyboard.press("Meta+Enter")
+            page.keyboard.press("Control+Space")
+            page.wait_for_timeout(200)
+            r = page.evaluate("({sel: state.logoSelected, pgmId: state.logoPgmId, manual: state.logoPlay.manual})")
+            self.assertEqual(r["sel"], sel_before)
+            self.assertIsNone(r["pgmId"])
+            self.assertEqual(errs, [])
+
+
 if __name__ == "__main__":
     unittest.main()
